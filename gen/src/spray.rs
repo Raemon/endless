@@ -5,7 +5,8 @@ use crate::noise::*;
 use std::f32::consts::{PI, TAU};
 
 numbers! { /// How a blade is cut, and how blades sit on a stem.
-Foliage { long, wide, belly, sharp, lobes, deep, teeth, orders, nodes, pair, fan, spread, open, shut, start, swell, curl, limp, heavy, ragged } }
+Foliage { long, wide, belly, sharp, lobes, deep, teeth, orders, nodes, pair, fan, spread, open, shut, start, swell, curl, limp, heavy, ragged,
+    grain, thick } } // a loose cloud of twigs, for crowns: how long a leaf is (0 for one spray), and how much of the cloud leaves cover
 numbers! { /// How petals make a flower, and flowers a head.
 Bloom { petals, long, wide, sharp, rings, eye, heads, orders, spike, open } }
 
@@ -127,17 +128,31 @@ impl Sheet {
     }
     /// How big the flowers of a head as long as `len` are, at most.
     fn blossom(b: &Bloom, len: f32, order: usize) -> f32 { if order == 0 { return len; } let n = b.heads.round().max(2.); Self::blossom(b, len * if b.spike > 0.5 { 0.216 } else if order > 1 { 0.44 } else { 0.66 / n.sqrt() }, order - 1) }
+    /// A cloud of small leaves, thinning towards its edge, with the light through it: many short twigs lying every way, the hindmost in shade.
+    /// Nothing in it is as big as the picture, so nobody can tell where one picture ends and the next begins.
+    fn cloud(&mut self, c: [f32; 2], half: [f32; 2], f: &Foliage, thick: f32) {
+        let leaf = f.grain * half[1] * 2.; let twig = leaf / f.long; self.cut_twigs(f, twig * 1.15); let each = (f.nodes.round() + 1.) * if f.pair > 0.5 { 2. } else { 1. } * leaf * leaf * f.wide.max(0.03) * 0.62 * f.fan.max(1.).min(4.).powf(0.7);
+        let n = ((-(1. - thick).ln() * PI * half[0] * half[1] / each).round() as usize).clamp(24, 170); let turn = self.r.r(0., TAU); let mut order: Vec<usize> = (0..n).collect(); self.r.shuffle(&mut order);
+        for (i, k) in order.into_iter().enumerate() { let a = turn + k as f32 * 2.399_96 + self.r.r(-0.25, 0.25); let d = ((k as f32 + 0.5) / n as f32).powf(0.54) * self.r.r(0.9, 1.05); let q = [c[0] + a.cos() * d * (half[0] - twig * 0.5), c[1] + a.sin() * d * (half[1] - twig * 0.5)]; let along = a + self.r.r(-1.3, 1.3); let l = twig * self.r.r(0.75, 1.15); let light = mix(0.5, 0.86, (i as f32 / n as f32).powf(0.8)) * self.r.r(0.86, 1.14); self.sprig([q[0] - along.cos() * l * 0.5, q[1] - along.sin() * l * 0.5], along, l, 1, f, light); }
+    }
+    /// Long twigs side by side, hanging from the foot of the picture to its top: it is hung upside down.
+    fn curtain(&mut self, r: [f32; 4], f: &Foliage) {
+        let (w, h) = (r[2] - r[0], r[3] - r[1]); let n = 7; for i in 0..n { let x = r[0] + w * (i as f32 + self.r.r(0.25, 0.75)) / n as f32; let l = h * self.r.r(0.35, 0.96); let lean = self.r.r(-0.05, 0.05); let m = 13; let light = self.r.r(0.55, 0.85); self.line([x, r[1]], [x + lean * l, r[1] + l], 0.0022, 0.0012, 0.42, 0.75);
+            for k in 0..m * 2 { let t = (k as f32 + self.r.f()) / (m * 2) as f32; let s = if k % 2 == 0 { 1. } else { -1. }; let q = light * self.r.r(0.75, 1.2); let (open, long) = (s * self.r.r(0.3, 0.75), h * 0.085 * self.r.r(0.8, 1.15)); self.blade([x + lean * l * t, r[1] + l * t], PI / 2. + open, long, f, q, 1.); } }
+    }
     fn within(&mut self, r: [f32; 4]) -> ([f32; 2], f32, f32) { let m = 0.05; self.clip = [r[0] + m * 0.5, r[1], r[2] - m * 0.5, r[3] - m * 0.5]; ([(r[0] + r[2]) / 2., r[1] + 0.002], r[2] - r[0] - m, r[3] - r[1] - m) }
 }
 
 /// What a kind of plant wants drawn.
 #[derive(Clone, Copy, Debug)]
-pub struct Drawing { pub leaf: Foliage, pub bloom: Bloom, /** the whole plant on one card: how many stems, 0 for a spray */ pub clump: f32, /** of those, how many flower */ pub flowers: f32, pub seed: u32 }
+pub struct Drawing { pub leaf: Foliage, pub bloom: Bloom, /** the whole plant on one card: how many stems, 0 for a spray */ pub clump: f32, /** of those, how many flower */ pub flowers: f32, /** the smaller picture is of twigs that hang */ pub curtain: bool, pub seed: u32 }
 
 fn sheet(d: &Drawing, n: usize) -> Sheet {
     let mut s = Sheet::new(n, d.seed); let f = &d.leaf; let order = f.orders.round().max(0.) as usize; let twig = |l: f32| l * f.long.powi(order as i32 - 1) * 1.15;
     for (r, part) in [(SPRAY, 0), (SPRIG, 1)] {
         let (p, w, h) = s.within(r);
+        if d.curtain && part == 1 { let c = s.clip; s.curtain(c, f); continue; }
+        if f.grain > 0. { let c = [(r[0] + r[2]) / 2., (s.clip[1] + s.clip[3]) / 2.]; let half = [(s.clip[2] - s.clip[0]) / 2., (s.clip[3] - s.clip[1]) / 2.]; let f = &Foliage { grain: f.grain * if part == 1 { 1.45 } else { 1. }, ..*f }; s.cloud(c, half, f, f.thick * if part == 1 { 0.85 } else { 1. }); continue; }
         if d.clump > 0. {
             let k = (d.clump * if part == 0 { 1. } else { 0.6 }).ceil() as usize; let few = if part == 0 { d.flowers.round() as usize } else { 0 }; if order > 1 { s.cut_twigs(f, twig(h * 0.9 * if few > 0 { 0.66 } else { 1. })); }
             for i in 0..k { let e = s.r.r(-1., 1.); let l = h * s.r.r(0.45, 0.95) * (1. - 0.3 * e * e) * if few > 0 { 0.66 } else { 1. }; let a = PI / 2. - e * f.spread.min(1.1) * 0.62; let q = [p[0] + e * w * 0.16, p[1]]; let light = mix(0.45, 0.85, i as f32 / k as f32); s.sprig(q, a, l * 0.95, order, f, light); }
@@ -186,6 +201,16 @@ pub fn foliage(cut: Cut, h: &Habit) -> Foliage {
         Grass => Foliage { ragged: 0., orders: 0., wide: h.r("blade", 0.02, 0.045), belly: 0.35, sharp: 0.5, fan: 1., spread: h.r("spread", 0.5, 1.1), teeth: 0., ..base },
         Strands => Foliage { orders: 2., nodes: h.r("nodes", 17., 25.), long: h.r("leaf", 0.26, 0.36), wide: h.r("blade", 0.16, 0.3), open: h.r("open", 0.4, 0.75), swell: 0.25, teeth: 0., curl: 0.12, heavy: 0.35, ..base },
         Bare => Foliage { orders: 3., nodes: h.r("nodes", 4., 7.), long: h.r("leaf", 0.5, 0.62), wide: 0.03, belly: 0.3, pair: 0., swell: 0.4, heavy: 0.9, curl: 0.6, teeth: 0., ..base },
+    }
+}
+/// The same leaves as a loose cloud of twigs, a few leaves to each, for the crowns of trees and bushes.
+pub fn loose(cut: Cut, f: Foliage, h: &Habit) -> Foliage {
+    use Cut::*; let f = Foliage { orders: 1., ragged: 0.3, start: 0.12, swell: 0.3, curl: 0.5, heavy: 0.5, limp: 0., teeth: 0., thick: h.r("thick", 0.6, 0.74), open: h.r("open", 0.75, 1.2), shut: 0.5, ..f };
+    match cut {
+        Bare => f, Needles => Foliage { grain: h.r("grain", 0.05, 0.075), long: 0.3, nodes: 13., pair: 1., wide: 0.09, ..f }, Tufted => Foliage { grain: h.r("grain", 0.1, 0.14), long: 0.55, nodes: 2., start: 0.4, pair: 0., wide: 0.035, fan: 20., spread: 2.6, thick: 0.5, ..f },
+        Lace => Foliage { grain: h.r("grain", 0.026, 0.036), long: 0.17, nodes: 10., pair: 1., wide: h.r("blade", 0.34, 0.5), curl: 0.3, ..f }, Feathered => Foliage { grain: h.r("grain", 0.042, 0.06), long: 0.27, nodes: 6., pair: 1., wide: h.r("blade", 0.3, 0.42), ..f },
+        Scales => Foliage { grain: h.r("grain", 0.03, 0.042), long: 0.25, nodes: 8., wide: h.r("blade", 0.34, 0.5), ..f }, Fanned => Foliage { grain: h.r("grain", 0.046, 0.062), long: 0.38, nodes: 4., fan: f.fan.min(6.), wide: h.r("blade", 0.24, 0.36), ..f },
+        Lobed => Foliage { grain: h.r("grain", 0.046, 0.064), long: 0.36, nodes: 5., wide: h.r("blade", 0.5, 0.66), ..f }, _ => Foliage { grain: h.r("grain", 0.042, 0.07), long: 0.38, nodes: h.r("nodes", 4., 6.5), wide: h.r("blade", 0.36, 0.56), ..f },
     }
 }
 pub fn bloom(h: &Habit) -> Bloom {

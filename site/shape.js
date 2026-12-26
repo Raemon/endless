@@ -30,9 +30,9 @@ const shaping = () => {
     const parts = [[], [], []]; let card = 0; for (let k = 0; k < idx.length; k += 3) { const q = uv[idx[k] * 2] < 0 ? 0 : 1 + (card++ >> 1 & 1); parts[q].push(idx[k], idx[k + 1], idx[k + 2]); } const few = parts[0].length + parts[1].length, order = parts.flat();
     return { pos, nor, uv, leaf, other, limb, few, idx: n < 65536 ? new Uint16Array(order) : new Uint32Array(order), lo, hi, ball: ball(pos, 3), mean: mean.map(x => x / (m || 1)) };
   };
-  /** Which individual of its kind a plant is. A square of 192 metres has a few out of a pool, the next square others. Its turn is as good as a random number. */
+  /** Which individual of its kind a plant is; one in some has died standing, and is the ninth. A square of 192 metres has a few out of a pool, the next square others. Its turn is as good as a random number. */
   const mixed = (a, b, c) => { let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c, 1274126177); h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d); return (h ^ h >>> 13) >>> 0; };
-  const oneOf = (x, z, turn, slot, lod) => { const tree = slot < 3, one = (mixed(Math.floor(x / 192), Math.floor(z / 192), slot) + Math.floor(turn * 977) % (tree ? 3 : 2) * (tree ? 1 : 2)) % (tree ? 8 : 6); return lod > 1 ? one % (lod > 2 ? 1 : 3) : one; };
+  const oneOf = (x, z, turn, slot, lod) => { const tree = slot < 3, one = (mixed(Math.floor(x / 192), Math.floor(z / 192), slot) + Math.floor(turn * 977) % (tree ? 3 : 2) * (tree ? 1 : 2)) % (tree ? 8 : 6); return lod > 1 ? one % (lod > 2 ? 1 : 3) : tree && Math.floor(turn * 7919) % 26 === 0 ? 8 : one; };
   /** The plants of a square whose corner is at x0, z0, sorted into stands of one kind. In the closest squares `at` holds a matrix for each; further off, where only their
    * pictures are drawn, a place and a height. `own` is what sets one apart from the rest: a random number, its age, how the wind has bent it, its breadth.
    * `spots` are the ones to bump into: x, y, z, scale. */

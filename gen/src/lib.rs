@@ -92,7 +92,9 @@ fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // 
             let woods = s.w.woods(wx, wz, &p, ny); let mut t = g.f(); let mut r = &p.g.w[0].0; for (q, w) in &p.g.w { r = q; t -= w; if t <= 0. { break; } }
             let (cell, ff, form, m, feature) = (r.cell, r.grass, r.form, r.m, r.feature);
             let above = p.h - p.level; let slot;
-            if kind == 0 { if roll > woods * 0.62 { continue; } slot = if pick < 0.55 { 0 } else if pick < 0.88 { 1 } else { 2 }; }
+            if kind == 0 { // thickets and glades, and each kind mostly among its own
+                let open = noise(s.w.seed ^ 67, wx / 27., wz / 27.) + 0.6 * noise(s.w.seed ^ 68, wx / 74., wz / 74.); if roll > woods * 0.95 * smooth(-0.42, 0.22, open) { continue; }
+                let pick = pick * 0.5 + 0.5 * smooth(-0.6, 0.6, noise(s.w.seed ^ 69, wx / 58., wz / 58.)); slot = if pick < 0.53 { 0 } else if pick < 0.76 { 1 } else { 2 }; }
             else {
                 let bed = noise(s.w.seed ^ 63, wx / 26., wz / 26.);
                 let shrub = 0.05 * ff + 0.16 * woods * smooth(0.95, 0.5, woods) + if form == 9 { 0.3 * smooth(-0.2, 0.3, bed) } else { 0. } + if form == 7 { 0.5 * smooth(1.2, 0.1, above.abs()) } else { 0. } + if m < 0.28 { 0.05 } else { 0. };
@@ -104,8 +106,8 @@ fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // 
             }
             if slot != 4 && p.edge < 60. && s.w.path(wx, wz) < 2.6 { continue; }
             // a stand is of an age: seedlings here, old wood with gaps there
-            let age = (0.5 + 0.55 * noise(s.w.seed ^ 65, wx / 75., wz / 75.) + 0.55 * (g.f() - 0.5)).clamp(0., 1.); let wind = smooth(0.3, 0.9, noise(s.w.seed ^ 66, wx / 420., wz / 420.) + 0.4 * smooth(60., 260., p.h) + 0.3 * smooth(40., 5., p.h.max(0.)) * smooth(0.6, 0.2, woods));
-            let mut sc = match slot { 0..=2 => mix(0.6, 1.2, age.sqrt()) * g.r(0.86, 1.1) * mix(0.6, 1., smooth(0.14, 0.3, p.temp)) * big, 3 => g.r(0.7, 1.35), 4 => g.r(0.7, 1.3), _ => { let q = g.f(); 0.18 + 0.5 * q + 2.4 * q.powi(9) } };
+            let age = (0.5 + 0.55 * noise(s.w.seed ^ 65, wx / 75., wz / 75.) + 0.8 * (g.f() - 0.5)).clamp(0., 1.); let wind = smooth(0.3, 0.9, noise(s.w.seed ^ 66, wx / 420., wz / 420.) + 0.4 * smooth(60., 260., p.h) + 0.3 * smooth(40., 5., p.h.max(0.)) * smooth(0.6, 0.2, woods));
+            let mut sc = match slot { 0..=2 => mix(0.42, 1.24, age.sqrt()) * g.r(0.84, 1.12) * mix(0.6, 1., smooth(0.14, 0.3, p.temp)) * big, 3 => g.r(0.7, 1.35), 4 => g.r(0.7, 1.3), _ => { let q = g.f(); 0.18 + 0.5 * q + 2.4 * q.powi(9) } };
             let mut lift = 0.; if slot == 5 { lift = -0.22 * sc; if feature == 2 && sc > 0.55 && g.yes(0.6) { sc *= 1.8; lift = g.r(2., 16.); } } // hanging stones
             s.f[3].extend_from_slice(&[x as f32, y + lift, z as f32, g.r(0., 6.283), sc, slot as f32, cell.0 as f32, cell.1 as f32, age, wind]);
         } }

@@ -11,7 +11,7 @@ Plan {
     tall, girth, taper, flare, swell, bend, wind, coil, turns, stems, splay, roots, // the stem: how it thins, swells, leans, wanders, winds, how many there are
     clear, lead, limbs, whorl, turn, open, close, reach, low, high, rise, sag, kink, // limbs: from where to where, how many, how set, and the outline they fill
     boughs, bough_open, bough, flat, twigs, // shoots off the limbs, and off those
-    cards, card, spread, hang, sweep, // sprays at the ends, or with `sweep` as long as the limb and all along it
+    cards, card, spread, hang, sweep, puff, curtain, // sprays at the ends, in a clump `puff` across that way and that, and twigs that hang from it as long as `curtain`; or with `sweep` as long as the limb and all along it
 } }
 
 /// What a shoot ends in.
@@ -133,8 +133,10 @@ impl<'a> Growth<'a> {
         if p.sweep >= 0.5 { self.swept(pts, end); return; }
         let n = p.cards.round().max(1.) as usize; let size = p.card * self.h;
         for i in 0..n { let t = if n == 1 { 1. } else { mix(0.22, 1., i as f32 / (n - 1) as f32) }; let u = t * (pts.len() - 1) as f32; let k = (u as usize).min(pts.len() - 2); let q = lerp(pts[k], pts[k + 1], u - k as f32); let d = norm(sub(pts[k + 1], pts[k]));
+            if p.puff > 0. { let o = any(&mut self.g); let r = self.h * p.puff * self.g.f().powf(0.4); let q = add(lerp(q, e, 0.6), [o[0] * r, o[1] * r * (1. - 0.62 * p.flat), o[2] * r]); let a = any(&mut self.g); let z = size * self.g.r(0.78, 1.25); self.spray(sub(q, mul(a, z * 0.5)), a, z, 0.); continue; }
             let d = tipped(d, self.side(d, i, seed * 3. + i as f32 * 2.4), if i == n - 1 { 0.1 } else { p.spread }); let z = size * self.g.r(0.76, 1.22); self.spray(q, norm(add(d, [0., -p.hang, 0.])), z, p.flat); }
-        if self.g.yes(self.dress.blossom) { let d = norm(add(end, mul(any(&mut self.g), 0.5))); let z = size * 0.26; let s = mul(norm(cross(d, any(&mut self.g))), z * 0.75); self.m.c = self.dress.leaf2; self.m.d = mul(self.dress.flower, self.g.r(0.85, 1.15)); self.m.k = 0.; self.m.strip(&[e, add(e, mul(d, z * 1.5))], &[s, s], spray::HEAD, false, 0.5); }
+        if p.curtain > 0.03 { for _ in 0..4 { let o = any(&mut self.g); let l = self.h * p.curtain * self.g.r(0.7, 1.2); let r = self.h * p.puff * 0.75; let q = add(e, [o[0] * r, r * 0.25, o[2] * r]); let t = self.g.r(0., TAU); self.tint(q); let w = l * 0.3; let s = [t.cos() * w, 0., t.sin() * w]; let flip = self.g.yes(0.5); self.m.strip(&[q, add(q, [0., -l, 0.])], &[s, s], spray::SPRIG, flip, 1.); } }
+        let e = add(e, mul(norm(sub(e, self.heart)), self.h * p.puff * 0.8)); if self.g.yes(self.dress.blossom) { let d = norm(add(end, mul(any(&mut self.g), 0.5))); let z = size * 0.26; let s = mul(norm(cross(d, any(&mut self.g))), z * 0.75); self.m.c = self.dress.leaf2; self.m.d = mul(self.dress.flower, self.g.r(0.85, 1.15)); self.m.k = 0.; self.m.strip(&[e, add(e, mul(d, z * 1.5))], &[s, s], spray::HEAD, false, 0.5); }
     }
     /// Sprays as long as the limb itself, lying along it and rolled about it, so that a limb is clothed from end to end.
     fn swept(&mut self, pts: &[V3], end: V3) {
@@ -142,9 +144,9 @@ impl<'a> Growth<'a> {
         for i in 0..n { let a = if n == 1 { 0. } else { (i as f32 / (n - 1) as f32 - 0.5) * p.spread * 2. } + self.g.r(-0.2, 0.2); let size = l * self.g.r(1.05, 1.3); let side = norm(add(mul(flat, a.cos()), mul(up, a.sin()))); let mid = lerp(from, last, 0.5);
             let tip = add(last, add(mul(end, size - l), [0., -p.hang * l * 0.25, 0.])); let line = [lerp(from, mid, 0.05), add(pts[pts.len() / 2], mul(end, (size - l) * 0.4)), tip]; self.tint(lerp(mid, last, 0.5)); let w = mul(side, size * 0.3125); let flip = self.g.yes(0.5); self.m.strip(&line, &[w; 3], spray::SPRAY, flip, 0.3); }
     }
-    fn tint(&mut self, q: V3) { let (a, b) = (self.dress.leaf, self.dress.leaf2); let out = (len(sub(q, self.heart)) / (self.h * 0.5)).min(1.); let k = self.g.f(); self.m.c = mul(lerp(a, b, k * k), 0.62 + 0.5 * out); self.m.d = self.dress.flower; self.m.k = self.dress.glow; self.m.mid = lerp(self.heart, q, 0.45); self.m.squash = 1.1; }
+    fn tint(&mut self, q: V3) { let (a, b) = (self.dress.leaf, self.dress.leaf2); let out = (len(sub(q, self.heart)) / (self.h * 0.5)).min(1.); let k = self.g.f(); self.m.c = mul(lerp(a, b, k * k), 0.52 + 0.58 * out); self.m.d = self.dress.flower; self.m.k = self.dress.glow; self.m.mid = lerp(self.heart, q, 0.45); self.m.squash = 1.1; }
     fn spray(&mut self, q: V3, d: V3, size: f32, flat: f32) {
-        self.tint(q); let s = norm(cross(d, any(&mut self.g))); let s = norm(add(mul(s, 1.02 - flat), mul(level(d), flat))); let small = self.g.yes(0.3); let (r, l) = if small { (spray::SPRIG, size * 0.72) } else { (spray::SPRAY, size) };
+        self.tint(q); let s = norm(cross(d, any(&mut self.g))); let s = norm(add(mul(s, 1.02 - flat), mul(level(d), flat))); let small = self.g.yes(0.3) && self.p.curtain <= 0.03; let (r, l) = if small { (spray::SPRIG, size * 0.72) } else { (spray::SPRAY, size) };
         let flip = self.g.yes(0.5); let sway = 0.25 + 0.35 * q[1] / self.h.max(1.); let w = mul(s, l * (r[2] - r[0]) / (r[3] - r[1]) / 2.); self.m.strip(&[sub(q, mul(d, l * 0.04)), add(q, mul(d, l))], &[w, w], r, flip, sway);
     }
     /// The bigger things a shoot can end in. `own` when each frond may be moved by itself.
