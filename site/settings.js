@@ -8,7 +8,7 @@ const redraw = () => size(), KNOBS = { // name, lowest, highest, step, how it re
   volume: ['Volume', 0, 1, .05, pct, () => Snd.volume(Q.volume)], turn: ['Sensitivity', .2, 3, .05, pct],
   scale: ['Resolution', .25, 2, .05, pct, redraw], aa: ['Anti-aliasing', 0, 3, 1, oneOf('Off', '2×', '4×', '8×'), redraw],
   view: ['View distance', 5, 8, 1, v => 1.5 * 2 ** (v - 5) + ' km', () => { surveyT = 0; horizon(); }], land: ['Terrain detail', .6, 2, .1, pct, () => { surveyT = 0; }],
-  trees: ['Trees', .5, 2, .1, pct, () => { surveyT = 0; }], build: ['Buildings', .5, 3, .1, pct, () => { settleT = 0; }],
+  trees: ['Trees', .5, 2, .1, pct, () => regrow()], build: ['Buildings', .5, 3, .1, pct, () => { settleT = 0; }],
   grass: ['Grass', 0, 2, .05, pct, () => mow()], meadow: ['Grass distance', .5, 1.5, .05, pct, () => mow()],
   shadow: ['Shadows', 0, 3, 1, oneOf('Low', 'Medium', 'High', 'Ultra'), () => shades()], shade: ['Shadow distance', .5, 2, .1, pct, () => shades()],
   ao: ['Ambient occlusion', 0, 2, 1, oneOf('Off', 'Low', 'High'), redraw], rays: ['Light rays', 0, 2, 1, oneOf('Off', 'Low', 'High'), redraw],

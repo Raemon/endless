@@ -8,15 +8,17 @@ const Gen = (() => {
     const { instance: { exports: g } } = await WebAssembly.instantiate(bytes);
     const floats = i => new Float32Array(g.memory.buffer, g.fptr(i), g.flen(i)).slice(), ints = i => new Uint32Array(g.memory.buffer, g.iptr(i), g.ilen(i)).slice(), raw = () => new Uint8Array(g.memory.buffer, g.bptr(), g.blen()).slice();
     const text = () => new TextDecoder().decode(new Uint8Array(g.memory.buffer, g.tptr(), g.tlen()));
-    const four = () => [0, 1, 2, 3].map(floats);
+    const four = (n = 4) => Array.from({ length: n }, (_, i) => floats(i));
     const run = {
       init: (seed, laws) => (g.init(seed, ...laws), {}),
       chunk: (x, z, size, n, lod) => {
         g.chunk(x, z, size, n, lod); const pos = floats(0), water = floats(2), blocks = floats(4);
-        return { pos, nor: floats(1), water, idx: ints(0), widx: ints(1), mat: raw(), lie: floats(5), ball: shape.ball(pos, 3), pool: water.length ? shape.ball(water, 6) : null, stands: shape.stands(floats(3), lod), blocks: shape.squares(blocks, lod ? 96 : 32, [x * size, 0, z * size]) };
+        return { pos, nor: floats(1), water, idx: ints(0), widx: ints(1), mat: raw(), lie: floats(5), ball: shape.ball(pos, 3), pool: water.length ? shape.ball(water, 6) : null, stands: shape.stands(floats(3), lod, x * size, z * size), blocks: shape.squares(blocks, lod ? 96 : 32, [x * size, 0, z * size]) };
       },
       patch: (x, z, step, n) => (g.patch(x, z, step, n), { a: floats(0), b: floats(1) }),
-      species: (i, j, slot, one) => (g.species(i, j, slot, one), { ...shape.plant(floats(0)), radius: floats(1)[0] }),
+      species: (i, j, slot, one, share) => { g.species(i, j, slot, one, share); const [radius, bare] = floats(1); return { ...shape.plant(floats(0), ints(0)), radius, bare, called: text().split('|') }; },
+      leaves: (i, j, slot, kin, first) => (g.leaves(i, j, slot, kin, first), { px: raw() }),
+      cobble: (i, j, seed) => (g.cobble(i, j, seed), { mesh: shape.creased(floats(0), .8) }),
       texture: k => (g.texture(k), { px: raw() }),
       kinds: (i, j) => (g.kinds(i, j), { kinds: raw() }),
       site: (i, j) => {
@@ -26,8 +28,9 @@ const Gen = (() => {
       },
       errand: (i, j, seed, turn) => (g.errand(i, j, seed, turn), { errand: JSON.parse(text()) }),
       creature: (kind, seed, i, j) => (g.creature(kind, seed, i, j), { parts: four().map(p => shape.creased(p)) }),
-      fauna: (i, j, role) => (g.fauna(i, j, role), { json: JSON.parse(text()), parts: four().map(p => shape.creased(p, .3)) }),
-      gift: id => (g.gift(id), { mesh: shape.creased(floats(0)) }),
+      fauna: (i, j, role, kin) => (g.fauna(i, j, role, kin), { json: JSON.parse(text()), parts: four(5).map(p => shape.creased(p, .3)) }),
+      gift: (id, form, i, j) => (g.gift(id, form, i, j), { mesh: shape.creased(floats(0)) }),
+      person: (i, j, seed) => (g.person(i, j, seed), { mesh: shape.creased(floats(0)) }),
       /** The spot itself, or with `tries`, somewhere near it that is dry, not steep, and out of the woods if that can be had. And how high it is. */
       landing: (x, z, tries) => {
         for (let i = 60 - tries; i < 60; i++, x += 23, z += 11) { g.spot(x, z); const [h, level, , , , , woods, slope] = floats(1); if (h > level + 1 && h > 1.5 && slope < .6 && (i > 30 || woods < .55)) break; }

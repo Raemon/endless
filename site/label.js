@@ -4,6 +4,8 @@ const ray = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, t: 0, a: '', b: '', c: '', 
 const found = (t, a, b = '', c = '', site = null) => { ray.t = t; ray.a = a; ray.b = b; ray.c = c; ray.site = site; ray.block = null; };
 const MATTER = ['rock', 'stone', 'brick', 'plaster', 'wood', 'tile', 'thatch', 'metal', 'cloth', 'glass', 'earth', 'rubble', 'maker stone', 'cut stone'];
 const PART = { gift: ['tool'], carrier: ['bag'], door: ['door'], slab: ['stone', 'wall'], latch: ['wood', 'bar'], lid: ['stone', 'cover'], cairn: ['stone', 'cairn'], heap: ['earth', 'mound'], late: ['stone'], early: ['stone'], later: ['wood'], earlier: ['wood'], mark: ['stone', 'mark'], dial: ['stone', 'wheel'], bar: ['metal', 'bar'], tile: ['stone', 'tile'], sign: ['stone', 'carving'], bell: ['metal', 'bell'], plate: ['stone', 'plate'], pip: ['stone', 'mark'], crank: ['metal', 'crank'], beam: ['wood', 'balance'], needle: ['metal', 'needle'], pan: ['metal', 'pan'], stone: ['stone', 'weight'], ring: ['stone', 'wall'], sunmark: ['stone', 'disc'], mirror: ['glass', 'mirror'], bulb: ['glass', 'lamp'], prism: ['crystal'], gate: ['wood', 'gate'], lever: ['wood', 'lever'], wheel: ['wood', 'wheel'], post: ['stone', 'post'], parcel: ['wood', 'parcel'], flame: ['fire'], lamp: ['glass', 'lamp'], table: ['stone', 'table'], mound: ['stone', 'ring'], run: ['stone', 'channel'], stream: ['water', 'channel'], vent: ['stone', 'vent'] };
+/** The six ways tools::parcel wraps things. */
+const PARCEL = [['paper', 'parcel'], ['wood', 'chest'], ['clay', 'jar'], ['cloth', 'sack'], ['wicker', 'basket'], ['cloth', 'roll']];
 /** What a hand is laid on, for each kind of working. */
 const KNOB = { wheels: PART.dial, figure: PART.tile, rings: PART.lever, mirrors: PART.mirror, flow: PART.gate, bells: PART.bell, tally: PART.crank, scales: PART.stone, push: PART.slab, latch: PART.latch, cairn: PART.cairn, slab: PART.lid, earth: PART.heap };
 
@@ -70,12 +72,12 @@ function rayMesh(o) {
 function raySites() {
   for (const s of sites.values()) {
     if (!s.grp) continue; for (const b of s.blocks) rayBlocks(b, s); if (near(s.x, s.y + 5, s.z, s.r + 40) < 0 && hypot(s.x - ray.x, s.z - ray.z) > s.r + 40) continue;
-    for (const n in s.named) for (const m of s.named[n]) { const t = rayMesh(m); if (t < 0) continue; const [a, b] = PART[n] || [n]; found(t, a, b || '', '', s); if (n === 'gift' || n === 'carrier') { const h = s.hots.find(h => h.act === (n === 'gift' ? 'take' : 'wear') && abs(h.p[0] - m.position.x) + abs(h.p[2] - m.position.z) < 1); if (h) ray.a = (n === 'gift' ? GIFT : WEAR)[h.d][0]; } }
+    for (const n in s.named) for (const m of s.named[n]) { const t = rayMesh(m); if (t < 0) continue; const [a, b] = n === 'parcel' ? PARCEL[parcelOf({ site: s })[0] % 6] : PART[n] || [n]; found(t, a, b || '', '', s); if (n === 'gift' || n === 'carrier') { const h = s.hots.find(h => h.act === (n === 'gift' ? 'take' : 'wear') && abs(h.p[0] - m.position.x) + abs(h.p[2] - m.position.z) < 1); if (h) ray.a = (n === 'gift' ? GIFT : WEAR)[h.d][0]; } }
     for (const q of s.people) { const t = rayMesh(q.m); if (t > 0) found(t, 'person', '', '', s); }
   }
 }
 function rayMoving() {
-  for (const b of beasts) { const t0 = near(b.x, b.y + b.H, b.z, b.k * 1.5 + b.H * .6); if (t0 < 0) continue; let t = t0 > 50 ? near(b.x, b.y + b.H * 1.1, b.z, b.k * .6 + t0 * .004) : -1; if (t < 0) for (const o of b.g.children) { const q = rayMesh(o); if (q > 0 && (t < 0 || q < t)) t = q; } if (t > 0) found(t, 'animal', b.f.role ? 'hunter' : 'grazer', doing(b)); }
+  for (const b of beasts) { const t0 = near(b.x, b.y + b.H, b.z, b.k * 1.5 + b.H * .6); if (t0 < 0) continue; let t = t0 > 50 ? near(b.x, b.y + b.H * 1.1, b.z, b.k * .6 + t0 * .004) : -1; if (t < 0) for (const of of b.pieces) for (const o of of) { const q = rayMesh(o); if (q > 0 && (t < 0 || q < t)) t = q; } if (t > 0) found(t, b.f.name, b.f.role ? 'hunter' : 'grazer', doing(b)); }
   for (const b of boulders) { const t = near(b.x, b.y, b.z, b.r); if (t > 0) found(max(.1, t - b.r), 'stone', 'boulder', b.go ? 'rolling' : ''); }
   for (const t of temp) if (t.what) { let q = rayMesh(t.o); for (const o of t.o.children) q = max(q, rayMesh(o)); if (q > 0) found(q, t.what[0], t.what[1], t.what[2]); }
   for (const f of fires) { const t = near(f.x, f.y + 3, f.z, 4); if (t > 0) found(t, 'fire'); else { const h = hypot(ray.dx, ray.dz), px = f.x - ray.x, pz = f.z - ray.z, u = (px * ray.dx + pz * ray.dz) / max(h * h, 1e-6), y = ray.y + ray.dy * u - f.y; if (u > 0 && u < ray.t && y > 0 && y < 75 && hypot(px - ray.dx * u, pz - ray.dz * u) < 2 + y * .12) found(u, 'smoke'); } }
@@ -88,12 +90,13 @@ function rayPlants() {
     if (!n.g?.visible || !n.stands.length) continue; const s = side(n.l), ox = ray.x - n.x * s, oz = ray.z - n.z * s; let a = 0, b = ray.t * flat; // the stretch of the ray, on the map, that is over this square
     if (abs(ux) > 1e-9) { const p = (-8 - ox) / ux, q = (s + 8 - ox) / ux; a = max(a, min(p, q)); b = min(b, max(p, q)); } else if (ox < -8 || ox > s + 8) continue; if (abs(uz) > 1e-9) { const p = (-8 - oz) / uz, q = (s + 8 - oz) / uz; a = max(a, min(p, q)); b = min(b, max(p, q)); } else if (oz < -8 || oz > s + 8) continue; if (a > b || a > 3000) continue;
     for (const d of n.stands) {
-      const k = d.kind; if (!k?.geo) continue; const y0 = ray.y + up * a, y1 = ray.y + up * b; if (max(y0, y1) < d.lo - 1 || min(y0, y1) > d.hi + k.top * d.big) continue; const at = d.at, step = n.l ? 4 : 16, wide = k.geo.boundingBox.max.x, rock = d.slot === 5;
+      const k = d.kind; if (!k?.geo) continue; const y0 = ray.y + up * a, y1 = ray.y + up * b; if (max(y0, y1) < d.lo - 1 || min(y0, y1) > d.hi + k.top * d.big) continue; const at = d.at, step = n.l ? 4 : 16, box = k.geo.boundingBox, wide = (box.max.x - box.min.x + box.max.z - box.min.z) / 4, rock = d.slot === 5;
       for (let i = 0; i < at.length; i += step) {
-        const px = (n.l ? at[i] : at[i + 12]) - ox, pz = (n.l ? at[i + 2] : at[i + 14]) - oz, t = px * ux + pz * uz, off = abs(px * uz - pz * ux); if (t < .2 || t / flat > ray.t) continue; const tall = n.l ? at[i + 3] : at[i + 5], w = n.l ? tall : hypot(at[i], at[i + 2]), r = wide * w * .85; if (off > r) continue;
-        const f = (ray.y + up * t - (n.l ? at[i + 1] : at[i + 13])) / (k.top * tall); if (f < -.05 || f > 1) continue;
-        if (rock) { if (off < r * .9) found(max(.1, t - r * .6) / flat, 'stone', 'boulder'); continue; } const low = d.slot > 2 ? .4 : .62, e = (f - low) / (1 - low), wideHere = r * sqrt(max(0, 1 - e * e)) * (d.slot > 2 || f > .22 ? 1 : 0);
-        if (d.slot < 3 && f < .6 && off < k.r * w * 1.2) found(t / flat, 'bark', 'trunk', 'tree'); else if (off < wideHere) found(max(.1, t - sqrt(wideHere * wideHere - off * off) * .7) / flat, 'leaves', d.slot > 3 ? 'herb' : d.slot > 2 ? 'shrub' : 'crown', d.slot > 2 ? '' : 'tree');
+        let px = (n.l ? at[i] : at[i + 12]) - ox, pz = (n.l ? at[i + 2] : at[i + 14]) - oz, t = px * ux + pz * uz, off = abs(px * uz - pz * ux); if (t < .2 || t / flat > ray.t + 9) continue; const o = i / step * 4, own = d.own, tall = n.l ? at[i + 3] : at[i + 5], w = tall * own[o + 3], r = wide * w * .85, high = k.top * tall; if (off > r + high * .3) continue;
+        if (!rock) { const [lx, lz] = leanOf(own[o], own[o + 2]), up_ = clamp(ray.y + up * t - (n.l ? at[i + 1] : at[i + 13]), 0, high); px += lx * up_; pz += lz * up_; t = px * ux + pz * uz; off = abs(px * uz - pz * ux); if (off > r || t < .2) continue; } if (t / flat > ray.t) continue; // where it leans to at that height
+        const f = (ray.y + up * t - (n.l ? at[i + 1] : at[i + 13])) / high; if (f < -.05 || f > 1) continue;
+        if (rock) { if (off < r * .9) found(max(.1, t - r * .6) / flat, 'stone', 'boulder'); continue; } const [m1, stem, m2, crown, kind] = k.called, tree = d.slot < 3, low = tree ? (k.bare + 1) / 2 : .4, e = (f - low) / (1 - low), wideHere = r * sqrt(max(0, 1 - e * e)) * (!tree || f > k.bare * .85 ? 1 : 0);
+        if (tree && f < .6 && off < k.r * w * 1.2) found(t / flat, m1, stem, kind); else if (off < wideHere) found(max(.1, t - sqrt(wideHere * wideHere - off * off) * .7) / flat, m2, crown || kind, crown && kind);
       }
     }
   }
@@ -108,11 +111,11 @@ function pickOut() {
   if (ray.t === Infinity) nameSky(); else if (ray.block) nameBlock(); else if (ray.a === 'ground') nameGround();
 }
 /** What it is called when there is something to do with it, which reaches a little wider than the ray does. */
-const HOT = { rest: ['seat'], hear: PART.sign, view: ['metal', 'glass'], push: ['stone', 'boulder'], errand: PART.parcel, deliver: ['person', 'waiting'] };
+const HOT = { rest: ['seat'], hear: PART.sign, view: ['metal', 'glass'], push: ['stone', 'boulder'], deliver: ['person', 'waiting'] };
 let labelT = 0, line1 = '', line2 = '', verb = null; const isName = n => n && n[0] !== n[0].toLowerCase(); // `an old camp` is a description, not a name
 function label() {
   if ((labelT -= dt) > 0) return; labelT = .1; pickOut(); const v = hot ? verbOf(hot) : '';
-  if (hot) { const [a, b = ''] = hot.act === 'take' ? GIFT[hot.d] : hot.act === 'wear' ? [WEAR[hot.d][0]] : hot.act === 'work' ? KNOB[hot.site.secrets[hot.s].how] : HOT[hot.act]; found(hypot(hot.x - ray.x, hot.y - ray.y, hot.z - ray.z), a, b === true ? '' : b, '', hot.site); }
+  if (hot) { const [a, b = ''] = hot.act === 'take' ? GIFT[hot.d] : hot.act === 'wear' ? [WEAR[hot.d][0]] : hot.act === 'errand' ? PARCEL[parcelOf(hot)[0] % 6] : hot.act === 'work' ? KNOB[hot.site.secrets[hot.s].how] : HOT[hot.act]; found(hypot(hot.x - ray.x, hot.y - ray.y, hot.z - ray.z), a, b === true ? '' : b, '', hot.site); }
   const { t, a, b, c } = ray; let site = ray.site; if (!site && t < 1e4) { const x = ray.x + ray.dx * t, z = ray.z + ray.dz * t; for (const s of sites.values()) if (s.grp && hypot(s.x - x, s.z - z) < s.r) site = s; }
   const name = site ? site.name : t < 500 ? moodNow.name : '', far = t === Infinity ? '' : t < 10 ? t.toFixed(1) + ' m' : t < 1000 ? round(t) + ' m' : (t / 1000).toFixed(1) + ' km', one = a + (b && ' · ' + b) + (c && ' · ' + c), two = far + (isName(name) ? ' · ' + name : '');
   const [e1, e2, e3] = $('label').children; if (one !== line1) e1.textContent = line1 = one; if (two !== line2) e2.textContent = line2 = two; if (v !== verb) { verb = v; e3.textContent = v && (touch ? 'tap ' : 'e ') + v; $('dot').classList.toggle('near', !!v && v !== 'full'); }
