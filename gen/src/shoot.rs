@@ -66,8 +66,8 @@ pub struct Dress { pub leaf: V3, pub leaf2: V3, pub bark: V3, pub flower: V3, pu
 
 /// Fewer limbs, and fewer sprays on each, for a kind that would have too many to draw.
 fn within(mut p: Plan, tip: Tip) -> Plan {
-    let last = |p: &Plan| match tip { Tip::Frond => p.cards * 8., Tip::Cap => 132., Tip::Lantern => 62. + p.cards * 4., _ if p.sweep >= 0.5 => p.cards * 4., _ => p.cards * 2.2 + 5. }; let cost = |p: &Plan| p.stems.max(1.) * (110. + p.limbs * (18. + if p.boughs >= 0.5 { (p.boughs + 1.) * (last(p) + 2.) } else { last(p) }));
-    for _ in 0..40 { if cost(&p) < 1530. { break; } p.limbs = (p.limbs * 0.93).max(p.limbs.min(3.)); if tip == Tip::Frond { p.cards = (p.cards * 0.97).max(5.); } p.cards = (p.cards * 0.95).max(p.cards.min(2.6)); p.boughs *= 0.97; if p.stems > 1. { p.stems = (p.stems * 0.95).max(2.); } } p
+    let last = |p: &Plan| match tip { Tip::Frond => p.cards * 8., Tip::Cap => 132., Tip::Lantern => 62. + p.cards * 4., _ if p.sweep >= 0.5 => p.cards * 4., _ => p.cards * 2.2 + 5. }; let cost = |p: &Plan| p.stems.max(1.) * (110. + p.limbs * (if p.sweep >= 0.5 { 4. } else { 18. } + if p.boughs >= 0.5 { (p.boughs + 1.) * (last(p) + 2.) } else { last(p) }));
+    for _ in 0..40 { if cost(&p) < 1450. { break; } p.limbs = (p.limbs * 0.93).max(p.limbs.min(3.)); if tip == Tip::Frond { p.cards = (p.cards * 0.97).max(5.); } p.cards = (p.cards * 0.95).max(p.cards.min(2.6)); p.boughs *= 0.97; if p.stems > 1. { p.stems = (p.stems * 0.95).max(2.); } } p
 }
 
 /// One plant, growing.
@@ -106,7 +106,7 @@ impl<'a> Growth<'a> {
     fn crown(&mut self, at: &dyn Fn(f32) -> (V3, V3, f32), h: f32, many: bool) {
         let p = self.p; let n = p.limbs.round() as usize; let w = p.whorl.round().max(1.) as usize; if n == 0 { return; } let phase = self.g.r(0., TAU);
         let outline = |s: f32| (s + 0.05).powf(p.low) * (1.05 - s).powf(p.high); let most = (0..=20).map(|k| outline(k as f32 / 20.)).fold(0., f32::max); let nodes = n.div_ceil(w);
-        for i in 0..n { let node = i / w; let s = (node as f32 + if w > 1 { 0.5 } else { self.g.r(0.2, 0.8) }) / nodes as f32; let t = p.clear + (1. - p.clear) * s; let (q, d, r) = at(t.min(1.)); let a = phase + node as f32 * p.turn + (i % w) as f32 / w as f32 * TAU + self.g.r(-0.22, 0.22);
+        for i in 0..n { let node = i / w; let s = (node as f32 + if w > 1 { 0.5 + if p.sweep >= 0.5 { self.g.r(-0.4, 0.4) } else { 0. } } else { self.g.r(0.2, 0.8) }) / nodes as f32; let t = p.clear + (1. - p.clear) * s; let (q, d, r) = at(t.min(1.)); let a = phase + node as f32 * p.turn + (i % w) as f32 / w as f32 * TAU + self.g.r(-0.22, 0.22);
             let l = h * p.reach * outline(s) / most * self.g.r(0.8, 1.14); if l < 0.04 { continue; } if !many { self.limb(q); }
             let u = norm(cross(d, [0.31, 0.1, 0.95])); let v = cross(d, u); let side = add(mul(u, a.cos()), mul(v, a.sin())); let open = mix(p.open, p.close, s) + self.g.r(-0.1, 0.1);
             self.shoot(q, tipped(d, side, open), l, (r * 0.72).min(l * 0.045 + 0.012), 1, a); }
