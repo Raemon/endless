@@ -64,12 +64,12 @@ fn bench(b: &mut B, c: &Call) {
         let word = b.m.word("bench_trick", c.pen); let whole = word == "rings"; let at = if whole { s } else { back }; let how = Made::new(word, b.level, at, &mut b.m.k.g); if !how.fits(&at) { continue; }
         let sid = b.secrets.len(); let gives = thing(b, "loose_outcome", c.pen); b.secrets.push(String::new());
         let spot = if whole { let m = s.middle(); Space { o: [m[0] - 0.6, m[1], m[2] - 0.6], q: 0, w: 1.2, h: 1.2, d: 1.2 } } else { s.part(s.w / 2. - 0.6, 0., s.d - 1.3, 1.2, 1.1, 1.2) };
-        if !whole { lid(b, sid, "slab", &spot); } let clues = how.beside(&at); let more = tricks::stand(b, &how, sid, Some(at), &clues, c.pen); b.tell(sid, how.name(), gives, spot.middle(), &more); lay_down(b, gives, &spot, c.pen, Some(sid)); return;
+        if !whole { lid(b, sid, "slab", &spot); } let clues = how.beside(&at); let more = tricks::stand(b, &how, sid, Some(at), &clues, c.pen); b.tell(sid, how.name(), gives, spot.middle(), &more); lay_down(b, gives, &spot, c.pen, Some(sid), !whole); return;
     }
 }
 fn thing(b: &mut B, rule: &str, pen: Pen) -> &'static str { b.m.word(rule, pen) }
-/// Puts something to be found where it lies.
-fn lay_down(b: &mut B, gives: &str, at: &Space, pen: Pen, sid: Option<usize>) { b.by_only(sid.into_iter().collect()); b.grow(&format!("lies_{gives}"), *at, pen); b.by_only(vec![]); if let Some(s) = sid { b.waiting(s); } }
+/// Puts something to be found where it lies. If it is covered, none of it is there to be seen until the cover is off.
+fn lay_down(b: &mut B, gives: &str, at: &Space, pen: Pen, sid: Option<usize>, covered: bool) { b.by_only(sid.into_iter().collect()); let n = b.m.k.b.len(); b.veil = sid.filter(|_| covered); b.grow(&format!("lies_{gives}"), *at, pen); b.by_only(vec![]); b.veil = None; let Some(s) = sid else { return }; if covered { let under = b.m.k.b.split_off(n); b.m.waits.push((true, under)); } b.waiting(s); }
 /// Stones, or a slab, or earth, over something. It goes aside when its secret is done.
 fn lid(b: &mut B, sid: usize, kind: &str, s: &Space) {
     let look = b.m.look.clone(); let m = s.middle(); let (w, h) = (s.w, s.h); let mut g = Rng::new(b.m.k.g.u()); let ry = s.q as f32 * PI / 2.;
@@ -85,9 +85,9 @@ fn lid(b: &mut B, sid: usize, kind: &str, s: &Space) {
 pub fn finish(b: &mut B, w: &mut World, p: &mut Place) {
     for c in std::mem::take(&mut b.finds) {
         let mut gives = thing(b, "loose_outcome", c.pen); let trick = b.m.word("loose_trick", c.pen);
-        if trick == "open" { while ["water", "lamps"].contains(&gives) { gives = thing(b, "loose_outcome", c.pen); } b.known.push(("open", gives)); lay_down(b, gives, &c.at, c.pen, None); continue; }
+        if trick == "open" { while ["water", "lamps"].contains(&gives) { gives = thing(b, "loose_outcome", c.pen); } b.known.push(("open", gives)); lay_down(b, gives, &c.at, c.pen, None, false); continue; }
         let sid = b.secrets.len(); b.secrets.push(String::new()); let s = Space { w: c.at.w.min(1.3), d: c.at.d.min(1.3), h: c.at.h.clamp(0.5, 1.1), ..c.at.part((c.at.w - c.at.w.min(1.3)) / 2., 0., (c.at.d - c.at.d.min(1.3)) / 2., 0., 0., 0.) };
-        lid(b, sid, trick, &s); let m = s.middle(); b.hot_of(sid, "work", [m[0], m[1] + s.h * 0.5, m[2]], 2.8, "0"); b.tell(sid, trick, gives, m, ""); lay_down(b, gives, &s, c.pen, Some(sid));
+        lid(b, sid, trick, &s); let m = s.middle(); b.hot_of(sid, "work", [m[0], m[1] + s.h * 0.5, m[2]], 2.8, "0"); b.tell(sid, trick, gives, m, ""); lay_down(b, gives, &s, c.pen, Some(sid), true);
     }
     if let Some(sid) = b.lamps { road_lamps(b, w, p, sid); }
     if b.views { // something worth going to see
