@@ -67,7 +67,7 @@ pub struct Dress { pub leaf: V3, pub leaf2: V3, pub bark: V3, pub flower: V3, pu
 /// Fewer limbs, and fewer sprays on each, for a kind that would have too many to draw.
 fn within(mut p: Plan, tip: Tip) -> Plan {
     let last = |p: &Plan| match tip { Tip::Frond => p.cards * 8., Tip::Cap => 132., Tip::Lantern => 62. + p.cards, _ if p.sweep >= 0.5 => p.cards * 4., _ => p.cards * 2.2 + 5. }; let cost = |p: &Plan| p.stems.max(1.) * (110. + p.limbs * (18. + if p.boughs >= 0.5 { (p.boughs + 1.) * (last(p) + 2.) } else { last(p) }));
-    for _ in 0..40 { if cost(&p) < 1600. { break; } p.limbs = (p.limbs * 0.93).max(p.limbs.min(3.)); if tip == Tip::Frond { p.cards = (p.cards * 0.97).max(5.); } p.cards = (p.cards * 0.95).max(p.cards.min(2.6)); p.boughs *= 0.97; if p.stems > 1. { p.stems = (p.stems * 0.95).max(2.); } } p
+    for _ in 0..40 { if cost(&p) < 1530. { break; } p.limbs = (p.limbs * 0.93).max(p.limbs.min(3.)); if tip == Tip::Frond { p.cards = (p.cards * 0.97).max(5.); } p.cards = (p.cards * 0.95).max(p.cards.min(2.6)); p.boughs *= 0.97; if p.stems > 1. { p.stems = (p.stems * 0.95).max(2.); } } p
 }
 
 /// One plant, growing.
