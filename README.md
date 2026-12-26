@@ -39,7 +39,7 @@ There are on-screen controls for touch.
 
 ## How it fits together
 
-Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves about in it. The generator is compiled to WebAssembly and runs in a few web workers, with one more copy on the main thread for quick questions such as "how high is the ground here?". [docs/design.md](docs/design.md) says why things are the way they are.
+Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves about in it. The generator is compiled to WebAssembly and runs in a few web workers. The page asks the squares of ground it has loaded, not the generator, how high the ground is. [docs/design.md](docs/design.md) says why things are the way they are.
 
 | Generator (`gen/src/`) | |
 | --- | --- |
@@ -58,6 +58,7 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | --- | --- |
 | `generator.js`, `climber.js` | built, not written: see below |
 | `gen.js` | runs the WebAssembly |
+| `shape.js` | runs in the workers too: makes what the generator builds ready to draw and stand on |
 | `look.js` | materials, sky, water, grass, post-processing |
 | `land.js` | streaming terrain, plants, blocks and sites; what is solid |
 | `life.js` | weather, animals, birds, fire, rolling stones |
@@ -98,3 +99,5 @@ The scripts in `tests/` play the game in headless Chrome and print what happened
 ```sh
 cd tests && python3 smoke.py && python3 puzzles.py && python3 indoors.py && python3 climb.py && python3 chains.py && python3 saving.py
 ```
+
+`python3 frames.py` measures instead: how long each frame keeps the page's thread busy, and what the slowest were doing.
