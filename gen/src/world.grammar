@@ -158,6 +158,7 @@ farm_ground by building:
   | across { 9..11 deep { ~ +home plot, ~ green }, ~ square, 9..11 deep { ~ green, ~ +barn plot } }
   | across { 9..11 deep { ~ +home plot, 7..8 +barn plot }, ~ 0.6 square, 12..14 deep { 11..13 +heaped plot, ~ green } }
   | deep { 10..12 across { 11..13 +heaped plot, ~ green }, ~ 0.7 square, 9..11 across { ~ +home plot, 1..2 -, ~ +barn plot } }
+big_holding: deep { ~ +home plot, 4 square }
 old_holding by building: across { ~ plot, 2..4 square, ~ deep { ~ plot, 3..6 square } } | deep { ~ plot, 5..8 square } | across { ~ plot, 5..8 square, ~ - }
 farmhouse: 3 street_house | 2 ?wide>6.5 ell_house | 1 ?wide>9 aisled_house | 2 gallery_house | 1 tower_house | 2 ?dry ?wide>7 court_house
 barn: 2 deep { ~ back_yard, 6..8 +main body } | 1 ?wide>9 deep { ~ back_yard, 6.5..8.5 across { 2.8..3.2 lean_to, ~ +main body } } | 1 across { ~ +main body, 2.8..3.6 lean_to }
