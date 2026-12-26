@@ -1,7 +1,7 @@
 // Rock faces: cubes of one surface that the generator's crags.rs works out, finer the closer they are, and drawn with the ground's own material, so that rock, moss, soil
 // and snow run on from one to the other. The boxes for hands and feet come with the cubes of one size, whether or not finer ones are drawn in their place.
 const Rocks = (() => {
-  const SIDE = l => 6 * 2 ** l, TOP = 5, NEAR = 1, REACH = 420, SPLIT = [0, 5, 15, 40, 100, 260]; // how near a cube of each level is cut in eight
+  const SIDE = l => 8 * 2 ** l, TOP = 5, NEAR = 1, REACH = 420, SPLIT = [0, 5, 15, 40, 100, 250]; // how near a cube of each level is cut in eight
   const tiles = new Map(), spans = new Map(); let busy = 0, due = 0, due2 = 0, want = [], era = 0, handing = null;
   const fresh = [], SOME = 7 * 350; // cubes still to be handed to the graphics card, one to a frame; and how many boxes the climber's world takes in one go
   const off = (a, s, v) => max(a * s - v, 0, v - (a + 1) * s), far = (l, x, y, z) => { const s = SIDE(l); return hypot(off(x, s, me.x), off(y, s, me.y + 1), off(z, s, me.z)); };
