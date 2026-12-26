@@ -103,7 +103,7 @@ This follows [Designing for a Sense of Mystery and Wonder](https://blog.runevisi
 
 **How do inside and outside meet?** A room behind a shut door may have another door that opens only from inside. Town walls have such doors too, or a few stones that can be pushed. Houses may have a back door. Towers and mounds can be got on to from outside.
 
-**When is a pattern broken?** Some two and a half kilometres from home and further, in about one place in sixteen: the Makers' own hand in an ordinary farm, a place built for somebody half as big again, one where nothing is shut that should be. `breaks` in the grammar says how often.
+**When is a pattern broken?** Some two and a half kilometres from home and further, in about one place in sixteen: the Makers' own hand in an ordinary farm, a place built for somebody half as big again, one with every lamp lit, the tables laid, and nobody there. `breaks` in the grammar says how often.
 
 **How do we know?** `cargo test --release --test places -- --nocapture` prints which outcome came of which curiosity, which form was which kind, how well the best guess does, and how many places have more than one way in, and fails if any of it slips. It also walks, and climbs, to everything that can be used in some hundreds of places.
 

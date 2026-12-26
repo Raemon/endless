@@ -104,7 +104,7 @@ cd gen && cargo run --release --example look -- towns.ppm Town 1,2,3 1
 cd gen && cargo run --release --example look -- places.ppm mound_alone,standing_ring 1,2 1
 ```
 
-`python3 tests/looks.py towns.png Town 1,2,3 above,street,room` does it in the game's own light, and `python3 tests/looks.py bells.png bells 1,2,3 work` shows a kind of puzzle. `python3 tests/visit.py visit.png 7 -1,0` goes to a place in the country, does what is to be done there, and takes a picture at each step. `node tests/towns.js` counts blocks and times the building.
+`python3 tests/looks.py towns.png Town 1,2,3 above,street,room` does it in the game's own light, and `python3 tests/looks.py bells.png bells 1,2,3 work` shows a kind of puzzle. `python3 tests/visit.py visit.png 7 -1,0` goes to a place in the country, does what is to be done there, and takes a picture at each step; `python3 tests/approach.py out.png 7 -1,0` shows a place as somebody walking up to it sees it. `node tests/towns.js` counts blocks and times the building.
 
 To look at the land from above without the browser (seed, x, z, metres across, pixels, output):
 

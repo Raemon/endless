@@ -220,7 +220,7 @@ impl Maker {
         let r = at.w.min(at.d) / 2.; let m = at.middle();
         match word {
             "block" => self.block(at, pen),
-            "drum" => for i in 0..3 { let p = Pen { solid: if i == 0 { pen.solid } else { AIR }, ..pen }; let k = self.k.g.r(0.96, 1.04); if self.brush(at, p) { let c = self.k.c; self.k.c = mul(c, k); self.k.stand(m[0], at.o[1], m[2], r * 0.866, at.h, r * 0.866).turn(0, i as f32 * PI / 6.); } },
+            "drum" => for i in 0..3 { let p = Pen { solid: if i == 0 { pen.solid } else { AIR }, ..pen }; let k = self.k.g.r(0.96, 1.04); if self.brush(at, p) { let c = self.k.c; self.k.c = mul(c, k); let (a, c) = pen.spin; let (x, z) = (m[0] - c[0], m[2] - c[2]); let q = if a == 0. { [m[0], m[2]] } else { [c[0] + x * a.cos() + z * a.sin(), c[2] - x * a.sin() + z * a.cos()] }; self.k.stand(q[0], at.o[1], q[1], r * 0.866, at.h, r * 0.866).turn(0, a + i as f32 * PI / 6.); } },
             "brace" => { let r = args[1]; let (a, b) = (at.at(r, r, at.d / 2.), at.at(at.w - r, at.h - r, at.d / 2.)); let (a, b) = if args[0] < 0. { ([b[0], a[1], b[2]], [a[0], b[1], a[2]]) } else { (a, b) }; if self.brush(at, pen) { self.k.beam(a, b, r); } }
             "arch" => self.spandrels(args, at, pen),
             "ring" => self.voussoirs(args, at, pen),
