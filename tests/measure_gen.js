@@ -1,6 +1,6 @@
 // Time and size of what the generator makes, in WebAssembly: node measure_gen.js [site directory]
-const fs=require('fs');const dir=(process.argv[2]||__dirname+"/../site");eval(fs.readFileSync(dir+'/shape.js','utf8').replace(/const /g,'var '));
-const b=Buffer.from(fs.readFileSync(dir+'/generator.js','utf8').match(/"(.*)"/)[1],'base64');
+const fs=require('fs');const dir=(process.argv[2]||__dirname+"/../site");for(const f of ['generator','shape'])eval(fs.readFileSync(dir+`/${f}.js`,'utf8').replace(/^const /gm,'var '));
+const b=Buffer.from(GENERATOR_WASM,'base64');
 (async()=>{const {instance:{exports:g}}=await WebAssembly.instantiate(b);const fl=i=>g.flen(i);
 const T={};const run=(n,f,size)=>{const t=performance.now();f();const d=performance.now()-t;const q=T[n]||={n:0,ms:0,max:0,size:0,big:0};q.n++;q.ms+=d;q.max=Math.max(q.max,d);const s=size();q.size+=s;q.big=Math.max(q.big,s)};
 for(const seed of [7,12]){g.init(seed,...Array(8).fill(-1));for(let k=0;k<3;k++)g.chunk(k,0,96,48,0);

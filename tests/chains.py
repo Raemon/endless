@@ -23,7 +23,7 @@ part('fire',"""await C.go(-58,-339);const h=await C.pass(400,.05,C.grazers);if(!
  lambda r:r and 'flee' in r['grazers'] and r['why']=='fire' and r['dry']>.5 and r['wet']<r['dry']-.2)
 part('hunt',"""await C.go(-58,-339);const prey=()=>walk.herds.find(h=>!h.f.role&&h.f.size<5&&C.near(h));if(!await C.pass(400,.05,()=>prey()&&C.hunters()))return {};
  const p=prey(),u=C.hunters(),dp=C.diary(p),du=C.diary(u);u.all.forEach((b,i)=>{b.x=p.x+90+i*3;b.z=p.z});u.mode='rest';u.t=0;u.tired=0;p.mode='graze';p.t=60;C.stand(p.x,p.z+150);
- await C.pass(200,.04,()=>{dp.note();du.note();walk.W.rain=walk.W.cover=0;return du.log.includes('eat')});return {hunters:du.log,grazers:dp.log.slice(0,14),killed:p.all.filter(b=>b.dead).length,over:walk.dead.length}""",
+ await C.pass(200,.04,()=>{dp.note();du.note();walk.W.rain=walk.W.cover=0;if(p.mode==='graze'&&!du.log.includes('chase')){p.t=9;p.thirst=0}return du.log.includes('eat')});return {hunters:du.log,grazers:dp.log.slice(0,14),killed:p.all.filter(b=>b.dead).length,over:walk.dead.length}""",
  lambda r:r and 'stalk' in r['hunters'] and 'chase' in r['hunters'] and 'flee' in r['grazers'] and r['over']>=min(1,r['killed']))
 part('thirst',"""await C.go(300,-900);const h=await C.pass(400,.05,C.grazers);if(!h)return {};walk.herds.filter(q=>q!==h).forEach(q=>{q.mode='rest';q.t=1e4;q.all.forEach(b=>{b.x+=900})});C.stand(h.x,h.z+110);walk.me.sit=1;h.thirst=2;h.mode='graze';h.t=0;const from=spotAt(h.x,h.z).bank,d=C.diary(h);
  await C.pass(260,.04,()=>{walk.day=.12;walk.me.sit=1;d.note();return h.mode==='drink'});return {from,to:Math.min(...h.all.map(b=>spotAt(b.x,b.z).bank)),log:d.log}""",
