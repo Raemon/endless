@@ -156,7 +156,7 @@ let hot = null, best = null, nearest = 0; const dir = new Vector3();
 const VERB = { take: 'take', wear: 'wear', rest: 'rest', work: 'turn', hear: 'touch', view: 'look', push: 'push', errand: 'take', deliver: 'give' };
 /** What using a thing would do now, or nothing. */
 function verbOf(h) {
-  const s = h.site; if (h.by && !h.by.some(k => s.secrets[k].done) && !inSight(h, .1)) return ''; // whoever got in some other way has got in if (h.act === 'work') return verbWork(s.secrets[h.s], h.d); if (h.act === 'view' && !s.sight) return ''; if (h.act === 'take' && has(h.d) || h.act === 'wear' && gain(h.d) <= 0 || h.act === 'deliver' && job !== h.job) return '';
+  const s = h.site; if (h.by && !h.by.some(k => s.secrets[k].done) && !inSight(h, .1)) return ''; /* whoever got in some other way has got in */ if (h.act === 'work') return verbWork(s.secrets[h.s], h.d); if (h.act === 'view' && !s.sight) return ''; if (h.act === 'take' && has(h.d) || h.act === 'wear' && gain(h.d) <= 0 || h.act === 'deliver' && job !== h.job) return '';
   if (h.act === 'errand') { if (!errandOf(h) || s?.sent) return ''; return !job && full() ? 'full' : job ? 'swap' : 'take'; } if (h.act === 'take' && full()) return bag.items.length ? 'swap' : 'full'; return VERB[h.act];
 }
 const weigh = h => { if (!h || h.off) return; const dx = h.x - me.x, dy = h.y - me.y - me.eye * me.size, dz = h.z - me.z, d = hypot(dx, dy, dz); if (d > h.r * max(1, me.size * .6) + .4) return; const off = Math.acos(clamp((dx * dir.x + dy * dir.y + dz * dir.z) / d, -1, 1)) - min(.5, .55 / d); if (off < nearest) { nearest = off; best = h; } };

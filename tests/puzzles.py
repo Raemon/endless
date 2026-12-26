@@ -16,11 +16,13 @@ t.ev("""window.P={wait:ms=>new Promise(r=>setTimeout(r,ms)),seen:new Map(),
   else for(const i of q.sol||[0]){const h=s.hots.find(h=>h.act==='work'&&h.s===q.k&&(h.d===i));const l=await P.press(s,h);if(l===null)return `${s.i},${s.j} ${s.kind}: no hand could reach ${how} ${i}`;out.push(l)}
   await P.wait(30);await P.run(how==='flow'?260:60);walk.settle(true);return [s.kind,s.i+','+s.j,(q.sol||[0]).length+' moves',out[0],'gives '+q.gives,'shut '+before,'done',q.done,'open',!(q.n.door||q.n.slab)||!P.shut(q).some(v=>v)].join(', ')}}""")
 def ev(j): return t.g.evaluate("async()=>{"+j+"}")
-bad=[]
+bad=[]; VERBS=dict(bells='strike',scales='lift',push='push',latch='lift',cairn='move',slab='push',earth='dig',shade='')
 for how in [k for k in kinds if k!='carry']:
     for n in range(EACH):
         r=ev("return P.do('%s',%d)"%(how,n)); print(how.ljust(8),r,flush=True)
         if not r.endswith('done, true, open, true') or 'shut true' not in r and how!='rings': bad.append(how+': '+r)
+        v=VERBS.get(how,'turn')
+        if v and '/ e %s,'%v not in r: bad.append(how+' does not say '+v)
 if 'carry' in kinds:
     r=ev("const b=walk.bag;b.items=[];const s=await P.go(await P.find(0,s=>s.kind!=='Town'&&s.hots.some(h=>h.act==='wear'&&!h.by&&h.d===2)));const o=[];walk.take({act:'take',d:0,temp:{o:new THREE.Object3D()}});o.push('one: '+b.items);walk.take({act:'take',d:3,temp:{o:new THREE.Object3D()}});o.push('two in hand swaps: '+b.items);const h=s.hots.find(h=>h.act==='wear'&&!h.by&&h.d===2);o.push(await P.press(s,h));walk.take({act:'take',d:2,temp:{o:new THREE.Object3D()}});o.push('with it: '+b.items);return o.join(' | ')"); print('carry   ',r)
     if not('one: 0' in r and 'swaps: 3' in r and 'with it: 3,2' in r): bad.append('carry: '+r)
