@@ -33,7 +33,7 @@ const Rocks = (() => {
   return {
     stream(now) { hand(); if (now) while (fresh.length) hand(); if (now || time > due) { due = time + .2; survey(); } while (want.length && busy < Gen.size() + 1) load(want.shift()); },
     /** Hands the closest tiles to the climber's world, a few hundred boxes at a time, and takes back those left behind. */
-    settle(now) { if (!now && time < due2) return; due2 = time + .03; for (const t of tiles.values()) { if (t.l !== NEAR || !t.solid) continue; const d = far(t.l, t.x, t.y, t.z); if (d > 26 ? !t.boxes : d > 13 || isHard(t)) continue; if (d > 26) soften(t, now); else harden(t, now); if (!now) return; } },
+    settle(now) { if (!now && time < due2) return; due2 = time + .03; for (const t of tiles.values()) { if (t.l !== NEAR || !t.solid) continue; const d = far(t.l, t.x, t.y, t.z); if (d > 20 ? !t.boxes : d > 9 || isHard(t)) continue; if (d > 20) soften(t, now); else harden(t, now); if (!now) return; } },
     clear() { era++; busy = 0; fresh.length = 0; handing = null; for (const t of tiles.values()) fell(t); tiles.clear(); spans.clear(); want = []; due = 0; },
     /** Whether all the rock within reach of a body has come. */
     ready: () => { for (const t of tiles.values()) if (t.busy && t.d < 14 && !t.solid) return false; const s = SIDE(TOP); return !want.some(t => t.d < 14) && !!spans.get(floor(me.x / s) + ':' + floor(me.z / s)); },

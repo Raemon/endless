@@ -77,6 +77,8 @@ export class Ground extends PA.World {
   }
 
   private changed(boxes: RigBox[]) {
+    // Rock comes and goes a few hundred boxes at a time. Its edges were felt out when it was made, and it stands clear of what people build, so nobody's ledges change.
+    if (boxes.every((box) => box.kind === ROCK || (box as Kept).sides)) return;
     const change = { state: ++this.state, x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
     for (const box of boxes) {
       change.x0 = Math.min(change.x0, box.x0);
