@@ -10,7 +10,7 @@ const Rocks = (() => {
   const parts = t => [0, 1, 2, 3, 4, 5, 6, 7].filter(q => t.some >> q & 1);
   function survey() {
     want = []; const seen = new Set(), up = new Set(), s = SIDE(TOP), n = ceil(REACH / s), cx = floor(me.x / s), cz = floor(me.z / s);
-    const visit = (l, x, y, z) => { const d = far(l, x, y, z), k = idOf(l, x, y, z), t = tiles.get(k); seen.add(k); if (!t) { want.push({ k, l, x, y, z, d, p: d / SIDE(l) - l * .6 - (l === NEAR && d < 14 ? 9 : 0) }); return; } t.d = d; if (splits(t)) for (const q of parts(t)) visit(...part(t, q)); };
+    const visit = (l, x, y, z) => { const d = far(l, x, y, z), k = idOf(l, x, y, z), t = tiles.get(k); seen.add(k); if (!t) { want.push({ k, l, x, y, z, d, p: d / SIDE(l) - l * .25 - (l === NEAR && d < 14 ? 9 : 0) }); return; } t.d = d; if (splits(t)) for (const q of parts(t)) visit(...part(t, q)); };
     const ready = t => t && !t.busy, show = t => { if (splits(t)) { const k = parts(t).map(q => tiles.get(idOf(...part(t, q)))); if (k.every(ready)) { k.forEach(show); return; } } up.add(t); };
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const x = cx + i, z = cz + j; if (hypot(off(x, s, me.x), off(z, s, me.z)) > REACH) continue; const k = x + ':' + z, span = spans.get(k); if (!span) { if (span === undefined) { spans.set(k, null); const e = era; busy++; Gen.ask('rocky', x, z, s).then(r => { if (e !== era) return; busy--; spans.set(k, r.span); due = 0; }); } continue; }
       if (span[0] < span[1]) for (let y = floor(span[0] / s); y * s < span[1]; y++) { visit(TOP, x, y, z); const t = tiles.get(idOf(TOP, x, y, z)); if (ready(t)) show(t); } }

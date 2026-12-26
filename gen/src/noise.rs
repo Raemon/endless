@@ -13,7 +13,7 @@ pub fn hash(seed: u32, x: i32, y: i32, salt: u32) -> u32 {
     h ^ (h >> 16)
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Rng(u64);
 impl Rng {
     pub fn new(s: u32) -> Self { Rng((s as u64) << 17 ^ 0x9E37_79B9_7F4A_7C15) }

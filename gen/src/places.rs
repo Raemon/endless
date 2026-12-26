@@ -18,30 +18,34 @@ pub fn place(b: &mut B, w: &mut World, p: &mut Place) {
     let old = people::makers(w.seed, p.s.seed); let st = p.st; let mut folk: &Folk = if ["farm", "ruin", "vault"].contains(&tag) { p.folk() } else { &st.founders };
     // once what to expect has been learned, now and then it is wrong
     b.as_folk(folk); let pen = b.m.pen(); let odd = if b.level > 1 { b.m.word("breaks", pen) } else { "none" }; if tag == "relic" || odd == "made" { folk = &old; }
+    if odd != "none" { b.say("odd", &format!("\"{odd}\"")); }
+    let rule = if odd == "giant" && ["farm", "ruin"].contains(&tag) { "big_holding" } else { rule };
     b.as_folk(folk); let from = b.m.k.b.len(); compose(b, p, rule, tag, folk, odd);
-    if odd == "giant" && tag != "farm" { giant(b, from); }
+    if odd == "giant" { giant(b, from); }
+    if odd == "undone" { b.nobody(); }
     if folk.look.made.is_some() { let c = folk.look.lamp; b.say("maker", &format!("[{},{},{}]", c[0], c[1], c[2])); }
 }
 
 /// Lays a place out by a rule, and builds what it asks for.
 fn compose(b: &mut B, p: &mut Place, rule: &str, tag: &str, folk: &Folk, odd: &str) {
-    let mut pen = b.m.tagged(b.m.pen(), &[tag]); let large = odd == "giant" && tag != "farm"; let half = p.s.r * 0.72 / if large { GIANT } else { 1. }; let wear = b.m.number("wear", pen); let ruin = if p.gone > 0.1 { (p.gone * wear).min(0.9) } else { 0. }; if ruin > 0. { pen = b.m.tagged(pen, &["old"]); }
-    let around = if ["farm", "ruin"].contains(&tag) { Some(p.s.r * 0.8) } else { None };
+    let mut pen = b.m.tagged(b.m.pen(), &[tag]); let large = odd == "giant"; let half = p.s.r * 0.72 / if large { GIANT } else { 1. }; let wear = b.m.number("wear", pen); let ruin = if p.gone > 0.1 { (p.gone * wear).min(0.9) } else { 0. }; if ruin > 0. { pen = b.m.tagged(pen, &["old"]); }
+    let around = if !large && ["farm", "ruin"].contains(&tag) { Some(p.s.r * 0.8) } else { None };
     b.m.k.g = Rng::new(p.s.seed); b.m.decay = Decay { ruin, seed: p.s.seed, mid: [0.; 2], half: [half; 2], turn: p.g.r(0., TAU), tall: 9. };
-    let Layout { mut lots, ways, greens, calls } = lay(&mut b.m, rule, around.map_or(half, |r| r * 0.92), around, p.quarter, pen); b.m.decay = Decay::NONE; b.answer(calls); let held = std::mem::take(&mut b.m.waits);
+    let Layout { mut lots, ways, greens, calls } = lay(&mut b.m, rule, around.map_or(half, |r| r * 0.92), around, p.quarter, pen); b.m.decay = Decay::NONE; b.answer(calls);
+    let held = std::mem::take(&mut b.m.waits);
     let mut hides = b.m.number("secrets", pen).round() as usize; if large { hides = 0; b.benches.clear(); } if b.benches.len() > hides { hides = b.benches.len().min(lots.len()); } let mut benches: Vec<Call> = std::mem::take(&mut b.benches); b.m.k.g.shuffle(&mut lots);
-    let squat = tag == "ruin" && p.g.yes(0.35); let undone = odd == "undone";
+    let squat = tag == "ruin" && p.g.yes(0.35); 
     // no door opens on to something that already stands there
     let shut_in = |b: &B, lot: &Lot, k: usize| { let (lo, hi) = run(&lot.r, k); let s = strip(k, line(&lot.r, k), lo, hi, 0.05, 2.3); b.m.k.b.iter().any(|q| q.solid != AIR && q.p[1] + q.h[1] > 0.3 && q.p[1] - q.h[1] < 2. && { let h = if q.ang != 0. && q.axis == 0 { [q.h[0].max(q.h[2]); 2] } else { [q.h[0], q.h[2]] }; meets(&s, &[q.p[0] - h[0], q.p[2] - h[1], q.p[0] + h[0], q.p[2] + h[1]], 0.) }) };
     let closed: Vec<[bool; 4]> = lots.iter().map(|l| [0, 1, 2, 3].map(|k| l.closed[k] || k != l.face && shut_in(b, l, k))).collect(); let mut doors: Vec<Rect> = vec![];
     for (i, lot) in lots.iter().enumerate() {
         b.as_folk(folk); let rule = b.m.word("stands", lot.pen); let serves = b.m.word("serves", lot.pen); let home = serves == "home" || serves == "byre"; let mut tags = vec![serves, tag]; if serves == "byre" { tags.push("barn"); }
-        let mine = squat && i == 0; let buried = lot.pen.tags & b.m.g.tag("heaped") != 0; let bad = if mine || buried || home && p.lived && tag != "ruin" { 0. } else if tag == "ruin" { p.g.r(0.3, 0.95) } else if ruin > 0. && p.g.yes(0.6) { (ruin + p.g.r(-0.2, 0.2)).clamp(0.05, 0.9) } else { 0. };
-        let state = State { ruin: bad, lived: mine || p.lived && home && bad == 0., burnt: tag == "ruin" && p.g.yes(0.3), stained: tag == "mill" || p.st.had(Event::Flood) && p.g.yes(0.3), ..Default::default() };
-        let hide = (i < hides && !undone).then(|| { let mid = middle(&lot.r); let k = (0..benches.len()).min_by(|a, c| far(&benches[*a], mid).total_cmp(&far(&benches[*c], mid))); Want { level: b.level, bench: k.map(|k| benches.remove(k).at) } }); let bench = hide.and_then(|h| h.bench); let known = b.known.len();
+        let mine = squat && i == 0; let buried = lot.pen.tags & b.m.g.tag("heaped") != 0; let undone = odd == "undone"; let bad = if mine || buried || undone || home && p.lived && tag != "ruin" { 0. } else if tag == "ruin" { p.g.r(0.3, 0.95) } else if ruin > 0. && p.g.yes(0.6) { (ruin + p.g.r(-0.2, 0.2)).clamp(0.05, 0.9) } else { 0. };
+        let state = State { ruin: bad, lived: mine || undone || p.lived && home && bad == 0., burnt: tag == "ruin" && p.g.yes(0.3), stained: tag == "mill" || p.st.had(Event::Flood) && p.g.yes(0.3), ..Default::default() };
+        let hide = (i < hides && odd != "undone").then(|| { let mid = middle(&lot.r); let k = (0..benches.len()).min_by(|a, c| far(&benches[*a], mid).total_cmp(&far(&benches[*c], mid))); Want { level: b.level, bench: k.map(|k| benches.remove(k).at) } }); let bench = hide.and_then(|h| h.bench); let known = b.known.len();
         let done = b.build(&Job { plot: lot.r, face: lot.face, rule, tags: &tags, low: folk, high: folk, state, party: lot.party, closed: closed[i], seed: hash(p.s.seed, i as i32, 1, 11), hide });
         doors.extend(done.doors.iter().map(|d| [d[0] - 1.2, d[1] - 1.2, d[0] + 1.2, d[1] + 1.2]));
-        if let Some(top) = done.peak { let q = b.m.pen(); if b.m.number("crowned", q) > 0.5 { b.finds.push(Call { word: "find", args: [0.; 2], at: Space::over([top[0] - 0.6, top[2] - 0.6, top[0] + 0.6, top[2] + 0.6], top[1], 1., p.quarter), pen: q }); } }
+        if let Some(top) = done.peak { let q = b.m.pen(); if b.m.number("crowned", q) > 0.5 { b.finds.push(Call { word: "find", args: [0.; 2], at: Space::over([top[0] - 0.6, top[2] - 0.6, top[0] + 0.6, top[2] + 0.6], top[1], 1., p.quarter), pen: q }); } else { b.grow("mark_on_top", Space::over([top[0] - 0.9, top[2] - 0.9, top[0] + 0.9, top[2] + 0.9], top[1] - 0.05, 12., p.quarter), q); } }
         // the building had no use for the ground set aside
         if let Some(s) = bench { if !b.known[known..].iter().any(|k| ["mirrors", "shade", "flow", "wheels", "figure", "bells", "tally", "scales"].contains(&k.0)) || !worked(b, &s) { benches.push(Call { word: "workings", args: [0.; 2], at: s, pen: lot.pen }); } }
     }
@@ -92,6 +96,10 @@ pub fn finish(b: &mut B, w: &mut World, p: &mut Place) {
         if trick == "open" { while ["water", "lamps"].contains(&gives) { gives = thing(b, "loose_outcome", c.pen); } b.known.push(("open", gives)); lay_down(b, gives, &c.at, c.pen, None, false); continue; }
         let sid = b.secrets.len(); b.secrets.push(String::new()); let s = Space { w: c.at.w.min(1.3), d: c.at.d.min(1.3), h: c.at.h.clamp(0.5, 1.1), ..c.at.part((c.at.w - c.at.w.min(1.3)) / 2., 0., (c.at.d - c.at.d.min(1.3)) / 2., 0., 0., 0.) };
         lid(b, sid, trick, &s); let m = s.middle(); b.hot_of(sid, "work", [m[0], m[1] + s.h * 0.5, m[2]], 2.8, "0"); b.tell(sid, trick, gives, m, ""); lay_down(b, gives, &s, c.pen, Some(sid), true);
+    }
+    if p.s.kind != Kind::Town {
+    // whatever stands on the ground goes a little way into it
+    for q in &mut b.m.k.b { let low = q.p[1] - q.h[1]; if low.abs() < 0.06 && q.axis == 0 && q.h[1] > 0.12 && q.solid != AIR { q.p[1] -= 0.25; q.h[1] += 0.25; } }
     }
     if let Some(sid) = b.lamps { road_lamps(b, w, p, sid); }
     if b.views { // something worth going to see

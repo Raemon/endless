@@ -1,5 +1,7 @@
 //! Builds each place from its people's story: blocks to stand on and climb, parts that move, and things to touch.
 use crate::grow::{Call, Maker, Pen, Space};
+use crate::habit::Habit;
+use crate::tools;
 use crate::house::{self, Built, Job, Secret};
 use crate::kit::*;
 use crate::mesh::*;
@@ -17,10 +19,10 @@ pub const GIFTS: usize = 8; // feather, floats, greaves, coil, vine seed, slow g
 pub struct B {
     pub mesh: Mesh, pub m: Maker, parts: String, hots: String, solids: String, folk: String, smoke: String, ways: String, extra: String, pub level: usize,
     /** each secret, as the page wants it */ pub secrets: Vec<String>, /** boxes that are there only before (0) or after (1) a secret is done */ waits: String, /** for each thing to be found, what one does to get it and what it is */ pub known: Vec<(&'static str, &'static str)>,
-    /** where the rules want something found, and where there is room for a puzzle */ pub finds: Vec<Call>, pub benches: Vec<Call>, /** the secret that lights the road */ pub lamps: Option<usize>, pub views: bool, parcel: bool, /** what must be done before what is being answered now can be touched */ by: Vec<usize>, /** what must be done before the parts being made now can be seen */ pub veil: Option<usize>, /** where each knob is */ works: Vec<V3>,
+    /** where the rules want something found, and where there is room for a puzzle */ pub finds: Vec<Call>, pub benches: Vec<Call>, /** the secret that lights the road */ pub lamps: Option<usize>, pub views: bool, parcel: bool, /** what must be done before what is being answered now can be touched */ by: Vec<usize>, /** what must be done before the parts being made now can be seen */ pub veil: Option<usize>, /** where each knob is */ works: Vec<V3>, /** how things are made here, and the number of what was made for this place */ hand: (Habit, u32),
 }
 impl B {
-    fn new(seed: u32, f: &Folk, level: usize) -> B { let t = String::new; B { mesh: Mesh::new(), m: Maker::new(seed, f.habit.clone(), f.look.clone()), parts: t(), hots: t(), solids: t(), folk: t(), smoke: t(), ways: t(), extra: t(), level, secrets: vec![], waits: t(), known: vec![], finds: vec![], benches: vec![], lamps: None, views: false, parcel: false, by: vec![], veil: None, works: vec![] } }
+    fn new(seed: u32, f: &Folk, level: usize, hand: (Habit, u32)) -> B { let t = String::new; B { mesh: Mesh::new(), m: Maker::new(seed, f.habit.clone(), f.look.clone()), parts: t(), hots: t(), solids: t(), folk: t(), smoke: t(), ways: t(), extra: t(), level, secrets: vec![], waits: t(), known: vec![], finds: vec![], benches: vec![], lamps: None, views: false, parcel: false, by: vec![], veil: None, works: vec![], hand } }
     fn add(&mut self, name: &str, p: V3, ry: f32, more: &str, f: impl FnOnce(&mut Mesh)) { let o = self.mesh.v.len() / 7; f(&mut self.mesh); let c = self.mesh.v.len() / 7 - o; if c == 0 { return; } let veil = self.veil.map_or(String::new(), |v| format!(",\"v\":{v}")); let _ = write!(self.parts, "{{\"n\":{},\"o\":{o},\"c\":{c},\"p\":[{},{},{}],\"ry\":{ry}{more}{veil}}},", q(name), p[0], p[1], p[2]); }
     /// A piece that moves, or that no block could make.
     pub fn part(&mut self, name: &str, p: V3, ry: f32, f: impl FnOnce(&mut Mesh)) { self.add(name, p, ry, "", f); }
@@ -35,7 +37,7 @@ impl B {
     pub fn say(&mut self, k: &str, v: &str) { let _ = write!(self.extra, ",\"{k}\":{v}"); }
     pub fn person(&mut self, x: f32, z: f32, ry: f32, y: f32) { let s = self.m.k.g.u() % 1_000_000; let _ = write!(self.folk, "[{x},{z},{ry},{s},{y}],"); }
     /// One of the eight, hanging in the air over a spot.
-    pub fn gift_at(&mut self, p: V3, id: usize) { let acc = self.m.look.paint; let p = add(p, [0., 0.35, 0.]); self.part("gift", p, 0., |m| gift(m, id, acc)); self.hot("take", p, 3., &id.to_string()); }
+    pub fn gift_at(&mut self, p: V3, id: usize) { let (hand, form) = self.hand.clone(); let p = add(p, [0., 0.35, 0.]); self.part("gift", p, 0., |m| tools::tool(m, id, &hand, form)); self.hot("take", p, 3., &id.to_string()); }
     /// 0 a cord belt, 1 a tool belt, 2 a satchel, 3 a pack
     pub fn carrier(&mut self, p: V3, kind: usize) { let hide = hex([0x9a8460, 0x6b4226, 0x7a5236, 0x5d6b48][kind]); self.part("carrier", p, 0.6, |m| match kind { 0 | 1 => { m.col(hide).at(Xf::ID.rx(PI / 2.).mv(0., 0., 0.), |m| m.torus(0.17, 0.028 + 0.012 * kind as f32, 16, 5, 0., TAU)); if kind == 1 { for a in [0.6f32, 2.2, 4.] { m.at(Xf::ID.mv(a.cos() * 0.2, -0.07, a.sin() * 0.2).ry(-a), |m| m.bx(0.07, 0.13, 0.12)); } } } 2 => { m.col(hide).bx(0.36, 0.26, 0.12); m.col(mul(hide, 0.75)).at(Xf::ID.mv(0., 0.14, 0.02), |m| m.bx(0.38, 0.14, 0.12)); m.at(Xf::ID.mv(0., 0.26, 0.), |m| m.torus(0.17, 0.014, 10, 4, 0., PI)); } _ => { m.col(hide).bx(0.42, 0.52, 0.24); m.col(mul(hide, 0.8)).at(Xf::ID.mv(0., 0.52, 0.), |m| m.bx(0.4, 0.08, 0.26)); m.at(Xf::ID.mv(0., 0.06, 0.16), |m| m.bx(0.3, 0.22, 0.08)); m.col(hex(0xa89060)).at(Xf::ID.mv(-0.24, 0.66, 0.).rz(-PI / 2.), |m| m.cyl(0.08, 0.08, 0.48, 8)); } }); self.hot("wear", [p[0], p[1] + 0.2, p[2]], 3., &kind.to_string()); }
     pub fn flame(&mut self, p: V3, s: f32) { self.part("flame", p, 0., |m| { m.glow(hex(0xff8a2a), 1.).lathe(&[(0.36 * s, 0.), (0.42 * s, 0.25 * s), (0.16 * s, 0.8 * s), (0., 1.15 * s)], 6); m.glow(hex(0xffe08a), 1.).lathe(&[(0.2 * s, 0.), (0.24 * s, 0.2 * s), (0., 0.75 * s)], 5); }); }
@@ -66,6 +68,8 @@ impl B {
     pub fn by_only(&mut self, by: Vec<usize>) { self.by = by; }
     /// Whether anything that works a secret stands on a piece of ground.
     pub fn stands_on(&self, r: &[f32; 4]) -> bool { self.works.iter().any(|p| p[0] > r[0] - 0.3 && p[0] < r[2] + 0.3 && p[2] > r[1] - 0.3 && p[2] < r[3] + 0.3) }
+    /// Everyone has gone, and left it all as it was.
+    pub fn nobody(&mut self) { self.folk.clear(); }
     /// Everything but the blocks, that much bigger.
     pub fn scaled(&mut self, k: f32) {
         self.ways = self.ways.split(',').map(|v| { let n = v.trim_matches(|c| c == '[' || c == ']'); match n.parse::<f32>() { Ok(x) => v.replace(n, &format!("{:.2}", x * k)), _ => v.to_string() } }).collect::<Vec<_>>().join(","); (self.hots, self.parts, self.folk, self.smoke) = Default::default(); self.mesh.v.clear();
@@ -96,7 +100,7 @@ impl B {
                 "prize" => { let id = self.m.k.g.n(GIFTS); self.gift_at(p, id); }
                 "bag" => { let kind = self.m.k.g.n(4); self.carrier([p[0], p[1] + if kind < 2 { 0.1 } else { 0. }, p[2]], kind); }
                 // one to a place: the page keeps count by the place
-                "parcel" => if !std::mem::replace(&mut self.parcel, true) { let acc = self.m.look.paint; self.part("parcel", p, f[0].atan2(f[1]) + 0.4, |m| { crate::creatures::parcel(m, acc); }); self.hot("errand", add(p, [0., 0.25, 0.]), 3., ""); },
+                "parcel" => if !std::mem::replace(&mut self.parcel, true) { let (hand, form) = self.hand.clone(); self.part("parcel", p, f[0].atan2(f[1]) + 0.4, |m| tools::parcel(m, &hand, form)); self.hot("errand", add(p, [0., 0.25, 0.]), 3., ""); },
                 "rest" => self.hot("rest", add(p, [0., 0.5, 0.]), 3., ""),
                 "view" => { self.views = true; self.hot("view", add(p, [0., 0.2, 0.]), 2.6, ""); }
                 "flame" => { let s = c.at.w; self.flame(p, s); }
@@ -107,20 +111,6 @@ impl B {
     }
     /// Turns to a people's ways.
     pub fn as_folk(&mut self, f: &Folk) { self.m.habit = f.habit.clone(); self.m.look = f.look.clone(); }
-}
-
-pub fn gift(m: &mut Mesh, id: usize, acc: V3) {
-    let white = hex(0xfff7e8); let wood = hex(0x7a4f33); let gold = hex(0xf0b63a);
-    match id {
-        0 => { m.glow(white, 0.25).beam([0., -0.36, 0.], [0.1, 0.4, 0.], 0.015, 4); for i in 0..9 { let t = i as f32 / 9.; let y = -0.18 + 0.56 * t; let w = 0.17 * (1.1 - t); let x = 0.03 + 0.07 * t; m.leaf([x, y, 0.], [x + w, y + 0.14, 0.], 0.045, 0.); m.leaf([x, y, 0.], [x - w, y + 0.14, 0.], 0.045, 0.); } }
-        1 => for s in [-0.16, 0.16] { m.at(Xf::ID.mv(s, -0.25, 0.), |m| { m.col(hex(0x5f8f6a)).bx(0.17, 0.1, 0.42); m.at(Xf::ID.mv(0., 0.08, -0.12), |m| { m.lathe(&[(0.1, 0.), (0.12, 0.36), (0.15, 0.4)], 8); }); m.col(gold).beam([-0.1, 0.4, -0.12], [0.1, 0.4, -0.12], 0.03, 4); }); },
-        2 => for x in [-0.15f32, 0.15] { m.col(hex(0x4a4652)).at(Xf::ID.mv(x, -0.3, 0.), |m| m.lathe(&[(0.1, 0.), (0.12, 0.3), (0.09, 0.62)], 8)); m.glow(gold, 0.5); for y in [-0.2f32, 0., 0.2] { m.at(Xf::ID.mv(x, y, 0.).rx(PI / 2.), |m| m.torus(0.125, 0.014, 12, 4, 0., TAU)); } },
-        3 => { m.col(gold); let p: Vec<V3> = (0..=60).map(|i| { let a = i as f32 * 0.52; [a.cos() * 0.17, -0.32 + i as f32 * 0.0108, a.sin() * 0.17] }).collect(); m.tube(&p, &[0.024; 61], 5); m.col(hex(0x4a4652)); for y in [-0.38, 0.3] { m.at(Xf::ID.mv(0., y, 0.), |m| m.cyl(0.21, 0.21, 0.06, 10)); } }
-        4 => { m.col(hex(0xb98d5c)).blob(0.24, 0.26, 0.2, 9, 0.05, 2); m.at(Xf::ID.mv(0., 0.24, 0.), |m| { m.lathe(&[(0.06, 0.), (0.15, 0.16)], 8); }); m.glow(hex(0x8ed05a), 0.6); for i in 0..3 { m.at(Xf::ID.mv(-0.07 + 0.07 * i as f32, 0.38, 0.02), |m| m.blob(0.05, 0.07, 0.05, 6, 0., 1)); } }
-        5 => { m.col(wood); for y in [-0.36, 0.3] { m.at(Xf::ID.mv(0., y, 0.), |m| m.cyl(0.2, 0.2, 0.06, 8)); } for i in 0..3 { let a = i as f32 / 3. * TAU; m.beam([a.cos() * 0.17, -0.32, a.sin() * 0.17], [a.cos() * 0.17, 0.32, a.sin() * 0.17], 0.015, 4); } m.glow(gold, 0.5).lathe(&[(0.13, -0.28), (0.1, -0.14), (0.02, 0.), (0.1, 0.14), (0.13, 0.28)], 8); }
-        6 => { m.glow(gold, 0.15).lathe(&[(0.28, -0.28), (0.2, -0.12), (0.16, 0.12), (0.08, 0.22), (0., 0.24)], 10); m.col(wood).beam([0., 0.22, 0.], [0., 0.44, 0.], 0.035, 5); m.at(Xf::ID.mv(0., -0.28, 0.), |m| m.blob(0.06, 0.06, 0.06, 6, 0., 1)); }
-        _ => { m.glow(white, 0.3); for s in [-1., 1.] { m.tri([0., 0., 0.4], [0., -0.05, -0.3], [s * 0.42, 0.2, -0.24]); } m.col(acc).tri([0., 0., 0.4], [0., -0.17, -0.12], [0., -0.03, -0.3]); }
-    }
 }
 
 /// What everything built at one place goes by.
@@ -141,7 +131,7 @@ pub fn build(w: &mut World, i: i32, j: i32, out: &mut Vec<f32>, blocks: &mut Vec
 /// The same, and what there is to find there: how each thing is come by, and what it is.
 pub fn build_known(w: &mut World, i: i32, j: i32, out: &mut Vec<f32>, blocks: &mut Vec<f32>) -> (String, Vec<(&'static str, &'static str)>) {
     let s = w.site(i, j); let d = w.domain(i, j); let st = &d.story; let gr = w.ground(s.x, s.z);
-    let mut b = B::new(s.seed, &st.founders, ((i as f32).hypot(j as f32) / 6.) as usize);
+    let mut b = B::new(s.seed, &st.founders, ((i as f32).hypot(j as f32) / 6.) as usize, (tools::people(w, i, j), s.seed % 99991));
     let mut p = Place::new(i, j, s, st, &gr);
     match s.kind {
         Kind::Empty => {}

@@ -28,6 +28,22 @@ Questions asked while building, and what was decided. If you disagree with an an
 
 **Who decides how good it looks?** One object, `Q`, and everything that draws reads it. The pane, the presets and Auto only write to it, through `setTo`, which notes what has to be done about each change; that is done once, before the next frame. To add a setting, add a row to `KNOBS` and read `Q` where it matters. A change that needs only a new number for a shader should be a uniform, so nothing is compiled again. Auto steps down `RUNGS` while frames come slowly, and starts one rung higher next time. Whatever is made again must let go of the old one: `tests/pause.py` counts. (`settings.js`)
 
+**How can no two things be the same, and still belong together?** Nothing alive or carried is picked from a list of models. Each is made by a rule with some tens of numbers, and every number is asked for by name from a habit: the world leans some way, a region bends that, a species bends it again, an individual once more, each by less. So oaks in one valley are alike and yet not copies, and the next valley's are cousins. A few stocks (spruce, palm, deer, ox) say which numbers go together. The stranger the country, the further a species is crossed with numbers no stock allows. (`habit.rs`, `flora.rs`, `fauna.rs`)
+
+**How is a plant a fractal?** A shoot bears shoots, and those bear leaves; the same rule draws the leaves on the sheet and grows the branches they hang from. A limb that ends in a cap, a frond or a lantern is the same limb with another tip. (`shoot.rs`, `spray.rs`)
+
+**How can every tree differ when only a few are ever made?** Eight are grown of each kind, and a square of country uses three of them. The graphics card then does the rest: every limb knows where it joins, so for each tree it is swung, stretched, drooped or dropped by that tree's own numbers, and the whole leans with the wind it grew up in and is of its own green. Animals are done the same way, with coats worked out in the shader from cells and waves. (`green.js`, `herd.js`)
+
+**How are leaves drawn quickly enough?** Each kind of plant has its own sheet of leaves and flowers. Only a few twigs and flowers on it are drawn blade by blade; all the others are those, turned, sized, mirrored and shaded, some behind and some in front. That takes about 8 ms in a worker.
+
+**Why does a crown not look like cards?** A picture of a branch, on a card, reads as one huge leaf. So a tree's pictures are loose clouds of small leaves with no outline of their own, about a third leaf and the rest gaps, and a crown is clumps of many such cards, crossing each other round the ends of its shoots (`puff`), with strings hanging from them for a willow (`curtain`) or lying along the limb for a fir (`sweep`). A crown too wide for its cards to cover gets larger ones (`FULL` in `shoot.rs`). (`cloud`, `loose` in `spray.rs`)
+
+**What gives a wood its rhythm?** Thickets and glades, each kind mostly in groves of its own, saplings beside old trees, and here and there one that died standing. (`chunk` in `lib.rs`, `DEAD` in `flora.rs`, `oneOf` in `shape.js`)
+
+**What does the setting for trees do?** It says how far off trees are real, and how much of each is made: under a third of its leaves at the lowest, all at the highest. Leaves are left out evenly and the rest are drawn larger, so a tree keeps its shape and its crown stays full, and the picture that stands for it far off need not be taken again. At Low and Medium the country has no more triangles than when every tree was one of a few models. (`leafShare` in `green.js`, `regrow` in `land.js`)
+
+**Why do far trees not turn into blobs, or pop?** A far tree is a photograph of one of the real ones, with the same lean, breadth and colour. Shrinking a photograph of leaves blurs its gaps shut, so when it is small its cover is broken again into flecks that keep still, and the smaller sizes of a leaf sheet are made to cover as much as the largest.
+
 **How can it look rich and stay quick?** A plain wall is one block whose stones are drawn by the shader; only stones that stand out are real. All blocks share one small mesh. Far away the small ones are not drawn and the rest lose their bevels. Rock comes in cubes with the same number of cells to a side whatever their size, small ones close by and great ones far off, and leaves out what would be finer than its cells. (`rock.js`)
 
 **How does it stay smooth?** A frame has sixteen milliseconds, and one late frame is felt more than many slow ones. So the page's own thread only moves things and draws them. When adding to it:
@@ -94,7 +110,7 @@ This follows [Designing for a Sense of Mystery and Wonder](https://blog.runevisi
 
 **How do inside and outside meet?** A room behind a shut door may have another door that opens only from inside. Town walls have such doors too, or a few stones that can be pushed. Houses may have a back door. Towers and mounds can be got on to from outside.
 
-**When is a pattern broken?** Some two and a half kilometres from home and further, in about one place in sixteen: the Makers' own hand in an ordinary farm, a place built for somebody half as big again, one where nothing is shut that should be. `breaks` in the grammar says how often.
+**When is a pattern broken?** Some two and a half kilometres from home and further, in about one place in sixteen: the Makers' own hand in an ordinary farm, a place built for somebody half as big again, one with every lamp lit, the tables laid, and nobody there. `breaks` in the grammar says how often.
 
 **How do we know?** `cargo test --release --test places -- --nocapture` prints which outcome came of which curiosity, which form was which kind, how well the best guess does, and how many places have more than one way in, and fails if any of it slips. It also walks, and climbs, to everything that can be used in some hundreds of places.
 

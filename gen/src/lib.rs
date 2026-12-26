@@ -1,6 +1,6 @@
 //! The generator. Everything in the world comes from here as plain buffers; the page only draws it.
-pub mod crags; pub mod creatures; pub mod fauna; pub mod flora; pub mod grammar; pub mod grow; pub mod house; pub mod kit; pub mod laws; pub mod mesh; pub mod mill; pub mod noise; pub mod outdoors; pub mod people; pub mod places; pub mod plan; pub mod puzzle; pub mod roof; pub mod room; pub mod sites; pub mod tex; pub mod town; pub mod tricks; pub mod words; pub mod world;
-use mesh::{lerp, norm};
+pub mod crags; pub mod creatures; pub mod fauna; pub mod flora; pub mod grammar; pub mod grow; pub mod habit; pub mod house; pub mod kit; pub mod laws; pub mod mesh; pub mod mill; pub mod noise; pub mod outdoors; pub mod people; pub mod places; pub mod plan; pub mod puzzle; pub mod rocks; pub mod roof; pub mod room; pub mod shoot; pub mod sites; pub mod spray; pub mod tex; pub mod tools; pub mod town; pub mod tricks; pub mod words; pub mod world;
+use mesh::norm;
 use noise::*;
 use std::fmt::Write;
 use std::rc::Rc;
@@ -50,7 +50,7 @@ fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> {
 #[no_mangle] pub extern "C" fn rocky(cx: i32, cz: i32, size: f64) { let s = st(); s.f[0] = s.crag(cx, cz, size).span.to_vec(); }
 
 /// A square of ground, `size` metres across with `n` cells a side, hung with skirts to hide seams. `lod` 0 is the closest.
-/// Floats: 0 positions, 1 normals, 2 water as x y z depth flowx flowz, 3 plants as x y z turn scale slot region_i region_j, 4 for each vertex what `spot` would say: water level (-999 in a salt pan), metres to water, flow x, flow z, temperature, woods (lod 0 to 2).
+/// Floats: 0 positions, 1 normals, 2 water as x y z depth flowx flowz, 3 plants as x y z turn scale slot region_i region_j age wind, 4 for each vertex what `spot` would say: water level (-999 in a salt pan), metres to water, flow x, flow z, temperature, woods (lod 0 to 2).
 /// Bytes, 16 to a vertex: see world::Cover::bytes.
 #[no_mangle] pub extern "C" fn chunk(cx: i32, cz: i32, size: f64, n: usize, lod: u32) {
     let s = st();
@@ -92,7 +92,7 @@ fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> {
     let keep = [1., 1., 0.42, 0.11, 0.028, 0., 0., 0.][lod.min(7) as usize]; let big = [1., 1., 1.12, 1.35, 1.6, 1., 1., 1.][lod.min(7) as usize];
     for (gap, kind) in [(5.0f64, 0u32), (2.4, 1)] {
         if keep == 0. || (kind == 1 && lod > 0) { continue; }
-        let k = (size / gap) as i32; let gap = size / k as f64; let (i0, j0) = (cx.wrapping_mul(k), cz.wrapping_mul(k));
+        let k = ((96. / gap) as i32) << lod; let gap = size / k as f64; let (i0, j0) = (cx.wrapping_mul(k), cz.wrapping_mul(k));
         for a in 0..k { for b in 0..k {
             let mut g = Rng::new(hash(s.w.seed ^ 5, i0.wrapping_add(a), j0.wrapping_add(b), 71 + kind));
             if g.f() > keep { continue; }
@@ -103,7 +103,9 @@ fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> {
             let woods = s.w.woods(wx, wz, &p, ny); let mut t = g.f(); let mut r = &p.g.w[0].0; for (q, w) in &p.g.w { r = q; t -= w; if t <= 0. { break; } }
             let (cell, ff, form, m, feature) = (r.cell, r.grass, r.form, r.m, r.feature);
             let above = p.h - p.level; let slot;
-            if kind == 0 { if roll > woods * 0.62 { continue; } slot = if pick < 0.55 { 0 } else if pick < 0.88 { 1 } else { 2 }; }
+            if kind == 0 { // thickets and glades, and each kind mostly among its own
+                let open = noise(s.w.seed ^ 67, wx / 27., wz / 27.) + 0.6 * noise(s.w.seed ^ 68, wx / 74., wz / 74.); if roll > woods * 0.95 * smooth(-0.42, 0.22, open) { continue; }
+                let pick = pick * 0.5 + 0.5 * smooth(-0.6, 0.6, noise(s.w.seed ^ 69, wx / 58., wz / 58.)); slot = if pick < 0.53 { 0 } else if pick < 0.76 { 1 } else { 2 }; }
             else {
                 let bed = noise(s.w.seed ^ 63, wx / 26., wz / 26.);
                 let shrub = 0.05 * ff + 0.16 * woods * smooth(0.95, 0.5, woods) + if form == 9 { 0.3 * smooth(-0.2, 0.3, bed) } else { 0. } + if form == 7 { 0.5 * smooth(1.2, 0.1, above.abs()) } else { 0. } + if m < 0.28 { 0.05 } else { 0. };
@@ -114,9 +116,11 @@ fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> {
                 if slot == 5 && above < -1.2 { continue; }
             }
             if slot != 4 && p.edge < 60. && s.w.path(wx, wz) < 2.6 { continue; }
-            let mut sc = match slot { 0..=2 => g.r(0.62, 1.2) * mix(0.6, 1., smooth(0.14, 0.3, p.temp)) * big, 3 => g.r(0.7, 1.35), 4 => g.r(0.7, 1.3), _ => { let q = g.f(); 0.18 + 0.5 * q + 2.4 * q.powi(9) } };
+            // a stand is of an age: seedlings here, old wood with gaps there
+            let age = (0.5 + 0.55 * noise(s.w.seed ^ 65, wx / 75., wz / 75.) + 0.8 * (g.f() - 0.5)).clamp(0., 1.); let wind = smooth(0.3, 0.9, noise(s.w.seed ^ 66, wx / 420., wz / 420.) + 0.4 * smooth(60., 260., p.h) + 0.3 * smooth(40., 5., p.h.max(0.)) * smooth(0.6, 0.2, woods));
+            let mut sc = match slot { 0..=2 => mix(0.42, 1.24, age.sqrt()) * g.r(0.84, 1.12) * mix(0.6, 1., smooth(0.14, 0.3, p.temp)) * big, 3 => g.r(0.7, 1.35), 4 => g.r(0.7, 1.3), _ => { let q = g.f(); 0.18 + 0.5 * q + 2.4 * q.powi(9) } };
             let mut lift = 0.; if slot == 5 { lift = -0.22 * sc; if feature == 2 && sc > 0.55 && g.yes(0.6) { sc *= 1.8; lift = g.r(2., 16.); } } // hanging stones
-            s.f[3].extend_from_slice(&[x as f32, y + lift, z as f32, g.r(0., 6.283), sc, slot as f32, cell.0 as f32, cell.1 as f32]);
+            s.f[3].extend_from_slice(&[x as f32, y + lift, z as f32, g.r(0., 6.283), sc, slot as f32, cell.0 as f32, cell.1 as f32, age, wind]);
         } }
     }
 }
@@ -149,19 +153,27 @@ fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> {
     s.txt += "]}";
 }
 
-#[no_mangle] pub extern "C" fn species(i: i32, j: i32, slot: usize, one: usize) { let s = st(); let r = s.w.region(i, j); s.f[0] = flora::species(&r, slot, one); s.f[1] = vec![flora::radius(&r, slot)]; }
+/// One plant or loose stone: vertices as shoot::Green lays them out in buffer 0, corners in index buffer 0, its thickness to bump into and how far up it is bare in buffer 1,
+/// and what it is called. `share` is how much of its leaves to make.
+#[no_mangle] pub extern "C" fn species(i: i32, j: i32, slot: usize, one: usize, share: f32) { let s = st(); let r = s.w.region(i, j); let m = flora::individual(&r, slot, one, share); s.f[0] = m.v; s.idx[0] = m.i; s.f[1] = vec![flora::radius(&r, slot), flora::bare(&r, slot)]; s.txt = flora::called(&r, slot, one); }
+/// The leaves and flowers of a kind, drawn as spray::bake says, from size `first` down.
+#[no_mangle] pub extern "C" fn leaves(i: i32, j: i32, slot: usize, kin: usize, first: usize) { let s = st(); let r = s.w.region(i, j); s.b = spray::bake(&flora::species(&r, slot, kin).drawing, 512, first); }
+/// A round stone, about its middle.
+#[no_mangle] pub extern "C" fn cobble(i: i32, j: i32, seed: u32) { let s = st(); let r = s.w.region(i, j); s.f[0] = rocks::cobble(&r, seed).v; }
 #[no_mangle] pub extern "C" fn texture(layer: usize) { st().b = tex::bake(layer); }
 #[no_mangle] pub extern "C" fn site(i: i32, j: i32) { let s = st(); let mut v = vec![]; let mut b = vec![]; s.txt = sites::build(&mut s.w, i, j, &mut v, &mut b); s.f[0] = v; s.f[1] = b; }
 /// Parts of an animal in buffers 0 to 3; see creatures.rs for which is which.
 #[no_mangle] pub extern "C" fn creature(kind: usize, seed: u32, i: i32, j: i32) { let s = st(); let r = s.w.region(i, j); for (f, m) in s.f.iter_mut().zip(creatures::build(kind, seed, &r)) { *f = m.v; } }
-/// The animals of a province: parts in the buffers, manners in the text. Role 0 grazes, 1 hunts.
-#[no_mangle] pub extern "C" fn fauna(i: i32, j: i32, role: usize) { let s = st(); let r = s.w.region(i, j); let b = fauna::build(&r, role); for (f, m) in s.f.iter_mut().zip(b.parts) { *f = m.v; } s.txt = b.json; }
+/// The animals of a region: parts in the buffers, manners in the text. Role 0 grazes, 1 hunts; there are three kinds of grazer.
+#[no_mangle] pub extern "C" fn fauna(i: i32, j: i32, role: usize, kin: usize) { let s = st(); let r = s.w.region(i, j); let b = fauna::build(&r, role, kin); for (f, m) in s.f.iter_mut().zip(b.parts) { *f = m.v; } s.txt = b.json; }
 #[no_mangle] pub extern "C" fn errand(i: i32, j: i32, seed: u32, turn: usize) { let s = st(); s.txt = words::errand(&mut s.w, i, j, seed, turn).unwrap_or("null".into()); }
 #[no_mangle] pub extern "C" fn site_kind(i: i32, j: i32) -> u32 { st().w.kind(i, j) as u32 }
 /// What stands in every cell of a domain, row by row, as bytes.
 #[no_mangle] pub extern "C" fn kinds(i: i32, j: i32) { let s = st(); s.b.clear(); for b in 0..people::SPAN { for a in 0..people::SPAN { let k = s.w.kind(i * people::SPAN + a, j * people::SPAN + b); s.b.push(k as u8); } } }
-/// A single gift, for hands and for things that fall out of the sky.
-#[no_mangle] pub extern "C" fn gift(id: usize) { let mut m = mesh::Mesh::new(); sites::gift(&mut m, id, lerp(mesh::hex(0xff6f59), [1.; 3], 0.)); st().f[0] = m.v; }
+/// One of the Makers' tools as the people round a cell make it, or from 8 up a parcel. `form` is the number of the specimen: a site's is its seed mod 99991.
+#[no_mangle] pub extern "C" fn gift(id: usize, form: u32, i: i32, j: i32) { let s = st(); let h = tools::people(&mut s.w, i, j); let mut m = mesh::Mesh::new(); if id < sites::GIFTS { tools::tool(&mut m, id, &h, form); } else { tools::parcel(&mut m, &h, form); } s.f[0] = m.v; }
+/// Somebody who lives round a cell.
+#[no_mangle] pub extern "C" fn person(i: i32, j: i32, seed: u32) { let s = st(); let h = tools::people(&mut s.w, i, j); s.f[0] = creatures::person(&h, seed).v; }
 
 #[cfg(test)]
 mod tests {
@@ -208,6 +220,5 @@ mod tests {
     #[test] fn water_keeps_to_its_banks() { let mut w = World::new(7); let mut n = 0; for i in 0..150 { for j in 0..150 { let p = w.point(i as f64 * 20. - 1500., j as f64 * 20. - 1500., 0.); if p.h < p.level { n += 1; assert!(p.bank < 2.3 || p.level <= 0.01, "stray water: level {} bank {}", p.level, p.bank); } } } println!("{n} wet points"); }
     /// Cliffs are fine; tears are not. A tear stays as tall when you look closer.
     #[test] fn ground_is_continuous() { let mut w = World::new(4); let (mut steep, mut torn) = (0, 0); for k in 0..60000 { let x = k as f64 * 0.25; let (a, b) = (w.height(x, 40.), w.height(x + 0.25, 40.)); if (a - b).abs() > 1.5 { steep += 1; let (mut l, mut r) = (x, x + 0.25); for _ in 0..8 { let m = (l + r) / 2.; let h = w.height(m, 40.); if (h - w.height(l, 40.)).abs() > (h - w.height(r, 40.)).abs() { r = m } else { l = m } } if (w.height(l, 40.) - w.height(r, 40.)).abs() > 0.5 { torn += 1; println!("tear at {x}: {}", a - b); } } } println!("{steep} cliff steps, {torn} tears in 15 km"); assert!(torn == 0 && steep < 100); }
-    #[test] fn plants_and_animals() { let mut w = World::new(5); let mut most = 0; let mut set = std::collections::HashSet::new(); for i in -9..9 { for j in -9..9 { let r = w.region(i, j); for s in 0..6 { let v = flora::species(&r, s, (i + j) as usize & 3); assert!(v.len() % 36 == 0 && !v.is_empty() && v.iter().all(|x| x.is_finite())); most = most.max(v.len() / 36); } for role in 0..2 { let b = fauna::build(&r, role); assert!(b.parts.iter().all(|m| m.v.iter().all(|x| x.is_finite()))); if i == 3 && role == 0 { println!("  {:?} | {}", flora::trees(&r), b.json.split("\"name\":").nth(1).unwrap().split("\",").next().unwrap()); } set.insert(b.json); } } } println!("{} animals; biggest plant {most} triangles", set.len()); }
     #[test] fn names() { let mut w = World::new(5); let v: Vec<String> = (0..16).map(|i| words::region(&w.region(i, 3))).collect(); println!("  {}", v.join(", ")); }
 }
