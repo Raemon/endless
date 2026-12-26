@@ -1,12 +1,14 @@
-import { PA, type RigBox, type RigLedge } from "../climber/pa";
+import { PA, type RigBox, type RigHold, type RigLedge } from "../climber/pa";
 
 /** How high the open ground is under (x, z), for a body whose feet are at y. */
 export type Floor = (x: number, z: number, y: number) => number;
 
 /** A box as the rig's hash keeps it; `ledgesAt` says which state of the world its ledges were worked out for. */
-type Kept = RigBox & { st: number; ledges?: RigLedge[]; ledgesAt?: number };
+type Kept = RigBox & { st: number; isGone?: boolean; ledges?: RigLedge[]; ledgesAt?: number };
 type Cells = Pick<Map<number, RigBox[]>, "get">;
 type Hash = { grid: Cells; _insert(b: RigBox): void; _unindex(b: RigBox): void };
+/** Whether the box a hand holds has been taken out of the world. */
+export const isGone = ({ L }: RigHold): boolean => !!(L as RigLedge & { box: Kept }).box.isGone;
 /** Where boxes came or went, and which state of the world that made. */
 type Change = { state: number; x0: number; z0: number; x1: number; z1: number };
 
@@ -61,6 +63,7 @@ export class Ground extends PA.World {
         },
       };
       hash._unindex(box);
+      (box as Kept).isGone = true;
     }
     hash.grid = cells;
     this.changed(boxes);
