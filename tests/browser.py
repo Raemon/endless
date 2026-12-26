@@ -7,7 +7,7 @@ import os,subprocess
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE=os.path.join(ROOT,'site')
 class T:
-    def __init__(s,seed=7,w=960,h=600,touch=False,laws=''):
+    def __init__(s,seed=7,w=960,h=600,touch=False,laws='',init=''):
         s.p=sync_playwright().start(); s.b=s.p.chromium.launch(args=['--use-angle=swiftshader','--enable-webgl','--ignore-gpu-blocklist','--enable-unsafe-swiftshader'])
         s.c=s.b.new_context(viewport={'width':w,'height':h},has_touch=touch,is_mobile=touch); s.g=s.c.new_page(); s.err=[]
         s.g.on('console',lambda m:s.err.append(m.text[:1500]) if m.type in('error','warning') else None); s.g.on('pageerror',lambda e:s.err.append('PAGE '+str(e)+(e.stack or '')[:500]))
@@ -19,7 +19,7 @@ class T:
                 except Exception: route.fulfill(status=404)
             else: route.abort()
         s.g.route('**/*',r)
-        s.g.add_init_script("window.requestAnimationFrame=()=>0;")
+        s.g.add_init_script("window.requestAnimationFrame=()=>0;"+init)
         s.g.goto('http://w.test/#w%d%s'%(seed,laws))
         try: s.g.wait_for_function("!document.getElementById('go').disabled",timeout=150000,polling=200)
         except Exception as e: print('NOT READY',s.err[:6]); raise
@@ -35,7 +35,7 @@ class T:
 class S(T):
     ims=None
     def goto(s,x,z,yaw=0,day=.2,pitch=0,load=40,y=None):
-        s.g.evaluate("async a=>{await walk.travel(a[0],a[1]);walk.day=a[3];walk.place(a[0],a[5]??Gen.height(a[0],a[1])+.2,a[1]);walk.me.yaw=a[2];walk.me.pitch=a[4]}",[x,z,yaw,day,pitch,y]); s.load(load); s.step(3,.02)
+        s.g.evaluate("async a=>{while(walk.away())await new Promise(r=>setTimeout(r,50));await walk.travel(a[0],a[1]);walk.day=a[3];walk.place(a[0],a[5]??Gen.height(a[0],a[1])+.2,a[1]);walk.me.yaw=a[2];walk.me.pitch=a[4]}",[x,z,yaw,day,pitch,y]); s.load(load); s.step(3,.02)
     def bare(s): s.ev("document.getElementById('hud').style.display='none'")
     def snap(s,name=None,up=0,pitch=None,yaw=None,w=960,h=560):
         s.ev("document.getElementById('place').textContent='';")

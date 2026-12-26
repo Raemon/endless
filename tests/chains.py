@@ -1,10 +1,11 @@
 """Sets off natural chains of events (a rolling stone, fire, a hunt, thirst) and reports what followed."""
 from browser import *
 t=S(7,320,200); t.go()
+HERE='h.all.length&&Math.hypot(h.x-walk.me.x,h.z-walk.me.z)<400' # those left behind by goto are about to be dropped
 def herd(): # wait for grazers
     for k in range(40):
         t.step(40,.05); t.g.wait_for_timeout(60)
-        if t.ev("walk.herds.some(h=>!h.f.role&&h.all.length)"): return True
+        if t.ev(f"walk.herds.some(h=>!h.f.role&&{HERE})"): return True
 state="JSON.stringify(walk.herds.map(h=>[h.f.role?'hunter':'grazer',h.mode,h.fright&&h.fright.why]))"
 t.ev("window.calm=()=>Object.assign(walk.W,{cover:.3,rain:0})")
 print('--- a stone rolls'); t.goto(300,-900,0,.15,0,6); 
@@ -18,7 +19,7 @@ r=t.g.evaluate("""async()=>{const h=walk.herds.find(h=>!h.f.role);h.mode='graze'
 print('--- hunting'); t.goto(-58,-339,1,.2,0,6)
 for k in range(80):
     t.step(40,.05); t.g.wait_for_timeout(40)
-    if t.ev("walk.herds.some(h=>h.f.role)&&walk.herds.some(h=>!h.f.role)"): break
+    if t.ev(f"walk.herds.some(h=>h.f.role&&{HERE})&&walk.herds.some(h=>!h.f.role&&h.f.size<5&&{HERE})"): break
 r=t.g.evaluate("""async()=>{const p=walk.herds.find(h=>!h.f.role&&h.f.size<5),u=walk.herds.find(h=>h.f.role);const m=walk.me;const dx=90;u.all.forEach((b,i)=>{b.x=p.x+dx+i*3;b.z=p.z});u.mode='rest';u.t=0;u.tired=0;p.mode='graze';p.t=60;m.sit=0;m.x=p.x;m.z=p.z+150;const lu=[],lp=[];let says=new Set();for(let i=0;i<5200;i++){walk.tick(.04);if(u.mode!==lu[lu.length-1])lu.push(u.mode);if(p.mode!==lp[lp.length-1])lp.push(p.mode);if(i%300==0)says.add(walk.doing(u.all[0]));if(i%25==0)await new Promise(r=>setTimeout(r,1));if(lu.includes('eat')&&i>600)break}return {hunter:lu.join(' > '),grazers:lp.slice(0,14).join(' > '),killed:p.all.filter(b=>b.dead).length,carrionBirds:walk.dead.length,says:[...says]}}"""); print(r)
-print('--- thirst'); r=t.g.evaluate("""async()=>{const h=walk.herds.find(h=>!h.f.role);walk.herds.filter(q=>q.f.role).forEach(q=>{q.mode='rest';q.t=1e4;q.all.forEach(b=>{b.x+=900})});walk.me.x=h.x;walk.me.z=h.z+110;walk.me.sit=1;h.thirst=2;h.mode='graze';h.t=0;const b0=Gen.spot(h.x,h.z).bank,log=[];let end=b0,say='';for(let i=0;i<6000;i++){walk.day=.12;walk.tick(.04);if(h.mode!==log[log.length-1]){log.push(h.mode);if(h.mode==='water')say=walk.doing(h.all[0])}if(h.mode==='drink'){end=Gen.spot(h.all[0].x,h.all[0].z).bank;if(h.t<3)break}if(i%25==0)await new Promise(r=>setTimeout(r,1))}return {metresToWaterBefore:b0.toFixed(0),after:end.toFixed(0),log:log.join(' > '),say}}"""); print(r)
+print('--- thirst'); herd(); r=t.g.evaluate("""async()=>{const h=walk.herds.find(h=>!h.f.role);walk.herds.filter(q=>q.f.role).forEach(q=>{q.mode='rest';q.t=1e4;q.all.forEach(b=>{b.x+=900})});walk.me.x=h.x;walk.me.z=h.z+110;walk.me.sit=1;h.thirst=2;h.mode='graze';h.t=0;const b0=Gen.spot(h.x,h.z).bank,log=[];let end=b0,say='';for(let i=0;i<6000;i++){walk.day=.12;walk.tick(.04);if(h.mode!==log[log.length-1]){log.push(h.mode);if(h.mode==='water')say=walk.doing(h.all[0])}if(h.mode==='drink'){end=Gen.spot(h.all[0].x,h.all[0].z).bank;if(h.t<3)break}if(i%25==0)await new Promise(r=>setTimeout(r,1))}return {metresToWaterBefore:b0.toFixed(0),after:end.toFixed(0),log:log.join(' > '),say}}"""); print(r)
 print([e[:300] for e in t.err if 'GPU' not in e][2:6])

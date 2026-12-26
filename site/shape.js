@@ -1,0 +1,61 @@
+// Turns what the generator makes into what the page can use as it is: normals, bounds, blocks sorted into squares, boxes to stand on.
+// It runs in the workers: gen.js hands them the source of `shaping`, so nothing in here can see the page, THREE, or anything outside it.
+const shaping = () => {
+  /** What a block's packed number says; `sites::pack` in the generator writes it. */
+  const GLASS = 9, kindOf = k => ({ mat: k % 32, axis: Math.floor(k % 128 / 32), solid: Math.floor(k % 512 / 128) });
+  /** A sphere round points that lie `step` numbers apart: middle xyz, radius. */
+  const ball = (a, step) => {
+    const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < a.length; i += step) for (let k = 0; k < 3; k++) { const v = a[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+    const m = lo.map((v, k) => (v + hi[k]) / 2); let r = 0; for (let i = 0; i < a.length; i += step) r = Math.max(r, (a[i] - m[0]) ** 2 + (a[i + 1] - m[1]) ** 2 + (a[i + 2] - m[2]) ** 2); return [...m, Math.sqrt(r)];
+  };
+  /** Positions, colours and glow from the generator, with normals that crease only at sharp edges. */
+  const creased = (a, crease = .55) => {
+    if (!a.length) return null;
+    const n = a.length / 7, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), glow = new Float32Array(n), nor = new Float32Array(n * 3), fn = new Float32Array(n), map = new Map();
+    for (let i = 0; i < n; i++) { const o = i * 7; for (let k = 0; k < 3; k++) { pos[i * 3 + k] = a[o + k]; col[i * 3 + k] = a[o + 3 + k]; } glow[i] = a[o + 6]; }
+    for (let t = 0; t < n; t += 3) { const p = t * 3, ax = pos[p + 3] - pos[p], ay = pos[p + 4] - pos[p + 1], az = pos[p + 5] - pos[p + 2], bx = pos[p + 6] - pos[p], by = pos[p + 7] - pos[p + 1], bz = pos[p + 8] - pos[p + 2]; const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx; for (let k = 0; k < 3; k++) { nor[p + k * 3] = x; nor[p + k * 3 + 1] = y; nor[p + k * 3 + 2] = z; } fn[t] = fn[t + 1] = fn[t + 2] = Math.hypot(x, y, z) || 1; }
+    const key = i => Math.round(pos[i * 3] * 500) * 73856093 ^ Math.round(pos[i * 3 + 1] * 500) * 19349663 ^ Math.round(pos[i * 3 + 2] * 500) * 83492791;
+    for (let i = 0; i < n; i++) { const k = key(i); let l = map.get(k); if (!l) map.set(k, l = []); l.push(i); }
+    const out = new Float32Array(n * 3);
+    for (const l of map.values()) for (const i of l) { const fx = nor[i * 3] / fn[i], fy = nor[i * 3 + 1] / fn[i], fz = nor[i * 3 + 2] / fn[i]; let x = 0, y = 0, z = 0; for (const j of l) { const d = (nor[j * 3] * fx + nor[j * 3 + 1] * fy + nor[j * 3 + 2] * fz) / fn[j], s = d < 0 ? -1 : 1; if (d * s > crease) { x += nor[j * 3] * s; y += nor[j * 3 + 1] * s; z += nor[j * 3 + 2] * s; } } const q = Math.hypot(x, y, z) || 1; out[i * 3] = x / q; out[i * 3 + 1] = y / q; out[i * 3 + 2] = z / q; }
+    return { pos, nor: out, col, glow, ball: ball(pos, 3) };
+  };
+  /** One plant, twelve numbers to a vertex, with its bounds and the mean colour of its leaves. */
+  const plant = mesh => {
+    const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], mean = [0, 0, 0]; let n = 0;
+    for (let i = 0; i < mesh.length; i += 12) { for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], mesh[i + k]); hi[k] = Math.max(hi[k], mesh[i + k]); } if (i % 84 === 0 && mesh[i + 6] >= 0) { for (let k = 0; k < 3; k++) mean[k] += mesh[i + 8 + k]; n++; } }
+    return { mesh, lo, hi, ball: ball(mesh, 12), mean: mean.map(v => v / (n || 1)) };
+  };
+  /** Which individual of its kind a plant is. Its turn is as good as a random number. Fewer are told apart further off. */
+  const oneOf = (turn, slot, lod) => lod > 1 ? 0 : Math.floor(turn * 977) % (slot < 3 && !lod ? 3 : 2);
+  /** The plants of a square, sorted into stands of one kind. In the closest squares `at` holds a matrix for each; further off, where only their
+   * pictures are drawn, a place and a height. `spots` are the ones to bump into: x, y, z, scale. */
+  const stands = (p, lod) => {
+    const by = new Map(), out = []; for (let q = 0; q < p.length; q += 8) { const k = `${p[q + 6]},${p[q + 7]},${p[q + 5]},${oneOf(p[q + 3], p[q + 5], lod)}`; let l = by.get(k); if (!l) by.set(k, l = []); l.push(q); }
+    for (const [k, l] of by) {
+      const [i, j, slot, one] = k.split(',').map(Number), at = new Float32Array(l.length * (lod ? 4 : 16)), spots = !lod && slot !== 3 && slot !== 4 ? new Float32Array(l.length * 4) : null; let lo = 1e9, hi = -1e9, big = 0;
+      l.forEach((q, n) => {
+        const [x, y, z, turn, size] = p.subarray(q, q + 5), tall = size * (slot > 4 ? 1 : .84 + .32 * (turn * 57 % 1)); lo = Math.min(lo, y); hi = Math.max(hi, y); big = Math.max(big, tall, size); if (spots) spots.set([x, y, z, size], n * 4);
+        if (lod) { at.set([x, y, z, tall], n * 4); return; }
+        const w = size * (slot > 4 ? 1 : .86 + .28 * (turn * 31 % 1)), c = Math.cos(turn) * w, t = Math.sin(turn) * w; at.set([c, 0, -t, 0, 0, tall, 0, 0, t, 0, c, 0, x, y, z, 1], n * 16);
+      });
+      out.push({ i, j, slot, one, n: l.length, at, spots, lo, hi, big });
+    }
+    return out;
+  };
+  /** What the climber can stand on and hold: a box for each solid block, as `Ground.addBoxes` takes them. */
+  const boxes = (a, at) => {
+    const o = []; for (let i = 0; i < a.length; i += 12) { const { solid: how, axis: ax } = kindOf(a[i + 7]); if (!how) continue; let hx = a[i + 4], hy = a[i + 5], hz = a[i + 6]; const t = a[i + 3]; if (Math.abs(t) > .5 && ax === 0) { const c = Math.abs(Math.cos(t)), s = Math.abs(Math.sin(t)); [hx, hz] = [(hx * c + hz * s) * .86, (hx * s + hz * c) * .86]; } else if (ax && Math.abs(t) > .3) hy = Math.max(hy, Math.min(hx, hz, .42) * Math.sin(Math.abs(t)) * .9); const x = at[0] + a[i], y = at[1] + a[i + 1], z = at[2] + a[i + 2]; o.push(x - hx, y - hy, z - hz, x + hx, y + hy, z + hz, how); }
+    return new Float64Array(o);
+  };
+  /** Blocks sorted into squares, each to be drawn with one call. `list` is twelve numbers to a block, the biggest first, about the point `at`. */
+  const squares = (list, SQUARE, at) => {
+    const by = new Map(); for (let o = 0; o < list.length; o += 12) { const k = Math.floor(list[o] / SQUARE) + ',' + Math.floor(list[o + 2] / SQUARE); let l = by.get(k); if (!l) by.set(k, l = []); l.push(o); }
+    return [...by.values()].map(l => { const a = new Float32Array(l.length * 12), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; let some = 0, few = 0; l.forEach((o, i) => { a.set(list.subarray(o, o + 12), i * 12); const h = [a[i * 12 + 4], a[i * 12 + 5], a[i * 12 + 6]], r = list[o + 3] ? Math.max(...h) : 0; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], list[o + k] - Math.max(h[k], r)); hi[k] = Math.max(hi[k], list[o + k] + Math.max(h[k], r)); } h.sort((x, y) => y - x); if (h[0] * h[1] > .035) some = i + 1; if (h[0] * h[1] > .5) few = i + 1; });
+      return { a, at, lo, hi, all: l.length, some, few, solid: boxes(a, at) }; });
+  };
+  /** Panes of glass with a light behind them: where, and what colour. */
+  const panes = b => { const o = []; for (let i = 0; i < b.length; i += 12) if (b[i + 11] >= 1 && kindOf(b[i + 7]).mat === GLASS) o.push([b[i], b[i + 1], b[i + 2], b[i + 8], b[i + 9], b[i + 10]]); return o; };
+  return { ball, creased, plant, stands, squares, panes, kindOf };
+};
+const kindOfBlock = shaping().kindOf;

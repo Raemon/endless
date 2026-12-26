@@ -50,7 +50,7 @@ struct Node { x: f64, z: f64, level: f32, next: (i32, i32), acc: u32, wet: bool 
 /// Everything known about one spot. `level` is where the water surface is here, `rim` the surface of the nearest river or lake; `bank` is metres from its edge.
 pub struct Point { pub h: f32, pub g: Ground, pub edge: f32, pub level: f32, pub rim: f32, pub bank: f32, pub flow: [f32; 2], pub pan: f32, pub temp: f32 }
 /// What the ground is made of there.
-pub struct Cover { pub grass: V3, pub rock: V3, pub loose: V3, pub bare: f32, pub sand: f32, pub snow: f32, pub floor: f32, pub wet: f32, pub turf: f32, pub strata: f32 }
+pub struct Cover { pub grass: V3, pub rock: V3, pub loose: V3, pub bare: f32, pub sand: f32, pub snow: f32, pub floor: f32, pub wet: f32, pub turf: f32, pub strata: f32, /** how wooded, 0 to 1 */ pub woods: f32 }
 
 pub struct World { pub seed: u32, pub laws: Laws, domains: HashMap<(i32, i32), Rc<Domain>>, regions: HashMap<(i32, i32), Rc<Region>>, sites: HashMap<(i32, i32), Site>, nodes: HashMap<(i32, i32), Node>, floors: HashMap<(i32, i32), (f64, f64, f32, bool)>, grades: HashMap<(i32, i32, i32, i32), Rc<Vec<f32>>> }
 
@@ -295,12 +295,16 @@ impl World {
         people::Lie { h: p.h, rough, bank: p.bank, still: p.flow == [0.; 2], m: p.g.sum(|r| r.m), t: p.temp, trees: p.g.sum(|r| r.trees), form: p.g.w[0].0.form, dry: p.h > p.level + 0.5 && p.h > 0.5 }
     }
 
+    /// What stands in a cell, without working out just where in it.
+    pub fn kind(&mut self, i: i32, j: i32) -> Kind {
+        let kind = self.domain(i, j).kind(i, j);
+        if kind == Ruin && self.ground(i as f64 * CELL, j as f64 * CELL).w[0].0.form == 8 { Geyser } else { kind } // hot ground
+    }
     pub fn site(&mut self, i: i32, j: i32) -> Site {
         if let Some(s) = self.sites.get(&(i, j)) { return *s; }
         let seed = hash(self.seed, i, j, 21);
         let mut g = Rng::new(seed);
-        let mut kind = self.domain(i, j).kind(i, j); let sub = g.u() as usize >> 4;
-        if kind == Ruin && self.ground(i as f64 * CELL, j as f64 * CELL).w[0].0.form == 8 { kind = Geyser; } // hot ground
+        let kind = self.kind(i, j); let sub = g.u() as usize >> 4;
         let r = match kind { Town => 46., Landmark => 27., Relic => 20., Empty => 5., Farm => 21., Mill => 22., Quarry => 17., Sky => 15., Ruin => 17., Shrine | Vault => 14., Beacon | Graves => 12., Camp => 9., _ => 11. };
         // Of a few places nearby, whoever built it chose the flattest dry one. A beacon wants height, a mill wants water.
         let mut best = (f32::MAX, 0., 0., 0.); let far = if kind == Town { 0.18 } else { 0.27 };
@@ -400,11 +404,11 @@ impl World {
         let mut bare = (worn * 0.95).max(stand).max(1. - smooth(-0.42, 0.18, n + turf0 * 1.35 - 0.62)).max(smooth(0.9, 0.78, ny) * 0.65);
         if g.w[0].0.form == 8 { bare = bare.max(smooth(-0.1, 0.35, n) * 0.9 * g.w[0].1); }
         let snow = smooth(0.155, 0.075, p.temp + 0.05 * n) * smooth(0.5, 0.72, ny);
-        let floor = self.woods(x, z, p, ny) * smooth(0.15, 0.4, m);
+        let woods = self.woods(x, z, p, ny); let floor = woods * smooth(0.15, 0.4, m);
         let (rock, layers) = self.stone(g, x, z, p.h);
         let turf = turf0 * (1. - worn) * (1. - snow) * (1. - sand) * (1. - 0.7 * stand / 0.4) * smooth(0.72, 0.86, ny) * (1. - 0.8 * bare) * (1. - 0.55 * floor);
         let mut loose = lerp(Self::blend(g, 2), Self::blend(g, 4), smooth(0.2, 0.7, sand)); if p.pan > 0.3 { loose = lerp(loose, [0.72, 0.68, 0.62], p.pan); }
-        Cover { grass, rock, loose, bare, sand, snow, floor, wet: smooth(7., 0., p.bank).max(smooth(p.level + 0.8, p.level + 0.1, p.h)), turf, strata: layers }
+        Cover { grass, rock, loose, bare, sand, snow, floor, wet: smooth(7., 0., p.bank).max(smooth(p.level + 0.8, p.level + 0.1, p.h)), turf, strata: layers, woods }
     }
     /// One colour for a spot, for tables and thumbnails.
     pub fn cover(&mut self, x: f64, z: f64, h: f32, ny: f32) -> (V3, f32) {

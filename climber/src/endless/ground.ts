@@ -5,7 +5,10 @@ export type Floor = (x: number, z: number, y: number) => number;
 
 /** A box as the rig's hash keeps it; `ledgesAt` says which state of the world its ledges were worked out for. */
 type Kept = RigBox & { st: number; ledges?: RigLedge[]; ledgesAt?: number };
-type Hash = { _insert(b: RigBox): void; _unindex(b: RigBox): void };
+type Cells = Pick<Map<number, RigBox[]>, "get">;
+type Hash = { grid: Cells; _insert(b: RigBox): void; _unindex(b: RigBox): void };
+/** Where boxes came or went, and which state of the world that made. */
+type Change = { state: number; x0: number; z0: number; x1: number; z1: number };
 
 /** What a ray or a body meets when it meets the hills themselves. */
 const HILL = { solid: true, thin: false, noLedge: true, kind: "hill" } as RigBox;
@@ -13,11 +16,16 @@ const HILL = { solid: true, thin: false, noLedge: true, kind: "hill" } as RigBox
 const BURIED = 0.12;
 const RAY_STEP = 0.6;
 const MOST_RAY_STEPS = 30;
+/** Boxes further from a change than this keep the ledges they had. */
+const BESIDE = 0.2;
+const MOST_CHANGES = 64;
 
 /** Smooth hills with boxes standing on them: rock where the hills are too steep to walk, and whatever people built.
  * Ledges are worked out only for boxes a hand comes near. */
 export class Ground extends PA.World {
   private state = 1;
+  /** The latest changes, oldest first. Ledges older than the first of these are worked out again regardless. */
+  private readonly changes: Change[] = [];
 
   constructor(readonly floor: Floor) {
     super();
@@ -36,13 +44,46 @@ export class Ground extends PA.World {
       (this as unknown as Hash)._insert(box);
       boxes.push(box);
     }
-    this.state++;
+    this.changed(boxes);
     return boxes;
   }
 
   take(boxes: RigBox[]) {
-    for (const box of boxes) (this as unknown as Hash)._unindex(box);
-    this.state++;
+    const hash = this as unknown as Hash;
+    const cells = hash.grid as Map<number, RigBox[]>;
+    // The rig leaves an emptied cell in its map, and someone who walks for an hour empties a great many.
+    for (const box of boxes) {
+      hash.grid = {
+        get(key) {
+          const cell = cells.get(key);
+          if (cell?.length === 1 && cell[0] === box) cells.delete(key);
+          return cell;
+        },
+      };
+      hash._unindex(box);
+    }
+    hash.grid = cells;
+    this.changed(boxes);
+  }
+
+  private changed(boxes: RigBox[]) {
+    const change = { state: ++this.state, x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
+    for (const box of boxes) {
+      change.x0 = Math.min(change.x0, box.x0);
+      change.z0 = Math.min(change.z0, box.z0);
+      change.x1 = Math.max(change.x1, box.x1);
+      change.z1 = Math.max(change.z1, box.z1);
+    }
+    this.changes.push(change);
+    if (this.changes.length > MOST_CHANGES) this.changes.shift();
+  }
+
+  /** Whether nothing beside a box has come or gone since its ledges were worked out. */
+  private isFresh({ x0, z0, x1, z1, ledgesAt }: Kept): boolean {
+    if (ledgesAt === undefined || ledgesAt < this.changes[0].state - 1) return false;
+    return !this.changes.some(
+      (c) => c.state > ledgesAt && c.x0 < x1 + BESIDE && c.x1 > x0 - BESIDE && c.z0 < z1 + BESIDE && c.z1 > z0 - BESIDE,
+    );
   }
 
   override blocked(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): RigBox | null {
@@ -74,7 +115,7 @@ export class Ground extends PA.World {
     for (const box of this.query(x - r, y0 - 0.01, z - r, x + r, y1 + 0.01, z + r, this.near) as Kept[]) {
       if (box.noLedge || box.y1 < y0 || box.y1 > y1) continue;
       if (box.ledgesAt !== this.state) {
-        box.ledges = this._ledgesOf(box).filter((l) => this.isClear(l));
+        if (!this.isFresh(box)) box.ledges = this._ledgesOf(box).filter((l) => this.isClear(l));
         box.ledgesAt = this.state;
       }
       out.push(...box.ledges!);

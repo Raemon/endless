@@ -5,7 +5,7 @@ use noise::*;
 use std::fmt::Write;
 use world::*;
 
-pub struct State { w: World, f: [Vec<f32>; 5], idx: [Vec<u32>; 2], b: Vec<u8>, txt: String }
+pub struct State { w: World, f: [Vec<f32>; 6], idx: [Vec<u32>; 2], b: Vec<u8>, txt: String }
 static mut S: Option<State> = None;
 #[allow(static_mut_refs)]
 fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // one thread per instance
@@ -33,7 +33,8 @@ fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // 
 }
 
 /// A square of ground, `size` metres across with `n` cells a side, hung with skirts to hide seams. `lod` 0 is the closest.
-/// Floats: 0 positions, 1 normals, 2 water as x y z depth flowx flowz, 3 plants as x y z turn scale slot region_i region_j, 4 rock blocks as sites::pack writes them (lod 0 and 1).
+/// Floats: 0 positions, 1 normals, 2 water as x y z depth flowx flowz, 3 plants as x y z turn scale slot region_i region_j, 4 rock blocks as sites::pack writes them (lod 0 and 1),
+/// 5 for each vertex what `spot` would say: water level (-999 in a salt pan), metres to water, flow x, flow z, temperature, woods (lod 0 to 2).
 /// Bytes, 16 to a vertex: grass colour and bare, rock colour and sand, snow, leaf litter, wet, strata, then the colour of loose ground. Colours are square-rooted.
 #[no_mangle] pub extern "C" fn chunk(cx: i32, cz: i32, size: f64, n: usize, lod: u32) {
     let s = st();
@@ -51,6 +52,7 @@ fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // 
         let (x, z) = (a as f64 * step, b as f64 * step);
         let c = s.w.surface(x0 + x, z0 + z, &ps[k], nr[1]);
         slopes[a * (n + 1) + b] = nr[1];
+        if lod < 3 { let p = &ps[k]; s.f[5].extend_from_slice(&[if p.pan < 0.5 { p.level } else { -999. }, p.bank, p.flow[0], p.flow[1], p.temp, c.woods]); }
         s.f[0].extend_from_slice(&[x as f32, ps[k].h, z as f32]); s.f[1].extend_from_slice(&nr);
         let q = |v: f32| (v.clamp(0., 1.).sqrt() * 255.) as u8; let l = |v: f32| (v.clamp(0., 1.) * 255.) as u8;
         s.b.extend_from_slice(&[q(c.grass[0]), q(c.grass[1]), q(c.grass[2]), l(c.bare), q(c.rock[0]), q(c.rock[1]), q(c.rock[2]), l(c.sand), l(c.snow), l(c.floor), l(c.wet), l(c.strata), q(c.loose[0]), q(c.loose[1]), q(c.loose[2]), 255]);
@@ -169,7 +171,9 @@ fn crags(w: &mut World, ps: &[Point], (x0, z0, step, n): (f64, f64, f64, usize),
 /// The animals of a province: parts in the buffers, manners in the text. Role 0 grazes, 1 hunts.
 #[no_mangle] pub extern "C" fn fauna(i: i32, j: i32, role: usize) { let s = st(); let r = s.w.region(i, j); let b = fauna::build(&r, role); for (f, m) in s.f.iter_mut().zip(b.parts) { *f = m.v; } s.txt = b.json; }
 #[no_mangle] pub extern "C" fn errand(i: i32, j: i32, seed: u32, turn: usize) { let s = st(); s.txt = words::errand(&mut s.w, i, j, seed, turn).unwrap_or("null".into()); }
-#[no_mangle] pub extern "C" fn site_kind(i: i32, j: i32) -> u32 { st().w.site(i, j).kind as u32 }
+#[no_mangle] pub extern "C" fn site_kind(i: i32, j: i32) -> u32 { st().w.kind(i, j) as u32 }
+/// What stands in every cell of a domain, row by row, as bytes.
+#[no_mangle] pub extern "C" fn kinds(i: i32, j: i32) { let s = st(); s.b.clear(); for b in 0..people::SPAN { for a in 0..people::SPAN { let k = s.w.kind(i * people::SPAN + a, j * people::SPAN + b); s.b.push(k as u8); } } }
 /// A single gift, for hands and for things that fall out of the sky.
 #[no_mangle] pub extern "C" fn gift(id: usize) { let mut m = mesh::Mesh::new(); sites::gift(&mut m, id, lerp(mesh::hex(0xff6f59), [1.; 3], 0.)); st().f[0] = m.v; }
 
@@ -188,6 +192,8 @@ mod tests {
     #[test] fn roads_lead_to_town() { let mut w = World::new(3); for i in -10..10 { for j in -10..10 { let d = w.domain(i, j); let (mut a, mut b) = (i, j); for _ in 0..6 { if (a, b) == d.town { break; } let next = people::roads(&mut w, a, b).find(|q| w.domain(a + q.0, b + q.1).id == d.id); match next { Some(q) => { a += q.0; b += q.1; } None => { assert_eq!((a, b), (i, j), "a road that stops"); break; } } } } } }
     /// Roads can be walked: hardly anywhere on one, away from water, is the ground too loose to stand on. The rest are forks in canyon country.
     #[test] fn roads_can_be_walked() { let (mut n, mut bad, mut worst) = (0, 0, 0f32); for seed in [3, 7, 12] { let mut w = World::rolled(seed, &[-1., 0.9, -1., -1., -1., -1., -1., -1.]); for k in 0..60000 { let (x, z) = ((k % 300) as f64 * 7.3 - 1000., (k / 300) as f64 * 9.1 - 900.); if w.path(x, z) > 1.5 { continue; } let p = w.point(x, z, 0.); if p.bank < 10. { continue; } let s = ((w.height(x + 1., z) - w.height(x - 1., z)) / 2.).hypot((w.height(x, z + 1.) - w.height(x, z - 1.)) / 2.); n += 1; bad += (s > 0.86) as i32; worst = worst.max(s); } } println!("{bad} of {n} road points too steep, worst {worst}"); assert!(n > 500 && bad * 50 < n); }
+    /// What a square of ground says about its vertices is what asking about each spot would say.
+    #[test] fn squares_agree_with_spots() { for lod in 0..3u32 { init(7, -1., -1., -1., -1., -1., -1., -1., -1.); let size = 96. * (1 << lod) as f64; chunk(3, -2, size, 48, lod); let (h, lie) = (st().f[0].clone(), st().f[5].clone()); assert_eq!(lie.len(), 49 * 49 * 6); for k in 0..49 * 49 { let (x, z) = (3. * size + h[k * 3] as f64, -2. * size + h[k * 3 + 2] as f64); if lod == 0 { assert_eq!(h[k * 3 + 1], height(x, z)); } let p = st().w.point(x, z, 20.); assert!((p.h - h[k * 3 + 1]).abs() < 0.01); assert_eq!(lie[k * 6 + 1], p.bank); if p.pan < 0.5 { assert_eq!(lie[k * 6], p.level); } } } }
     /// Worlds really are different from one another.
     #[test] fn worlds_differ() { let mut high = vec![]; for s in 0..12 { let mut w = World::new(s); let mut top = 0f32; for i in 0..40 { for j in 0..40 { top = top.max(w.height(i as f64 * 90., j as f64 * 90.)); } } high.push(top); println!("  {} {:?} top {top}", laws::Laws::name(s), w.laws.say()); } let (a, b) = (high.iter().copied().fold(f32::MAX, f32::min), high.iter().copied().fold(0., f32::max)); assert!(b > a * 1.8); }
     #[test] fn sites_build_everywhere() {

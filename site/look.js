@@ -139,16 +139,18 @@ const CUBE = [1, 0].map(cut => {
   const tri = (a, b, c) => { const g = i => [p[i * 3] + nn[i * 3] * .1, p[i * 3 + 1] + nn[i * 3 + 1] * .1, p[i * 3 + 2] + nn[i * 3 + 2] * .1], A = g(a), B = g(b), C = g(c), u = B.map((x, i) => x - A[i]), v = C.map((x, i) => x - A[i]), k = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (k[0] * (A[0] + B[0] + C[0]) + k[1] * (A[1] + B[1] + C[1]) + k[2] * (A[2] + B[2] + C[2]) > 0) ix.push(a, b, c); else ix.push(a, c, b); };
   for (let f = 0; f < 24; f += 4) { tri(f, f + 1, f + 2); tri(f, f + 2, f + 3); }
   if (cut) { for (let ax = 0; ax < 3; ax++) for (const s of [-1, 1]) for (const r of [-1, 1]) { const b = (ax + 1) % 3, c = (ax + 2) % 3, v = q => { const o = [0, 0, 0]; o[ax] = q; o[b] = s; o[c] = r; return o.join(); }; const [i, j, k, l] = [id[b + v(-1)], id[b + v(1)], id[c + v(1)], id[c + v(-1)]]; tri(i, j, k); tri(i, k, l); } for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) { const v = [x, y, z].join(); tri(id[0 + v], id[1 + v], id[2 + v]); } }
-  return { p: new THREE.Float32BufferAttribute(p, 3), n: new THREE.Float32BufferAttribute(nn, 3), b: new THREE.Float32BufferAttribute(Array(24).fill(cut), 1), i: ix };
+  return { p: new THREE.Float32BufferAttribute(p, 3), n: new THREE.Float32BufferAttribute(nn, 3), b: new THREE.Float32BufferAttribute(Array(24).fill(cut), 1), i: new THREE.Uint16BufferAttribute(ix, 1) };
 });
-/** What a block's packed number says; `sites::pack` in the generator writes it. */
-const GLASS = 9, kindOfBlock = k => ({ mat: k % 32, axis: floorOf(k % 128 / 32), solid: floorOf(k % 512 / 128) }), floorOf = Math.floor;
-/** Blocks sorted into squares, each drawn with one call. `list` is twelve numbers to a block, the biggest first. */
-function blockGroup(list, SQUARE = 24) {
-  const by = new Map(); for (let o = 0; o < list.length; o += 12) { const k = Math.floor(list[o] / SQUARE) + ',' + Math.floor(list[o + 2] / SQUARE); let l = by.get(k); if (!l) by.set(k, l = []); l.push(o); }
-  return [...by.values()].map(l => { const a = new Float32Array(l.length * 12), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; let some = 0, few = 0; l.forEach((o, i) => { a.set(list.subarray(o, o + 12), i * 12); const h = [a[i * 12 + 4], a[i * 12 + 5], a[i * 12 + 6]], r = list[o + 3] ? Math.max(...h) : 0; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], list[o + k] - Math.max(h[k], r)); hi[k] = Math.max(hi[k], list[o + k] + Math.max(h[k], r)); } h.sort((x, y) => y - x); if (h[0] * h[1] > .035) some = i + 1; if (h[0] * h[1] > .5) few = i + 1; });
-    const ib = new THREE.InstancedInterleavedBuffer(a, 12), geo = CUBE.map(c => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', c.p); g.setAttribute('normal', c.n); g.setAttribute('bev', c.b); g.setIndex(c.i); ['iP', 'iS', 'iC'].forEach((n, k) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, k * 4))); g.instanceCount = l.length; const m = lo.map((x, k) => (x + hi[k]) / 2); g.boundingSphere = new THREE.Sphere(new Vector3(...m), Math.hypot(...lo.map((x, k) => (hi[k] - x) / 2)) + .3); return g; });
-    const mesh = new THREE.Mesh(geo[1], M.block); mesh.castShadow = mesh.receiveShadow = true; mesh.customDepthMaterial = M.blockShadow; return { mesh, geo, a, all: l.length, some, few, lo, hi, boxes: null }; });
+/** Lets go of a shape and of the numbers that are its `own`. Those it shares stay on the card for whoever else uses them; three.js would send them again. */
+const retire = (g, ...own) => { for (const k in g.attributes) if (!own.includes(k)) g.deleteAttribute(k); g.setIndex(null); g.dispose(); };
+/** A shape that shares another's numbers. Each instanced mesh needs one to itself: two on the same shape make three.js describe it to the card again at every draw. */
+const twin = g => { const t = new THREE.BufferGeometry(); for (const k in g.attributes) t.setAttribute(k, g.attributes[k]); t.setIndex(g.index); return t; };
+const ballOf = b => new THREE.Sphere(new Vector3(b[0], b[1], b[2]), b[3]);
+/** A square of blocks from shape.js as one thing to draw, in its near and far shapes. */
+function blockMesh(q) {
+  const { a, lo, hi } = q, ib = new THREE.InstancedInterleavedBuffer(a, 12), ball = new THREE.Sphere(new Vector3(...lo.map((x, k) => (x + hi[k]) / 2)), Math.hypot(...lo.map((x, k) => (hi[k] - x) / 2)) + .3);
+  q.geo = CUBE.map(c => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', c.p); g.setAttribute('normal', c.n); g.setAttribute('bev', c.b); g.setIndex(c.i); ['iP', 'iS', 'iC'].forEach((n, k) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, k * 4))); g.instanceCount = q.all; g.boundingSphere = ball; return g; });
+  q.mesh = new THREE.Mesh(q.geo[1], M.block); q.mesh.castShadow = q.mesh.receiveShadow = true; q.mesh.customDepthMaterial = M.blockShadow; q.boxes = null; return q;
 }
 
 /** Someone else's material, lit by our sun and seen through our air: for the climber, whose cloth and skin are painted by their own shaders. */
@@ -162,18 +164,9 @@ function dress(m) {
   m.customProgramCacheKey = () => 'dressed' + key; m.needsUpdate = true; return m;
 }
 
-/** Positions, colours and glow from the generator, with normals that crease only at sharp edges. */
-function geom7(a, crease = .55) {
-  const n = a.length / 7, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), gl = new Float32Array(n), nor = new Float32Array(n * 3), fn = new Float32Array(n), map = new Map(), ids = new Int32Array(n);
-  for (let i = 0; i < n; i++) { const o = i * 7; for (let k = 0; k < 3; k++) { pos[i * 3 + k] = a[o + k]; col[i * 3 + k] = a[o + 3 + k]; } gl[i] = a[o + 6]; }
-  for (let t = 0; t < n; t += 3) { const p = t * 3, ax = pos[p + 3] - pos[p], ay = pos[p + 4] - pos[p + 1], az = pos[p + 5] - pos[p + 2], bx = pos[p + 6] - pos[p], by = pos[p + 7] - pos[p + 1], bz = pos[p + 8] - pos[p + 2]; const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx; for (let k = 0; k < 3; k++) { nor[p + k * 3] = x; nor[p + k * 3 + 1] = y; nor[p + k * 3 + 2] = z; } fn[t] = fn[t + 1] = fn[t + 2] = Math.hypot(x, y, z) || 1; }
-  const key = i => Math.round(pos[i * 3] * 500) * 73856093 ^ Math.round(pos[i * 3 + 1] * 500) * 19349663 ^ Math.round(pos[i * 3 + 2] * 500) * 83492791;
-  for (let i = 0; i < n; i++) { const k = key(i); let l = map.get(k); if (!l) map.set(k, l = []); l.push(i); ids[i] = k; }
-  const out = new Float32Array(n * 3);
-  for (const l of map.values()) for (const i of l) { const fx = nor[i * 3] / fn[i], fy = nor[i * 3 + 1] / fn[i], fz = nor[i * 3 + 2] / fn[i]; let x = 0, y = 0, z = 0; for (const j of l) { let d = (nor[j * 3] * fx + nor[j * 3 + 1] * fy + nor[j * 3 + 2] * fz) / fn[j]; const s = d < 0 ? -1 : 1; if (d * s > crease) { x += nor[j * 3] * s; y += nor[j * 3 + 1] * s; z += nor[j * 3 + 2] * s; } } const q = Math.hypot(x, y, z) || 1; out[i * 3] = x / q; out[i * 3 + 1] = y / q; out[i * 3 + 2] = z / q; }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(out, 3)); g.setAttribute('color3', new THREE.BufferAttribute(col, 3)); g.setAttribute('glow', new THREE.BufferAttribute(gl, 1)); g.computeBoundingSphere(); return g;
-}
-function geomLeaf(a) { const b = new THREE.InterleavedBuffer(a, 12), g = new THREE.BufferGeometry(), t = (n, c, o) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(b, c, o)); t('position', 3, 0); t('normal', 3, 3); t('uv', 2, 6); t('aC', 4, 8); g.computeBoundingBox(); g.computeBoundingSphere(); return g; }
+/** A made thing, as `creased` in shape.js leaves it. */
+function madeGeom(q) { const g = new THREE.BufferGeometry(); if (!q) return g; [['position', q.pos, 3], ['normal', q.nor, 3], ['color3', q.col, 3], ['glow', q.glow, 1]].forEach(([n, a, c]) => g.setAttribute(n, new THREE.BufferAttribute(a, c))); g.boundingSphere = ballOf(q.ball); return g; }
+function leafGeom(q) { const b = new THREE.InterleavedBuffer(q.mesh, 12), g = new THREE.BufferGeometry(); [['position', 3, 0], ['normal', 3, 3], ['uv', 2, 6], ['aC', 4, 8]].forEach(([n, c, o]) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(b, c, o))); g.boundingBox = new THREE.Box3(new Vector3(...q.lo), new Vector3(...q.hi)); g.boundingSphere = ballOf(q.ball); return g; }
 
 /* ---- The leaf atlas, drawn once with a brush. Red is light and shade, green says how much of the plant's own colour to use. ---- */
 function drawLeaves(aniso) {
@@ -203,21 +196,36 @@ function drawLeaves(aniso) {
   const t = new THREE.CanvasTexture(c); t.anisotropy = aniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.colorSpace = THREE.NoColorSpace; t.premultiplyAlpha = false; return t;
 }
 
-/* ---- Far trees are photographs of the near ones, turned to face you ---- */
+/* ---- Far trees are photographs of the near ones, turned to face you. Every picture is a layer of one album, so that trees of every kind can be drawn at once:
+   `at` is where one stands and how tall, `pic` its layer and the picture's half width, height and foot in metres. ---- */
 const farQuad = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Array(6).fill([0, 1, 0]).flat(), 3)); return g; })();
-const FARV = /* glsl */`vec3 ip=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz; float sc=length(instanceMatrix[1].xyz); vec3 rt=normalize(vec3(viewMatrix[0][0],0.,viewMatrix[2][0])); vP=vec2(position.x,position.y); vec3 w=ip+rt*position.x*uBox.x*sc+vec3(0.,uBox.z+position.y*uBox.y,0.)*sc;`;
-function photograph(R, geo) {
-  geo.computeBoundingBox(); const b = geo.boundingBox, w = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z) * 1.02, h = b.max.y - Math.max(-.3, b.min.y), y0 = Math.max(-.3, b.min.y), box = { value: new Vector3(w, h, y0) };
-  const rt = new THREE.WebGLRenderTarget(192, 384, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, colorSpace: THREE.NoColorSpace });
-  const cam = new THREE.OrthographicCamera(-w, w, y0 + h, y0, -60, 60); const s = new THREE.Scene(), m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ side: 2, uniforms: { uLeaf: U.uLeaf }, vertexShader: 'attribute vec4 aC; varying vec4 vC; varying vec2 vU; void main(){ vU=uv; vC=vec4(aC.rgb,clamp(length(position.xz)*.16+position.y*.03+.25,0.,1.)); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec4 vC; varying vec2 vU; uniform sampler2D uLeaf; void main(){ vec3 c=vC.rgb; if(vU.x>=0.){ vec4 t=texture2D(uLeaf,vU); if(t.a<.35) discard; c=mix(vec3(.1,.17,.045),vC.rgb,t.g)*t.r*1.5*(.5+vC.a*.6); } else c*=.8; gl_FragColor=vec4(sqrt(c),1.); }' })); m.frustumCulled = false; s.add(m);
-  const a = geo.attributes.aC, mean = [0, 0, 0]; let n = 0; for (let i = 0; i < a.count; i += 7) if (geo.attributes.uv.getX(i) >= 0) { mean[0] += a.getX(i); mean[1] += a.getY(i); mean[2] += a.getZ(i); n++; } const cc = new Color(...mean.map(v => Math.sqrt(v / (n || 1) * .8)));
-  const old = R.getRenderTarget(), oc = R.getClearColor(new Color()), oa = R.getClearAlpha(), sh = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false; R.setRenderTarget(rt); R.setClearColor(cc, 0); R.clear(); R.render(s, cam); R.setRenderTarget(old); R.setClearColor(oc, oa); R.shadowMap.autoUpdate = sh; m.material.dispose();
-  const u = { uPic: { value: rt.texture }, uBox: box };
-  const mat = matter('far', { side: 2, cover: true, u, head: 'uniform vec3 uBox; varying vec2 vP; varying vec3 vR; varying float vT;', vert: `{ ${FARV} vR=rt; vT=fract(sin(dot(floor(ip.xz*3.),vec2(12.9,78.2)))*43758.5); mat3 im=mat3(instanceMatrix); transformed=transpose(im)*(w-ip)/dot(im[0],im[0]); }`, fhead: 'uniform sampler2D uPic; varying vec2 vP; varying vec3 vR; varying float vT;',
-    surf: `{ vec4 t=texture2D(uPic,vec2(vP.x*.5+.5,vP.y)); float a=(t.a-.3)/max(fwidth(t.a),.0001)+.5; if(a<.08) discard; alpha=clamp(a,0.,1.); alb=t.rgb*t.rgb/max(t.a,.5)*(.78+.44*vT)*vec3(1.+.14*(fract(vT*7.)-.5),1.,1.-.1*fract(vT*7.)); vec3 f=normalize(vec3(cameraPosition.x-vW.x,0.,cameraPosition.z-vW.z)); n=normalize(vR*vP.x*1.1+vec3(0.,vP.y*1.5-.45,0.)+f*.75); thin=.5; ao=.55+.45*vP.y; alb=mix(alb,vec3(.8,.85,.9),uFrost*.5*smoothstep(.2,.8,n.y)); }` });
-  const shade = new THREE.ShaderMaterial({ side: 2, uniforms: { ...U, ...u }, vertexShader: `uniform vec3 uBox; varying vec2 vP; void main(){ ${FARV} gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`, fragmentShader: '#include <packing>\nuniform sampler2D uPic; varying vec2 vP; void main(){ if(texture2D(uPic,vec2(vP.x*.5+.5,vP.y)).a<.35) discard; gl_FragColor=packDepthToRGBA(gl_FragCoord.z); }' });
-  return { mat, shade, free() { rt.dispose(); mat.dispose(); shade.dispose(); } };
-}
+const FARV = /* glsl */`float sc=at.w; vec3 rt=normalize(vec3(viewMatrix[0][0],0.,viewMatrix[2][0])); vP=vec2(position.x,position.y); vLy=pic.x; vec3 w=at.xyz+rt*position.x*pic.y*sc+vec3(0.,pic.w+position.y*pic.z,0.)*sc;`;
+const album = (() => {
+  const W = 192, H = 384, MOST = 400, taken = new Map(), uPic = F(null); let rt, desk, free; // as many kinds as are ever in sight at once; a card must manage 256, and nearly all do more
+  const portrait = new THREE.ShaderMaterial({ side: 2, uniforms: { uLeaf: U.uLeaf }, vertexShader: 'attribute vec4 aC; varying vec4 vC; varying vec2 vU; void main(){ vU=uv; vC=vec4(aC.rgb,clamp(length(position.xz)*.16+position.y*.03+.25,0.,1.)); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec4 vC; varying vec2 vU; uniform sampler2D uLeaf; void main(){ vec3 c=vC.rgb; if(vU.x>=0.){ vec4 t=texture2D(uLeaf,vU); if(t.a<.35) discard; c=mix(vec3(.1,.17,.045),vC.rgb,t.g)*t.r*1.5*(.5+vC.a*.6); } else c*=.8; gl_FragColor=vec4(sqrt(c),1.); }' });
+  const copy = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: 0, uniforms: { t: F(null), level: F(0) }, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'varying vec2 u; uniform sampler2D t; uniform float level; void main(){ gl_FragColor=textureLod(t,u,level); }' });
+  const flat = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), copy), wall = new THREE.Scene(), eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); flat.frustumCulled = false; wall.add(flat);
+  return {
+    uPic,
+    /** Takes a plant's picture, of numbers for `pic`. `mean` is the colour of its leaves, for the edges to fade into. If the album is full it is lent another of its kind. */
+    take(R, slot, geo, mean) {
+      if (!free) { const gl = R.getContext(), n = Math.min(MOST, gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)); free = Array.from({ length: n }, (_, i) => n - 1 - i); }
+      const b = geo.boundingBox, w = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z) * 1.02, y0 = Math.max(-.3, b.min.y), h = b.max.y - y0, layer = free.pop();
+      if (layer === undefined) return [[...taken].find(([, q]) => q === slot)?.[0] ?? 0, w, h, y0]; taken.set(layer, slot);
+      const old = R.getRenderTarget(), oc = R.getClearColor(new Color()), oa = R.getClearAlpha(), sh = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false;
+      if (!rt) { // three.js makes room for the smaller sizes of an album but cannot fill them; that is done below
+        desk = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); rt = new THREE.WebGLArrayRenderTarget(W, H, free.length + 1); rt.depthBuffer = false; Object.assign(rt.texture, { format: THREE.RGBAFormat, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); R.setRenderTarget(rt, 0); rt.texture.generateMipmaps = false; uPic.value = rt.texture; copy.uniforms.t.value = desk.texture; }
+      const cam = new THREE.OrthographicCamera(-w, w, y0 + h, y0, -60, 60), s = new THREE.Scene(), m = new THREE.Mesh(geo, portrait); m.frustumCulled = false; s.add(m);
+      R.setRenderTarget(desk); R.setClearColor(new Color(...mean.map(v => Math.sqrt(v * .8))), 0); R.clear(); R.render(s, cam);
+      for (let l = 0; W >> l || H >> l; l++) { rt.viewport.set(0, 0, Math.max(1, W >> l), Math.max(1, H >> l)); copy.uniforms.level.value = l; R.setRenderTarget(rt, layer, l); R.render(wall, eye); }
+      R.setRenderTarget(old); R.setClearColor(oc, oa); R.shadowMap.autoUpdate = sh; return Object.assign([layer, w, h, y0], { layer });
+    },
+    free({ layer }) { if (taken.delete(layer)) free.push(layer); },
+  };
+})();
+M.far = matter('far', { side: 2, cover: true, u: { uPic: album.uPic }, head: 'attribute vec4 at,pic; varying vec2 vP; varying vec3 vR; varying float vT,vLy;', vert: `{ ${FARV} vR=rt; vT=fract(sin(dot(floor(at.xz*3.),vec2(12.9,78.2)))*43758.5); transformed=w; }`, fhead: 'uniform sampler2DArray uPic; varying vec2 vP; varying vec3 vR; varying float vT,vLy;',
+    surf: `{ vec4 t=texture(uPic,vec3(vP.x*.5+.5,vP.y,vLy)); float a=(t.a-.3)/max(fwidth(t.a),.0001)+.5; if(a<.08) discard; alpha=clamp(a,0.,1.); alb=t.rgb*t.rgb/max(t.a,.5)*(.78+.44*vT)*vec3(1.+.14*(fract(vT*7.)-.5),1.,1.-.1*fract(vT*7.)); vec3 f=normalize(vec3(cameraPosition.x-vW.x,0.,cameraPosition.z-vW.z)); n=normalize(vR*vP.x*1.1+vec3(0.,vP.y*1.5-.45,0.)+f*.75); thin=.5; ao=.55+.45*vP.y; alb=mix(alb,vec3(.8,.85,.9),uFrost*.5*smoothstep(.2,.8,n.y)); }` });
+M.farShadow = new THREE.ShaderMaterial({ side: 2, uniforms: { ...U, uPic: album.uPic }, vertexShader: `attribute vec4 at,pic; varying vec2 vP; varying float vLy; void main(){ ${FARV} gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`, fragmentShader: '#include <packing>\nuniform sampler2DArray uPic; varying vec2 vP; varying float vLy; void main(){ if(texture(uPic,vec3(vP.x*.5+.5,vP.y,vLy)).a<.35) discard; gl_FragColor=packDepthToRGBA(gl_FragCoord.z); }' });
 
 /* ---- Grass: blades wrap round the walker and read their height, colour and thickness from a small map of the ground ---- */
 const MAP_V = /* glsl */`uniform sampler2D uPatchA,uPatchB; uniform vec4 uPatch;
