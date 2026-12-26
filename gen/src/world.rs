@@ -52,6 +52,10 @@ pub struct Point { pub h: f32, pub g: Ground, pub edge: f32, pub level: f32, pub
 /// What the ground is made of there.
 pub struct Cover { pub grass: V3, pub rock: V3, pub loose: V3, pub bare: f32, pub sand: f32, pub snow: f32, pub floor: f32, pub wet: f32, pub turf: f32, pub strata: f32, /** how wooded, 0 to 1 */ pub woods: f32 }
 
+impl Cover {
+    /// Packed for the page: grass colour and bare, rock colour and sand, snow, leaf litter, wet, strata, then the colour of loose ground. Colours are square-rooted.
+    pub fn bytes(&self) -> [u8; 16] { let (q, l) = (|v: f32| (v.clamp(0., 1.).sqrt() * 255.) as u8, |v: f32| (v.clamp(0., 1.) * 255.) as u8); let (g, r, s) = (self.grass, self.rock, self.loose); [q(g[0]), q(g[1]), q(g[2]), l(self.bare), q(r[0]), q(r[1]), q(r[2]), l(self.sand), l(self.snow), l(self.floor), l(self.wet), l(self.strata), q(s[0]), q(s[1]), q(s[2]), 255] }
+}
 pub struct World { pub seed: u32, pub laws: Laws, domains: HashMap<(i32, i32), Rc<Domain>>, regions: HashMap<(i32, i32), Rc<Region>>, sites: HashMap<(i32, i32), Site>, nodes: HashMap<(i32, i32), Node>, floors: HashMap<(i32, i32), (f64, f64, f32, bool)>, grades: HashMap<(i32, i32, i32, i32), Rc<Vec<f32>>> }
 
 /// The six neighbours in a staggered grid, so rivers have no square corners to turn.

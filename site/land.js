@@ -54,17 +54,16 @@ function survey() {
   roots.forEach(([x, z]) => show(T, x, z));
   for (const [k, n] of nodes) { if (n.g && n.g.visible !== up.has(k)) { n.g.visible = !n.g.visible; for (const q of n.in) q.v.due = true; } if (!seen.has(k) && !up.has(k) && !n.busy) { fell(n); nodes.delete(k); } }
 }
-function fell(n) { if (!n.g) return; lies[n.l].delete(lieAt(n.x, n.z)); here = null; for (const q of n.in) { q.v.of.delete(q); q.v.due = true; } n.in = []; for (const b of n.blocks) { b.mesh.removeFromParent(); softly(b); } n.blocks = []; drop(n.g); n.g.traverse(o => o.geometry?.dispose()); for (const s of n.uses) s.uses--; n.uses = []; n.g = null; if (n.l === 0) trunkDue = true; }
+function fell(n) { if (!n.g) return; lies[n.l].delete(lieAt(n.x, n.z)); here = null; for (const q of n.in) { q.v.of.delete(q); q.v.due = true; } n.in = []; drop(n.g); n.g.traverse(o => o.geometry?.dispose()); for (const s of n.uses) s.uses--; n.uses = []; n.g = null; if (n.l === 0) trunkDue = true; }
 let surveyT = 0;
 function stream(now) { if (now || time > surveyT) { surveyT = time + .25; survey(); } while (want.length && inflight < Gen.size() * 2) load(want.shift()); for (const v of groves.values()) if (v.due) sow(v); }
 async function load({ l, x, z, k }) {
-  if (nodes.has(k)) return; const n = { l, x, z, busy: true, g: null, uses: [], in: [], blocks: [] }, e = epoch, s = side(l); nodes.set(k, n); inflight++;
+  if (nodes.has(k)) return; const n = { l, x, z, busy: true, g: null, uses: [], in: [] }, e = epoch, s = side(l); nodes.set(k, n); inflight++;
   const r = await Gen.ask('chunk', x, z, s, 48, l); inflight--; n.busy = false; if (e !== epoch || nodes.get(k) !== n) return;
   const g = new THREE.BufferGeometry(), at = (name, a, c, o, norm) => a.setAttribute(name, new THREE.InterleavedBufferAttribute(o, 4, c, norm)), ib = new THREE.InterleavedBuffer(r.mat, 16);
   g.setAttribute('position', new THREE.BufferAttribute(r.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(r.nor, 3)); at('aG', g, 0, ib, true); at('aR', g, 4, ib, true); at('aM', g, 8, ib, true); at('aL', g, 12, ib, true); g.setIndex(new THREE.BufferAttribute(r.idx, 1)); g.boundingSphere = ballOf(r.ball);
   const grp = new THREE.Group(), m = new THREE.Mesh(g, M.land); m.receiveShadow = l < 4; m.castShadow = l < 4; grp.add(still(m));
   if (r.pool) { const w = new THREE.BufferGeometry(), b = new THREE.InterleavedBuffer(r.water, 6); w.setAttribute('position', new THREE.InterleavedBufferAttribute(b, 3, 0)); w.setAttribute('aD', new THREE.InterleavedBufferAttribute(b, 3, 3)); w.setIndex(new THREE.BufferAttribute(r.widx, 1)); w.boundingSphere = ballOf(r.pool); const q = new THREE.Mesh(w, waterMat); q.renderOrder = 2; grp.add(still(q)); }
-  n.blocks = r.blocks.map(blockMesh); for (const b of n.blocks) { b.mesh.castShadow = l === 0; b.rock = true; grp.add(still(b.mesh)); }
   n.stands = r.stands; grp.visible = false; still(put(grp, x * s, 0, z * s)); n.g = grp; lies[l].set(lieAt(x, z), { x: x * s, z: z * s, step: s / 48, h: r.pos, lie: r.lie }); surveyT = 0; plant(n); if (l === 0) trunkDue = true;
 }
 /* Plants belong to the square they stand on: real trees up close, their portraits beyond. */
@@ -151,10 +150,9 @@ const isClear = (s, x, z, r = .4) => !s.blocks?.some(({ a }) => { for (let i = 0
 let settleT = 0; const SOLID = 34, SOFT = 60;
 /** Chooses how much of each square of blocks to draw, and which are close enough to matter to a body. */
 function settle(now) {
-  if (!now && time < settleT) return; settleT = time + .2; let budget = now ? 999 : 1; const lamps_ = [];
-  const each = (b, shown) => { const d = reach(b); if (shown) { const k = d < (b.rock ? 26 : 38) ? 0 : 1; b.mesh.geometry = b.geo[k]; b.geo[k].instanceCount = b.rock || d < 60 ? b.all : d < 210 ? max(b.some, 1) : max(b.few, 1); if (!b.rock) b.mesh.castShadow = d < 420; }
+  Rocks.settle(now); if (!now && time < settleT) return; settleT = time + .2; let budget = now ? 999 : 1; const lamps_ = [];
+  const each = (b, shown) => { const d = reach(b); if (shown) { const k = d < 38 ? 0 : 1; b.mesh.geometry = b.geo[k]; b.geo[k].instanceCount = d < 60 ? b.all : d < 210 ? max(b.some, 1) : max(b.few, 1); b.mesh.castShadow = d < 420; }
     if (!b.boxes && d < SOLID) { if (budget-- > 0) harden(b); else settleT = time + .03; } else if (b.boxes && d > SOFT) { ground.take(b.boxes); b.boxes = null; } };
-  for (const n of nodes.values()) if (n.l === 0) for (const b of n.blocks) each(b, n.g?.visible);
   for (const s of sites.values()) { if (!s.blocks) continue; for (const b of s.blocks) each(b, true); const near = hypot(s.x - me.x, s.z - me.z) < s.r + 30; if (near) for (const l of s.lights) { const d = hypot(l[0] - me.x, l[1] - me.y, l[2] - me.z); if (d < 26 && !l.off) lamps_.push([d, l]); }
     if (!!s.stone !== near) { if (near) s.stone = ground.addBoxes(s.sol); else { ground.take(s.stone); s.stone = null; } } if (s.doorAt && !s.doorBox && near && !s.done) s.doorBox = ground.addBoxes(new Float64Array([...s.doorAt, 3])); if (s.doorBox && s.done) { ground.take(s.doorBox); s.doorBox = null; } }
   lamps_.sort((a, b) => a[0] - b[0]); for (let i = 0; i < 6; i++) { const l = lamps_[i]?.[1]; lit6[i] = l || null; }

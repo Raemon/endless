@@ -19,7 +19,7 @@ LOOK="""([x,z,ux,uz,tall,view,day])=>{const G=walk.ground,y=groundH(x,z),b=min(t
  const ex=x+ux*back-uz*aside,ez=z+uz*back+ux*aside,ey=max(farH(ex,ez)+1.5,y+up),tx=x+ux*to,tz=z+uz*to,ty=y+high,c=walk.cam;walk.day=day;walk.place(ex,ey,ez);walk.tick(.001);walk.settle(true);walk.body.body.visible=false;
  c.position.set(ex-org.x,ey,ez-org.z);c.rotation.set(atan2(ty-ey,hypot(tx-ex,tz-ez)),atan2(ex-tx,ez-tz),0);c.updateMatrixWorld();document.getElementById('place').textContent='';walk.draw();walk.draw()}"""
 for f,x,z,ux,uz,tall in places:
-    t.goto(x,z,0,days[0],load=30)
+    t.goto(x,z,0,days[0],load=int(os.environ.get('LOAD',30)))
     print('loaded',round(time.time()-T0),flush=True)
     for day in days:
         for v in views: t.g.evaluate(LOOK,[x,z,ux,uz,tall,v,day]); t.g.screenshot(path=out,timeout=120000); t.ims=(t.ims or [])+[Image.open(out).convert('RGB')]

@@ -12,9 +12,13 @@ const Gen = (() => {
     const run = {
       init: (seed, laws) => (g.init(seed, ...laws), {}),
       chunk: (x, z, size, n, lod) => {
-        g.chunk(x, z, size, n, lod); const pos = floats(0), water = floats(2), blocks = floats(4);
-        return { pos, nor: floats(1), water, idx: ints(0), widx: ints(1), mat: raw(), lie: floats(5), ball: shape.ball(pos, 3), pool: water.length ? shape.ball(water, 6) : null, stands: shape.stands(floats(3), lod), blocks: shape.squares(blocks, lod ? 96 : 32, [x * size, 0, z * size]) };
+        g.chunk(x, z, size, n, lod); const pos = floats(0), water = floats(2);
+        return { pos, nor: floats(1), water, idx: ints(0), widx: ints(1), mat: raw(), lie: floats(4), ball: shape.ball(pos, 3), pool: water.length ? shape.ball(water, 6) : null, stands: shape.stands(floats(3), lod) };
       },
+      rock: (x, y, z, size) => {
+        g.rock(x, y, z, size); const pos = floats(0); return { pos, nor: shape.small(floats(1)), mat: raw(), idx: pos.length < 196605 ? Uint16Array.from(ints(0)) : ints(0), ball: shape.ball(pos, 3), some: shape.eighths(pos, y * size, size), solid: shape.placed(floats(2), x * size, z * size) };
+      },
+      rocky: (x, z, size) => (g.rocky(x, z, size), { span: floats(0) }),
       patch: (x, z, step, n) => (g.patch(x, z, step, n), { a: floats(0), b: floats(1) }),
       species: (i, j, slot, one) => (g.species(i, j, slot, one), { ...shape.plant(floats(0)), radius: floats(1)[0] }),
       texture: k => (g.texture(k), { px: raw() }),

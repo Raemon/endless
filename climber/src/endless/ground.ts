@@ -14,6 +14,8 @@ type Change = { state: number; x0: number; z0: number; x1: number; z1: number };
 
 /** What a ray or a body meets when it meets the hills themselves. */
 const HILL = { solid: true, thin: false, noLedge: true, kind: "hill" } as RigBox;
+/** The body of a rock face stands for its shape only roughly; whoever made its holds has felt for room on them. */
+const ROCK = "rock";
 /** A ledge this near the ground has no room for a hand under it. */
 const BURIED = 0.12;
 const RAY_STEP = 0.6;
@@ -34,14 +36,15 @@ export class Ground extends PA.World {
     this.killY = -900;
   }
 
-  /** Adds boxes given as [x0, y0, z0, x1, y1, z1, how solid] (1 all through, 2 to hands and feet, 3 with no holds). */
+  /** Adds boxes given as [x0, y0, z0, x1, y1, z1, how solid] (1 all through, 2 to hands and feet, 3 with no holds,
+   * 4 the body of rock: no holds either, and never in the way of a hand's room on what is set into it). */
   addBoxes(all: Float64Array): RigBox[] {
     const boxes: RigBox[] = [];
     for (let i = 0; i < all.length; i += 7) {
       const how = all[i + 6];
       const box = {
         x0: all[i], y0: all[i + 1], z0: all[i + 2], x1: all[i + 3], y1: all[i + 4], z1: all[i + 5],
-        solid: true, thin: how === 2, noLedge: how === 3, kind: "wall", st: 0,
+        solid: true, thin: how === 2, noLedge: how >= 3, kind: how === 4 ? ROCK : "wall", st: 0,
       } as Kept;
       (this as unknown as Hash)._insert(box);
       boxes.push(box);
@@ -87,6 +90,23 @@ export class Ground extends PA.World {
     return !this.changes.some(
       (c) => c.state > ledgesAt && c.x0 < x1 + BESIDE && c.x1 > x0 - BESIDE && c.z0 < z1 + BESIDE && c.z1 > z0 - BESIDE,
     );
+  }
+
+  private isFeeling = false;
+  override _ledgesOf(box: RigBox): RigLedge[] {
+    this.isFeeling = true;
+    const ledges = super._ledgesOf(box);
+    this.isFeeling = false;
+    return ledges;
+  }
+
+  override query(...room: Parameters<InstanceType<typeof PA.World>["query"]>): RigBox[] {
+    const met = super.query(...room);
+    if (!this.isFeeling) return met;
+    let kept = 0;
+    for (const box of met) if (box.kind !== ROCK) met[kept++] = box;
+    met.length = kept;
+    return met;
   }
 
   override blocked(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): RigBox | null {
