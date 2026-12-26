@@ -1,4 +1,4 @@
-// cargo run --release --example rock_view -- seed relief cliffs form out.ppm [views, as far,foot,hand,side,top]  : steep places drawn without a browser, to judge shapes quickly. Its light is only a stand-in.
+// cargo run --release --example rock_view -- seed relief cliffs form-or-place out.ppm [views, as far,foot,hand,side,top]  : steep places drawn without a browser, to judge shapes quickly. Its light is only a stand-in.
 use gen::{crags::*, mesh::*, noise::*, world::*};
 use std::sync::{Arc, Mutex};
 const W: usize = 960; const H: usize = 620;
@@ -13,7 +13,7 @@ fn draw(tris: &[[V3; 3]], cam: &dyn Fn(V3) -> V3, w: usize, h: usize, ortho: boo
 }
 fn main() {
     let a: Vec<String> = std::env::args().collect(); let views: Vec<String> = a.get(6).map_or("far,foot,hand,side,top", |s| s).split(',').map(String::from).collect();
-    let found = String::from_utf8(std::process::Command::new(std::env::current_exe().unwrap().with_file_name("cliffs")).args(&a[1..4]).output().unwrap().stdout).unwrap(); let line = found.lines().find(|l| l.starts_with(&format!("{} ", a[4]))).expect("no such cliff"); let q: Vec<f64> = line.split(' ').map(|v| v.parse().unwrap()).collect(); println!("{line}");
+    let found = if a[4].contains(',') { format!("0 {}", a[4].replace(',', " ")) } else { String::from_utf8(std::process::Command::new(std::env::current_exe().unwrap().with_file_name("cliffs")).args(&a[1..4]).output().unwrap().stdout).unwrap() }; let line = if a[4].contains(',') { &found[..] } else { found.lines().find(|l| l.starts_with(&format!("{} ", a[4]))).expect("no such cliff") }; let q: Vec<f64> = line.split(' ').map(|v| v.parse().unwrap()).collect(); println!("{line}");
     let (x, z, ux, uz, tall) = (q[1], q[2], q[3], q[4], q[5] as f32); let mut w = world(&a); let (ox, oz) = ((x / 192.).floor() * 192., (z / 192.).floor() * 192.); let foot = w.height(x, z); let b = tall.min(45.);
     let mut img = vec![0u8; W * H * views.len() * 3];
     for (vi, view) in views.iter().enumerate() {

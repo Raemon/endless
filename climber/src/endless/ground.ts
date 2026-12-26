@@ -4,7 +4,7 @@ import { PA, type RigBox, type RigHold, type RigLedge } from "../climber/pa";
 export type Floor = (x: number, z: number, y: number) => number;
 
 /** A box as the rig's hash keeps it; `ledgesAt` says which state of the world its ledges were worked out for. */
-type Kept = RigBox & { st: number; isGone?: boolean; ledges?: RigLedge[]; ledgesAt?: number };
+type Kept = RigBox & { st: number; isGone?: boolean; sides?: number; ledges?: RigLedge[]; ledgesAt?: number };
 type Cells = Pick<Map<number, RigBox[]>, "get">;
 type Hash = { grid: Cells; _insert(b: RigBox): void; _unindex(b: RigBox): void };
 /** Whether the box a hand holds has been taken out of the world. */
@@ -37,14 +37,16 @@ export class Ground extends PA.World {
   }
 
   /** Adds boxes given as [x0, y0, z0, x1, y1, z1, how solid] (1 all through, 2 to hands and feet, 3 with no holds,
-   * 4 the body of rock: no holds either, and never in the way of a hand's room on what is set into it). */
+   * 4 the body of rock: no holds either, and never in the way of a hand's room on what is set into it;
+   * plus 8 for each side that has a top edge to hold, 8 +x, 16 -x, 32 +z, 64 -z, or nothing if any may). */
   addBoxes(all: Float64Array): RigBox[] {
     const boxes: RigBox[] = [];
     for (let i = 0; i < all.length; i += 7) {
-      const how = all[i + 6];
+      const how = all[i + 6] % 8;
       const box = {
         x0: all[i], y0: all[i + 1], z0: all[i + 2], x1: all[i + 3], y1: all[i + 4], z1: all[i + 5],
         solid: true, thin: how === 2, noLedge: how >= 3, kind: how === 4 ? ROCK : "wall", st: 0,
+        sides: Math.floor(all[i + 6] / 8) || undefined,
       } as Kept;
       (this as unknown as Hash)._insert(box);
       boxes.push(box);

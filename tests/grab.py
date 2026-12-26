@@ -17,13 +17,15 @@ t.ev("""window.P={
   const d=t*8-.55,px=x+dx*d,pz=z+dz*d,py=l.hills.floor(px,pz,y+1);if(!l.fits(px,py+.05,pz,1.75))return null;return {x:px,y:py,z:pz,yaw}},
  stand(s,yaw=s.yaw,pitch=0){walk.place(s.x,s.y+.03,s.z);walk.me.yaw=yaw;walk.me.pitch=pitch;P.frames(8);return walk.limb.onGround},
  /** Back to a wall found earlier, if they have been somewhere else since. */
- async back(s){if(Math.hypot(walk.me.x-s.x,walk.me.z-s.z)>25){await walk.travel(s.x,s.z);await P.load(80)}},
+ async back(s){if(Math.hypot(walk.me.x-s.x,walk.me.z-s.z)>25)await walk.travel(s.x,s.z);await P.wait(s.x,s.y+.03,s.z)},
+ /** Stays at a place until all the rock about it has come. */
+ async wait(x,y,z){for(let i=0,q=0;i<300&&q<6;i++){walk.place(x,y,z);walk.tick(.004);walk.stream(true);q=walk.rocks.ready()?q+1:0;await new Promise(r=>setTimeout(r,15))}walk.settle(true)},
  /** Looks all over what is in reach from there: how much of it there is, and where something is marked. */
  survey(s){let reach=0;const marked=[];for(let p=-.3;p<=1.2;p+=.15)for(let q=-.6;q<=.6;q+=.2){const l=walk.limb;walk.me.yaw=s.yaw+q;walk.me.pitch=p;walk.tick(1/60);if(walk.ground.raycast(l.eye.x,l.eye.y,l.eye.z,l.look.x*1.1,l.look.y*1.1,l.look.z*1.1)>1)continue;reach++;const h=walk.body.holds();if(h.length)marked.push([s.yaw+q,p,h.map(o=>o.hand)])}return {reach,marked}},
  hand:i=>walk.limb.hands[i].state,
  async walls(kind,n){const m=walk.me,out=[];let s;
-  if(kind==='Cliff'){const x0=m.x,z0=m.z;let far=0;for(let d=40;d<2400&&out.length<n;d+=8)for(let a=0;a<6.28&&out.length<n;a+=.4){const x=x0+Math.cos(a)*d,z=z0+Math.sin(a)*d,q=Gen.spot(x,z);if(!(q.slope>1.5&&q.h>q.level+4)||out.some(o=>Math.hypot(o.x-x,o.z-z)<50))continue;if(++far>14)return out;await walk.travel(x,z);await P.load(80);walk.place(x,Gen.height(x,z)+3,z);walk.settle(true);let here=0;
-    for(let i=0;i<3000&&here<n/3&&out.length<n;i++){const w=P.before(x+(Math.random()-.5)*44,z+(Math.random()-.5)*44,Math.floor(Math.random()*4)*Math.PI/2);if(w&&Gen.spot(w.x,w.z).slope<.8&&walk.ground.raycast(w.x,w.y+2.6,w.z,-Math.sin(w.yaw)*2,0,-Math.cos(w.yaw)*2)<=1&&P.stand(w)){here++;out.push(w)}}
+  if(kind==='Cliff'){const x0=m.x,z0=m.z;let far=0;for(let d=40;d<2400&&out.length<n;d+=8)for(let a=0;a<6.28&&out.length<n;a+=.4){const x=x0+Math.cos(a)*d,z=z0+Math.sin(a)*d,q=Gen.spot(x,z);if(!(q.slope>1.5&&q.h>q.level+4)||out.some(o=>Math.hypot(o.x-x,o.z-z)<50))continue;if(++far>14)return out;await walk.travel(x,z);await P.load(80);await P.wait(x,Gen.height(x,z)+3,z);let here=0;
+    for(let i=0;i<3000&&here<n/3&&out.length<n;i++){const w=P.before(x+(Math.random()-.5)*18,z+(Math.random()-.5)*18,Math.floor(Math.random()*4)*Math.PI/2);if(w&&Gen.spot(w.x,w.z).slope<.8&&walk.ground.raycast(w.x,w.y+2.6,w.z,-Math.sin(w.yaw)*2,0,-Math.cos(w.yaw)*2)<=1&&P.stand(w)){here++;out.push(w)}}
     }return out}
   s=[...walk.sites.values()].filter(s=>!s.wait&&s.kind===kind).sort((a,b)=>Math.hypot(a.x-m.x,a.z-m.z)-Math.hypot(b.x-m.x,b.z-m.z))[0];if(!s)return out;
   await walk.travel(s.x,s.z);await P.load(150);for(let a=0;a<900&&out.length<n;a++){const w=P.before(s.x+(Math.random()-.5)*50,s.z+(Math.random()-.5)*50,Math.random()*6.28);if(w&&P.stand(w))out.push(w)}return out}}""")
