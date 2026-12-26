@@ -379,6 +379,7 @@ hearth:
 fire: wide 0.4 deep { ~ -, 0.3 up { 0.12 @soot soft block, 0.1 @ember wide 70% block }, ~ - }
 
 furnish: { fittings { ?lived { sconce maybe 0.5 sconce } | - } }
+vigil: { +lived sconce maybe 0.4 +lived sconce }
 sconce: by_wall 0.3 1.95 0.24 up { ~ -, 0.05 across { ~ -, 0.1 @metal soft block, ~ - }, 0.32 wide 0.15 lantern }
 fittings:
     ?upper ?hall - | 5 ?upper bed_room | 1 ?upper ?rich study | 1 ?upper loom_room
@@ -566,7 +567,7 @@ spring_head by building:
 place:
     ?mill water_works
   | 3 ?!mill mound_alone | 3 ?!mill mound_and_ground | 3 ?!mill tower_and_ground | 2 ?!mill hall_and_ground | 3 ?!mill ?wide<30 walled_ground | 2 ?!mill ?wide>30 grow -6 walled_ground | 2 ?!mill amphitheatre | 3 ?!mill standing_ring | 3 ?!mill causeway
-  | 2 ?!mill pillared_house | 4 ?!mill ?wide>30 grand_axis | 3 ?!mill ?wide>30 stronghold | 8 ?made ?!mill spires | 1 ?!mill farm_ground
+  | 2 ?!mill pillared_house | 10 ?!mill ?wide>30 grand_axis | 4 ?!mill ?wide>30 stronghold | 8 ?made ?!mill spires | 1 ?!mill farm_ground
 water_works by building: across { 9..10 deep { ~ -, 9..11 +pair plot, ~ - }, 1.6 square, ~ workings } | across { ~ workings, 1.6 square, 9..10 deep { ~ 0.5 green, 9..11 +pair plot, ~ - } }
 mound_alone: deep { ~ +heaped plot, 5..7 across { ~ stray, 5 square, ~ stray } }
 mound_and_ground: deep { ~ +heaped plot, 2.4 square, 9..11 across { ~ stray, 10..12 workings, ~ stray } }
@@ -576,6 +577,8 @@ walled_ground: deep { ~ +walled plot, 2.4 square } | { grow -1 deep { ~ +walled 
 pillared_house: deep { ~ 0.4 -, 9..12 across { ~ stray, 8..11 high 3.4..5.5 shrine, ~ stray }, 3 across { ~ -, 3 spring_or_find, ~ - }, ~ stray }
 spring_or_find: 1 { spring high 0.5 rest } | 1 wide 1.2 thin 1.2 high 1 find
 stray: 3 - | 2 green | 1 ?wide>2 ?deep>2 wide 1.2 thin 1.2 high 1 find | 1 ?wide>3 ?deep>3 fallen_stones
+wild_things: 2 - | 2 { fallen_stone fallen_stone } | 1 { fallen_stone anywhere 1.2 1 1.2 find } | 1 anywhere 1.6 0.6 0.5 bench | 1 ?!great { beds }
+fallen_stone: anywhere 1.3 0.8 1 { askew -0.8..0.8 grow -0.1 @stone block askew -0.4..1 grow -0.25 high 0.6..1.1 @stone tone 0.9 block }
 fallen_stones: bays 2.4 ranks 2.4 maybe 0.4 grow -0.6..-0.3 high 0.3..1.1 @stone block
 
 avenue: ranks 3.4 mirrored across { 0.6 deep { 0.6 { shrine_post_or_lamp }, ~ - }, ~ - }
@@ -586,8 +589,8 @@ rows_of_seats: @stone flight
 stage: deep { ~ across { 23% -, ~ { up { 1.1 @stone block, ~ { deep { 0.7 high 4.6 bays 2.6 { across { 0.6 @trim shrine_post, ~ - } maybe 0.7 up { ~ -, 0.5 @trim block } }, ~ - } wide 1.2 thin 1.2 high 1 find } } }, 23% - }, 1.2 wide 4 high 1.1 @stone flight }
 
 ring_many by building = 5..11.9
-ring_tall by building = 1.8..5
-standing_ring: { grow -1 fold ring_many standing_stone  ring_heart }
+ring_tall by building = ?great 4.5..9 | ?!great 1.8..5
+standing_ring: { grow -1 fold ring_many standing_stone { ?wide>26 grow -24% fold ring_many high 65% standing_stone | - } ring_heart }
 standing_stone by building: { in 0.5..0.9 wide 0.8..1.9 high ring_tall { @stone block holds } } | { in 0.7 { ends 0.7 high ring_tall @stone block up { ring_tall -, 0.6 @stone block, ~ - } } } | in 0.6 wide 0.6 high ring_tall @trim shrine_post | { in 0.8 wide 40% high 40..100% of high up { ring_tall @stone rows 0.8 { ?odd grow -0.05 block | block }, ~ - } }
 ring_heart: 3 grow -26% deep { 24% -, ~ workings, 24% - } | 1 grow -40% deep { 40% -, ~ wide 1.2 high 1 find, 40% - } | 2 ?wide<30 deep { 32% -, ~ across { ~ -, 40% altar_ground, ~ - }, 32% - }
 altar_ground: high 2 { high 0.16 @stone block up { 0.16 -, 1.3 wide 2 thin 1.1 altar, ~ - } up { 0.16 -, 1 deep { ~ -, 1.2 wide 1.2 find } , ~ - } }
@@ -681,9 +684,9 @@ under: +buried +stout body
 barrow by building:
     deep { heap_reach -, ~ across { heap_reach -, ~ under, heap_reach - }, 3.4..4.4 across { ~ -, 3.4..4.6 under, ~ - }, 1.2 - }
   | deep { heap_reach -, ~ across { heap_reach -, ~ under, ~ under, heap_reach - }, 1 - }
-long_barrow by building: deep { 1.4 -, ~ across { ~ -, 4..5.4 deep { ~ under, ~ under }, ~ - }, 1.2 - }
-cross_barrow by building: deep { 1.4 -, ~ across { ~ -, 3.6..4.4 under, ~ - }, 3.8..4.6 across { 1.6 -, ~ under, 3.8..4.6 under, ~ under, 1.6 - }, 1 - }
-banked_house by building: deep { heap_reach -, ~ across { heap_reach -, ~ under, heap_reach - }, 4..5 across { ~ -, 5..7 core, ~ - }, 0.6 - } | deep { 2 -, ~ across { 2 -, ~ under, 4.2..5 core }, 0.8 - }
+long_barrow by building: deep { heap_reach -, ~ across { ~ -, 4..5.4 deep { ~ under, ~ under }, ~ - }, 1.2 - }
+cross_barrow by building: deep { heap_reach -, ~ across { ~ -, 3.6..4.4 under, ~ - }, 3.8..4.6 across { 2.4 -, ~ under, 3.8..4.6 under, ~ under, 2.4 - }, 1 - }
+banked_house by building: deep { heap_reach -, ~ across { heap_reach -, ~ under, heap_reach - }, 4..5 across { ~ -, 5..7 core, ~ - }, 0.6 - } | deep { heap_reach -, ~ across { heap_reach -, ~ under, 4.2..5 core }, 0.8 - }
 tower_and_foot by building: across { 4.4..5 deep { ~ -, 4.4..5 +main +tower +lookout +stout +tall body }, ~ deep { ~ -, 4..5 +wing body } } | across { ~ deep { ~ -, 4..5 +wing body }, 4.4..5 deep { ~ -, 4.4..5 +main +tower +lookout +stout +tall body } }
 tomb_house by building: deep { ~ core } | deep { ~ 1.4 core, ~ gallery } | under
 little_keep: +main +stout +keep_house +lookout body

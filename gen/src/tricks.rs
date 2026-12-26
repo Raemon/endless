@@ -73,7 +73,7 @@ pub fn stand(b: &mut B, how: &Made, sid: usize, at: Option<Space>, clues: &[Spac
         Wheels(l) => {
             back(b, &s, "works_back"); let n = l.m.len();
             for i in 0..n { let o = s.at(s.w / 2. + (i as f32 - (n as f32 - 1.) / 2.) * WHEEL, 1.3, 0.16);
-                let top = s.at(s.w / 2. + (i as f32 - (n as f32 - 1.) / 2.) * WHEEL, 1.76, 0.18); b.part_of(sid, "mark", top, ry, |m| m.glow(acc, 0.5).bx(0.07, 0.13, 0.05));
+                let top = s.at(s.w / 2. + (i as f32 - (n as f32 - 1.) / 2.) * WHEEL, 1.76, 0.18); b.m.k.of(GLASS, acc).lit(0.5).how(AIR).stand(top[0], top[1], top[2], 0.035, 0.13, 0.035);
                 b.part_of(sid, "dial", o, ry, |m| { m.col(mul(c, 0.8)).at(Xf::ID.rx(PI / 2.), |m| m.lathe(&[(0.4, 0.), (0.4, 0.07), (0.33, 0.1), (0.3, 0.07), (0., 0.07)], shape.max(7) * 2)); m.col(dark).at(Xf::ID.rx(PI / 2.), |m| m.lathe(&[(0.09, 0.06), (0.09, 0.16), (0., 0.17)], shape));
                     if spokes > 0 { m.col(mul(c, 0.6)); for k in 0..spokes * 2 + 1 { m.at(Xf::ID.rz(k as f32 / (spokes * 2 + 1) as f32 * TAU).mv(0., 0.09, 0.08), |m| m.bx(0.05, 0.2, 0.025)); } }
                     m.glow(acc, 0.9).at(Xf::ID.mv(0., 0.2, 0.09), |m| m.bx(0.07, 0.14, 0.03)); m.col([0.07, 0.065, 0.06]); for k in 1..l.m[i] { let a = k as f32 / l.m[i] as f32 * TAU; m.at(Xf::ID.rz(a).mv(0., 0.27, 0.09), |m| m.bx(0.035, 0.07, 0.02)); } });
@@ -92,8 +92,9 @@ pub fn stand(b: &mut B, how: &Made, sid: usize, at: Option<Space>, clues: &[Spac
             format!("\"n\":{},\"tune\":{},\"sol\":{}", p.n, list(&p.tune), list(&proof.moves))
         }
         Tally(p, proof) => {
-            back(b, &s, "works_back"); let n = p.want.len(); for i in 0..n { let x = s.w / 2. + (i as f32 - (n as f32 - 1.) / 2.) * COUNT; let h = plate(i);
-                b.part_of(sid, "plate", s.at(x, 0.62, 0.16), ry, |m| { m.col(TELL[i]).bx(h.0, h.1, 0.05); }); for k in 0..5 { let e = pip(k); b.part_of(sid, "pip", s.at(x + e.0, 0.62 + h.1 / 2. + e.1, 0.2), ry, |m| m.glow([1., 0.9, 0.7], 0.7).blob(0.05, 0.05, 0.03, 8, 0., 1)); }
+            back(b, &s, "works_back"); let n = p.want.len(); b.part_of(sid, "plate", s.at(s.w / 2., 0.62, 0.16), ry, |m| for i in 0..n { let h = plate(i); m.col(TELL[i]).at(Xf::ID.mv((i as f32 - (n as f32 - 1.) / 2.) * COUNT, 0., 0.), |m| m.bx(h.0, h.1, 0.05)); });
+            for i in 0..n { let x = s.w / 2. + (i as f32 - (n as f32 - 1.) / 2.) * COUNT; let h = plate(i);
+                for k in 0..5 { let e = pip(k); b.part_of(sid, "pip", s.at(x + e.0, 0.62 + h.1 / 2. + e.1, 0.2), ry, |m| m.glow([1., 0.9, 0.7], 0.7).blob(0.05, 0.05, 0.03, 8, 0., 1)); }
                 b.part_of(sid, "crank", s.at(x, 0.62 + h.1 / 2. - 0.45, 0.2), ry, |m| { m.col(dark).at(Xf::ID.rx(PI / 2.), |m| m.lathe(&[(0.05, 0.), (0.05, 0.08), (0., 0.09)], 8)); m.beam([0., 0., 0.07], [0.12, 0.05, 0.09], 0.02, 5); }); b.work(sid, i, s.at(x, 0.62 + h.1 / 2., 0.25)); }
             format!("\"m\":{},\"set\":{},\"want\":{},\"sol\":{}", p.m, list(&p.start), list(&p.want), list(&proof.moves))
         }
@@ -124,10 +125,10 @@ pub fn stand(b: &mut B, how: &Made, sid: usize, at: Option<Space>, clues: &[Spac
         Flow(f, proof) => { let v = crate::mill::channels(b, f, sid, &s, pen); format!("\"deep\":{},\"goal\":{},\"set\":{},\"sol\":{}{v}", f.deep, f.goal, list(&f.start), list(&proof.moves)) }
         Rings(l) => {
             // each ring is a square room with one side open. A turn moves the opening round by one side
-            let c = s.middle(); let n = l.m.len(); let most = s.w.min(s.d) / 2. - 1.; let mut half = vec![]; for i in 0..n { half.push(most - i as f32 * ((most - 1.3) / (n as f32 - 1.)).min(1.5)); } let h = 2.5; let t = 0.24; let mut boxes = String::new(); let open = 0.62;
+            let c = s.middle(); let n = l.m.len(); let most = s.w.min(s.d) / 2. - 1.; let mut half = vec![]; for i in 0..n { half.push(most - i as f32 * ((most - 1.3) / (n as f32 - 1.)).min(1.5)); } let h = g.r(2.3, 3.3); let t = g.r(0.2, 0.34); let crown = g.n(3); let mut boxes = String::new(); let open = 0.62;
             for (i, r) in half.iter().copied().enumerate() {
                 let walls: Vec<[f32; 4]> = vec![[-r, -r, -r + t, r], [r - t, -r, r, r], [-r + t, -r, r - t, -r + t], [-r + t, r - t, -open, r], [open, r - t, r - t, r]]; let hue = mul(look.wallc, 0.85 + 0.15 * i as f32);
-                b.part_of(sid, "ring", [c[0], c[1], c[2]], ry, |m| { m.col(hue); for w in &walls { m.at(Xf::ID.mv((w[0] + w[2]) / 2., 0., (w[1] + w[3]) / 2.), |m| m.bx(w[2] - w[0], h, w[3] - w[1])); } m.col(mul(pale, 0.9)).at(Xf::ID.mv(0., h - 0.35, r - t / 2.), |m| m.bx(2. * open, 0.35, t)); m.glow(acc, 0.4); for x in [-open, open] { m.at(Xf::ID.mv(x, 0.2, r), |m| m.bx(0.06, 1.7, 0.03)); } });
+                b.part_of(sid, "ring", [c[0], c[1], c[2]], ry, |m| { m.col(hue); for w in &walls { m.at(Xf::ID.mv((w[0] + w[2]) / 2., 0., (w[1] + w[3]) / 2.), |m| m.bx(w[2] - w[0], h, w[3] - w[1])); } m.col(mul(pale, 0.85)); let n = (r * 1.4) as usize * 2 + 1; for side in 0..4 { let a = side as f32 * PI / 2.; for k in 0..n { let x = ((k as f32 + 0.5) / n as f32 * 2. - 1.) * r; let wide = r / n as f32; match crown { 0 if k % 2 == 0 => m.at(Xf::ID.ry(a).mv(x, h, r - t / 2.), |m| m.bx(wide * 1.7, 0.3, t * 0.95)), 1 if k == 0 => m.at(Xf::ID.ry(a).mv(0., h, r - t / 2.), |m| m.bx(2. * r + 0.08, 0.14, t + 0.1)), 2 if side != 0 || x.abs() > open => m.at(Xf::ID.ry(a).mv(x, 0., r - t / 2.), |m| m.bx(0.22, h + 0.12, t + 0.1)), _ => {} } } } m.col(mul(pale, 0.9)).at(Xf::ID.mv(0., h - 0.35, r - t / 2.), |m| m.bx(2. * open, 0.35, t)); m.glow(acc, 0.4); for x in [-open, open] { m.at(Xf::ID.mv(x, 0.2, r), |m| m.bx(0.06, 1.7, 0.03)); } });
                 boxes += &format!("[{}],", walls.iter().map(|w| format!("[{},{},{},{}]", w[0], w[1], w[2], w[3])).collect::<Vec<_>>().join(","));
                 let k = i as f32 - (n as f32 - 1.) / 2.; let o = s.at(s.w / 2. + if k < 0. { -1. } else { 1. } * (1.3 + k.abs() * 1.1), 0., s.d / 2. + most + 0.55); b.grow("works_post", Space::over([o[0] - 0.14, o[2] - 0.14, o[0] + 0.14, o[2] + 0.14], c[1], 0.75, 0), pen); b.part_of(sid, "lever", [o[0], c[1] + 0.7, o[2]], ry, |m| { m.col(look.wood).beam([0., 0., 0.], [0., 0.6, 0.], 0.04, 6); m.col(hue).at(Xf::ID.mv(0., 0.62, 0.), |m| m.blob(0.1, 0.1, 0.1, 9, 0., 1)); }); b.work(sid, i, [o[0], c[1] + 1.15, o[2]]);
             }
@@ -144,9 +145,9 @@ fn pip(k: usize) -> (f32, f32) { [(0., 0.), (-0.11, 0.14), (0.11, 0.14), (-0.11,
 fn clue(b: &mut B, how: &Made, i: usize, s: &Space, pen: Pen, sid: usize) {
     b.grow("clue_stone", s.part(0., 0., 0., s.w, s.h, 0.1), pen); let ry = s.q as f32 * PI / 2.; let look = b.m.look.clone(); let acc = look.made.unwrap_or(look.lamp);
     match how {
-        Figure(_, p) => { let e = (s.w - 0.24) / 8.; let p = *p; b.part("sign", s.at(s.w / 2., 1.3, 0.11), ry, |m| { m.glow(lerp(look.trim, acc, 0.45), 0.12); for y in 0..8 { for x in 0..8 { if p[y] >> x & 1 == 1 { m.at(Xf::ID.mv((x as f32 - 3.5) * e, (3.5 - y as f32) * e - e / 2., 0.), |m| m.bx(e, e, 0.03)); } } } }); }
-        Bells(p, _) => { let n = p.tune.len(); let (tune, bells) = (p.tune.clone(), p.n); b.part("sign", s.at(s.w / 2., 1.25, 0.11), ry, |m| { m.glow(hex(0xc9963a), 0.12); for (k, t) in tune.iter().enumerate() { let size = mix(1.15, 0.5, *t as f32 / (bells - 1) as f32) * 0.55; m.at(Xf::ID.mv((k as f32 - (n as f32 - 1.) / 2.) * 0.34, 0.25 - 0.5 * size, 0.).sc(size, size, 0.3), |m| m.lathe(&[(0.27, 0.), (0.2, 0.14), (0.16, 0.36), (0.08, 0.47), (0., 0.5)], 10)); } }); b.hot_of(sid, "hear", s.at(s.w / 2., 1.25, 0.2), 2.6, "null"); }
-        Tally(p, _) => { let n = p.want[i] as usize; let h = plate(i); b.part("sign", s.at(s.w / 2., 0.55, 0.1), ry, |m| { m.col(TELL[i]).bx(h.0.min(s.w - 0.06), h.1, 0.04); m.glow([1., 0.9, 0.7], 0.25); for k in 0..n { let e = pip(k); m.at(Xf::ID.mv(e.0, h.1 / 2. + e.1, 0.03), |m| m.blob(0.05, 0.05, 0.02, 8, 0., 1)); } }); }
+        Figure(_, p) => { let e = (s.w - 0.24) / 8.; let p = *p; b.part_of(sid, "sign", s.at(s.w / 2., 1.3, 0.11), ry, |m| { m.glow(lerp(look.trim, acc, 0.45), 0.12); for y in 0..8 { for x in 0..8 { if p[y] >> x & 1 == 1 { m.at(Xf::ID.mv((x as f32 - 3.5) * e, (3.5 - y as f32) * e - e / 2., 0.), |m| m.bx(e, e, 0.03)); } } } }); }
+        Bells(p, _) => { let n = p.tune.len(); let (tune, bells) = (p.tune.clone(), p.n); b.part_of(sid, "sign", s.at(s.w / 2., 1.25, 0.11), ry, |m| { m.glow(hex(0xc9963a), 0.12); for (k, t) in tune.iter().enumerate() { let size = mix(1.15, 0.5, *t as f32 / (bells - 1) as f32) * 0.55; m.at(Xf::ID.mv((k as f32 - (n as f32 - 1.) / 2.) * 0.34, 0.25 - 0.5 * size, 0.).sc(size, size, 0.3), |m| m.lathe(&[(0.27, 0.), (0.2, 0.14), (0.16, 0.36), (0.08, 0.47), (0., 0.5)], 10)); } }); b.hot_of(sid, "hear", s.at(s.w / 2., 1.25, 0.2), 2.6, "null"); }
+        Tally(p, _) => { let n = p.want[i] as usize; let h = plate(i); b.part_of(sid, "sign", s.at(s.w / 2., 0.55, 0.1), ry, |m| { m.col(TELL[i]).bx(h.0.min(s.w - 0.06), h.1, 0.04); m.glow([1., 0.9, 0.7], 0.25); for k in 0..n { let e = pip(k); m.at(Xf::ID.mv(e.0, h.1 / 2. + e.1, 0.03), |m| m.blob(0.05, 0.05, 0.02, 8, 0., 1)); } }); }
         _ => {}
     }
 }

@@ -194,7 +194,7 @@ impl House<'_> {
         let tall = bodies.iter().map(|b| y[self.plan.bodies[*b].floors]).fold(0., f32::max) + cap; let layers = (tall / step).ceil() as usize; let each = tall / layers as f32;
         { let r = self.plan.bodies[bodies[0]].r; if !self.plan.bodies[bodies[0]].lookout { self.out.peak = Some([(r[0] + r[2]) / 2., tall, (r[1] + r[3]) / 2.]); } }
         // open ground is kept clear, and so is every room
-        let mut clear: Vec<Rect> = self.plan.doors.iter().filter(|d| d.b == 0).map(|d| strip(d.q, d.line, d.u - 1.15, d.u + 1.15, 0., 30.)).collect(); clear.extend(self.plan.yards.iter().map(|y| y.r));
+        let mut clear: Vec<Rect> = self.plan.doors.iter().filter(|d| d.b == 0).map(|d| strip(d.q, d.line, d.u - 1.15, d.u + 1.15, 0., 30.)).collect(); for b in &bodies { clear = cut(clear, &self.plan.bodies[*b].r); } clear.extend(self.plan.yards.iter().map(|y| y.r));
         for k in 0..layers {
             let (lo, hi) = (k as f32 * each, (k + 1) as f32 * each); let t = (lo + each * 0.5) / tall; let mut done: Vec<Rect> = vec![];
             for &b in &bodies {
@@ -332,6 +332,8 @@ impl House<'_> {
         let indoors = matches!(place, Place::Room { .. }); let mut pen = m.tagged(pen, &tags); if behind { pen = m.tagged(pen, &["sealed"]); if self.outcome == "home" { pen = m.tagged(pen, &["lived"]); } }
         let high = self.plan.y.get(f + 1).map_or(2.6, |y| y - self.plan.y[f]) - 0.35; let at = Space::over(r, self.plan.high(i), high, face); m.k.room = indoors as usize; m.ground = Some(g);
         if far { let was = std::mem::replace(&mut m.decay, Decay::NONE); m.grow(outcome_rule(self.outcome), at, pen); m.decay = was; }
+        // somebody keeps a light where there is something to be done, and under the ground
+        if indoors && f == 0 && (self.kept.iter().any(|k| k.0 == i) || pen.tags & m.g.tag("buried") != 0) { m.grow("vigil", at, pen); }
         if self.job.state.ruin <= 0.6 { m.grow(rule, at, pen); } m.k.room = 0; m.ground.take()
     }
     /// The floor of a place with its hearth, its windows, and what has been given room before anything else.

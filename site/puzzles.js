@@ -97,15 +97,15 @@ function startSecrets(s) {
   s.secrets.forEach((q, k) => {
     q.key = s.key + (k ? '#' + k : ''); q.s = s; q.k = k; q.done = opened.has(q.key); q.fall = q.done ? 1 : 0; q.n_ = q.n; q.high = q.tall; q.n = {}; q.veiled = []; q.boxes = null; q.wait = s.waits.filter(w => w[0] === k).map(([, on, ...b]) => ({ on: !!on, b: [s.x + b[0], s.y + b[1], s.z + b[2], s.x + b[3], s.y + b[4], s.z + b[5], 3] }));
   });
-  for (const n in s.named) for (const m of s.named[n]) { const k = m.userData.p.s; const v = m.userData.p.v; if (k !== undefined) (s.secrets[k].n[n] ||= []).push(m); if (v !== undefined) s.secrets[v].veiled.push(m); }
-  for (const q of s.secrets) WORK[q.how].start?.(q, s); showSecrets(s, true);
+  for (const n in s.named) for (const m of s.named[n]) { const k = m.userData.p.s; const v = m.userData.p.v; if (k !== undefined) { const q = s.secrets[k]; (q.n[n] ||= []).push(m); if (FIDDLY.has(n)) { if (!q.small) s.grp.add(q.small = new THREE.Group()); q.small.add(m); } } if (v !== undefined) s.secrets[v].veiled.push(m); }
+  for (const q of s.secrets) { WORK[q.how].start?.(q, s); if (q.small) q.small.visible = false; } showSecrets(s, true);
 }
 /** What is solid about a secret now: a door until it is done, a bridge once it is. Kept only while someone is near. */
 function firm(s, q, near = q.near) { q.near = near; if (q.boxes) { ground.take(q.boxes); q.boxes = null; } if (!near) return; const b = [...q.wait.filter(w => w.on === q.done).flatMap(w => w.b), ...(q.solid || [])]; if (b.length) q.boxes = ground.addBoxes(new Float64Array(b)); }
 /** Things that are there only before, or only after. */
-function showSecrets(s, now) { for (const q of s.secrets) { const f = q.fall; for (const m of q.veiled) m.visible = q.done && !m.userData.gone; for (const m of q.n.late || []) { m.visible = q.done; const k = now ? 1 : clamp(f * 1.6, .02, 1); m.scale.y = k; } for (const m of q.n.early || []) m.visible = f < .98; for (const n of ['door', 'slab', 'lid', 'latch']) for (const m of q.n[n] || []) { const p = m.userData.p.p; m.visible = f < .985; m.position.y = p[1] - f * 2.45; m.position.x = p[0] + (f > .02 && f < .95 ? sin(time * 60) * .006 : 0); } } }
+function showSecrets(s, now) { for (const q of s.secrets) { const f = q.fall; for (const m of q.veiled) m.visible = q.done && !m.userData.gone; for (const m of q.n.late || []) { m.visible = q.done; const k = now ? 1 : clamp(f * 1.6, .02, 1); m.scale.y = k; } for (const m of q.n.early || []) m.visible = f < .98; for (const n of ['door', 'slab', 'lid', 'cairn', 'heap', 'latch']) for (const m of q.n[n] || []) { const p = m.userData.p.p; m.visible = f < .985; m.position.y = p[1] - f * 2.45; m.position.x = p[0] + (f > .02 && f < .95 ? sin(time * 60) * .006 : 0); } } }
 function secretsLook(s, d) {
-  for (const q of s.secrets) { if (q.done !== q.fall > .999) { q.fall = q.done ? min(1, mix(q.fall, 1.04, 1 - exp(-dt * .9))) : 0; showSecrets(s); } if (d < s.r + 45) WORK[q.how].look?.(q, s); }
+  for (const q of s.secrets) { if (q.done !== q.fall > .999) { q.fall = q.done ? min(1, mix(q.fall, 1.04, 1 - exp(-dt * .9))) : 0; showSecrets(s); } const near = d < s.r + 45 && hypot(s.x + q.p[0] - me.x, s.z + q.p[2] - me.z) < 40; if (q.small) q.small.visible = near; if (near || d < s.r + 45 && !q.small) WORK[q.how].look?.(q, s); }
 }
 /** Done: the door goes, for good. Small things make less of it. */
 function solve(q, small) {

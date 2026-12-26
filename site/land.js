@@ -187,6 +187,8 @@ function siteStream() {
 }
 /** Parts that look like stonework close to. */
 const WALLED = new Set(['run', 'dial', 'slab', 'ring', 'lid', 'post', 'late', 'early']);
+/** Parts too small to throw a shadow worth drawing, or to be seen from far off. */
+const FIDDLY = new Set(['dial', 'bar', 'tile', 'sign', 'plate', 'pip', 'crank', 'needle', 'latch', 'bell', 'bulb', 'prism', 'sunmark', 'stone', 'pan', 'beam']);
 async function loadSite(i, j, k) {
   siteBusy++; const e = epoch, s = { i, j, wait: true, x: i * CELL, z: j * CELL }; sites.set(k, s); const r = await Gen.ask('site', i, j); siteBusy--; siteT = 0;
   if (e !== epoch || sites.get(k) !== s) return;
@@ -194,13 +196,13 @@ async function loadSite(i, j, k) {
   const grp = put(new THREE.Group(), s.x, s.y, s.z); s.grp = grp; s.named = {};
   for (const [i, p] of s.parts.entries()) { const g = madeGeom(r.parts[i]); let mat = WALLED.has(p.n) ? M.wall : M.thing;
     if (p.n === 'stream') { const n = g.attributes.position.count, d = new Float32Array(n * 3); for (let q = 0; q < n; q++) { d[q * 3] = .7; d[q * 3 + 1] = sin(p.ry); d[q * 3 + 2] = cos(p.ry); } g.setAttribute('aD', new THREE.BufferAttribute(d, 3)); mat = waterMat; }
-    const m = new THREE.Mesh(g, mat); m.position.set(...p.p); m.rotation.y = p.ry; m.castShadow = !['flame', 'stream'].includes(p.n); m.receiveShadow = true; m.userData.p = p; if (mat === M.thing) castsIn(m, 0, 1); grp.add(m); (s.named[p.n] ||= []).push(m); }
+    const m = new THREE.Mesh(g, mat); m.position.set(...p.p); m.rotation.y = p.ry; m.castShadow = !['flame', 'stream'].includes(p.n) && !FIDDLY.has(p.n); m.receiveShadow = true; m.userData.p = p; if (mat === M.thing) castsIn(m, 0, 1); grp.add(m); (s.named[p.n] ||= []).push(m); }
   for (const h of s.hots) { h.site = s; h.x = s.x + h.p[0]; h.z = s.z + h.p[2]; h.y = s.y + h.p[1]; }
   s.blocks = r.blocks.map(blockMesh); for (const b of s.blocks) grp.add(still(b.mesh));
   // cylinders, each as three crossed boxes
   const o = []; for (const q of s.solids) { const [x, z, a, y0, y1] = q; for (const [i, j] of [[a * .95, a * .38], [a * .72, a * .72], [a * .38, a * .95]]) o.push(s.x + x - i, s.y + y0, s.z + z - j, s.x + x + i, s.y + y1, s.z + z + j, 1); } s.sol = new Float64Array(o);
   s.lights = []; const L = (x, y, z, c, r, k) => s.lights.push([s.x + x, s.y + y, s.z + z, c, r, k]); for (const [x, y, z, ...c] of r.panes) L(x, y + .15, z, c, 8, 1.5); for (const m of s.named.flame || []) L(m.position.x, m.position.y + .7, m.position.z, [1, .42, .12], 13, 3.4); if (s.maker) L(0, 3, 0, s.maker, 12, 1.1);
-  startSecrets(s); for (const q of s.secrets) for (const m of (q.gives === 'lamps' && q.n.late || []).slice(0, 14)) { const l = [s.x + m.position.x, s.y + m.position.y + .2, s.z + m.position.z, [1, .7, .36], 9, 1.8]; l.off = !q.done; s.lights.push(l); (q.lights ||= []).push(l); }
+  startSecrets(s); if (s.lamps) { const [k, ...at] = s.lamps, q = s.secrets[k]; q.lights = at.map(([x, y, z]) => { const l = [s.x + x, s.y + y, s.z + z, [1, .7, .36], 9, 1.8]; l.off = !q.done; s.lights.push(l); return l; }); }
   s.people = []; for (const [x, z, ry, sd, y = 0] of s.folk) creature(9, sd).then(([g]) => { if (!s.grp) return; const m = new THREE.Mesh(g, M.thing); castsIn(m, 0, 1).castShadow = m.receiveShadow = true; m.position.set(x, y, z); m.rotation.y = ry; grp.add(m); s.people.push({ m, ry }); });
   setup(s); if (s.sent) s.named.parcel?.forEach(m => { m.visible = false; });
 }

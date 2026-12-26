@@ -187,6 +187,13 @@ mod tests {
             let p = puzzle::light(&mut Rng::new(s), level); assert!(!p.run(p.start).1); assert!(p.run(p.sol.iter().fold(p.start, |a, i| p.turn(a, *i))).1); assert!(p.sol.len() >= 2); }
         println!("turns to open a lock, by level: {hard:?}"); assert!(hard[4] > hard[0]);
     }
+    /// So can every other kind: by the moves it gives, from everywhere one can get to, and never by doing nothing.
+    #[test] fn every_working_is_sound() {
+        use puzzle::*; let mut n = 0; let mut check = |p: &dyn Works, sol: &[usize]| { let q = prove(p).expect("cannot be done"); assert_eq!(q.traps, 0); assert!(!p.done(&p.start()) && !sol.is_empty()); let mut s = p.start(); for i in sol { assert!(!p.done(&s), "done too soon"); s = p.work(&s, *i).expect("held fast"); } assert!(p.done(&s)); n += q.states; };
+        for s in 0..200 { let level = s as usize % 6; let g = &mut Rng::new(s); for k in 2..5 { let l = quarters(g, k, level); check(&l, &l.sol); } let l = lock(g, level); check(&l, &l.sol); let l = light(g, level); check(&l, &l.sol); let (b, p) = bells(g, level); check(&b, &p.moves); let (t, p) = tally(g, level); check(&t, &p.moves); let (t, p) = scales(g, level); check(&t, &p.moves); for deep in 2..4 { let (f, p) = flow(g, deep); check(&f, &p.moves); }
+            let q = shade(g, g_between(s), 4.); assert!(q.open() > 0.01 && q.open() < 0.3, "the shadow lies there {} of the day", q.open()); }
+        fn g_between(s: u32) -> f32 { 1.5 + (s % 20) as f32 * 0.1 } println!("{n} states gone through");
+    }
     /// From any place with a road, following roads leads to its town.
     #[test] fn roads_lead_to_town() { let mut w = World::new(3); for i in -10..10 { for j in -10..10 { let d = w.domain(i, j); let (mut a, mut b) = (i, j); for _ in 0..6 { if (a, b) == d.town { break; } let next = people::roads(&mut w, a, b).find(|q| w.domain(a + q.0, b + q.1).id == d.id); match next { Some(q) => { a += q.0; b += q.1; } None => { assert_eq!((a, b), (i, j), "a road that stops"); break; } } } } } }
     /// Roads can be walked: hardly anywhere on one, away from water, is the ground too loose to stand on. The rest are forks in canyon country.

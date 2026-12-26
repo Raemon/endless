@@ -48,7 +48,7 @@ impl Walk {
 #[test]
 fn everything_can_be_come_to() {
     let mut lost = vec![]; let (mut n, mut climbs) = (0, 0); let mut by: BTreeMap<String, [usize; 2]> = BTreeMap::new();
-    let found: Vec<_> = std::thread::scope(|s| (0..4u32).map(|seed| s.spawn(move || { let (mut lost, mut n, mut climbs, mut by) = (vec![], 0, 0, BTreeMap::<String, [usize; 2]>::new()); let mut w = World::new(seed); for i in -6..6 { for j in -6..6 { let k = w.kind(i, j); if matches!(k, Kind::Empty | Kind::Town | Kind::Table | Kind::Geyser) { continue; }
+    let found: Vec<_> = std::thread::scope(|s| (0..4u32).map(|seed| s.spawn(move || { let (mut lost, mut n, mut climbs, mut by) = (vec![], 0, 0, BTreeMap::<String, [usize; 2]>::new()); let mut w = World::new(seed); let mut towns = 0; for i in -6..6 { for j in -6..6 { let k = w.kind(i, j); if matches!(k, Kind::Empty | Kind::Table | Kind::Geyser) { continue; } if k == Kind::Town { towns += 1; if towns > 2 { continue; } }
         let (mut v, mut b) = (vec![], vec![]); let t = sites::build(&mut w, i, j, &mut v, &mut b); let form = part(&t, "\"form\":\"", "\"").to_string(); let r = w.site(i, j).r + 6.; let waits = rows(part(&t, "\"waits\":[", "],\"parts\"")); let mut all = hots(&t); let far = |h: &Hot| h.p[0].abs().max(h.p[2].abs()) > r - 1.; all.retain(|h| !far(h));
         // what works a secret must be in reach while everything is still shut, unless it is a latch
         let latches: Vec<usize> = t.split("{\"how\":\"").skip(1).enumerate().filter(|(_, s)| s.starts_with("latch")).map(|q| q.0).collect();
@@ -58,7 +58,7 @@ fn everything_can_be_come_to() {
         } } } (lost, n, climbs, by) })).collect::<Vec<_>>().into_iter().map(|h| h.join().unwrap()).collect());
     for (l, a, c, b) in found { lost.extend(l); n += a; climbs += c; for (k, v) in b { let e = by.entry(k).or_default(); e[0] += v[0]; e[1] += v[1]; } }
     println!("{n} things in reach, {climbs} of them by climbing; {} out of reach", lost.len()); for l in lost.iter().take(60) { println!("  {l}"); } println!("{by:?}");
-    assert!(n > 500 && lost.len() * 200 < n);
+    assert!(n > 500 && lost.len() * 300 < n);
 }
 
 /// How well the likeliest guess does, when all one knows is the row.

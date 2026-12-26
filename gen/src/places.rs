@@ -47,7 +47,8 @@ fn compose(b: &mut B, p: &mut Place, rule: &str, tag: &str, folk: &Folk, odd: &s
     }
     b.as_folk(folk); for c in benches { bench(b, &c); }
     b.m.waits = held; b.waiting(0);
-    for (r, pen) in &greens { fill(b, "green_things", *r, p.quarter, 3., &doors, *pen); }
+    let wild = if ["farm", "ruin"].contains(&tag) { "green_things" } else { "wild_things" };
+    for (r, pen) in &greens { fill(b, wild, *r, p.quarter, 3., &doors, *pen); }
     for (r, pen, _) in &ways { fill(b, "open_things", *r, p.quarter, 5., &doors, *pen); }
 }
 fn middle(r: &Rect) -> [f32; 2] { [(r[0] + r[2]) / 2., (r[1] + r[3]) / 2.] }
@@ -62,18 +63,20 @@ fn bench(b: &mut B, c: &Call) {
     let s = c.at; let front = 1.7; if s.d < 4.5 { return; } let back = Space { d: s.d - front, ..s };
     for _ in 0..12 {
         let word = b.m.word("bench_trick", c.pen); let whole = word == "rings"; let at = if whole { s } else { back }; let how = Made::new(word, b.level, at, &mut b.m.k.g); if !how.fits(&at) { continue; }
-        let sid = b.secrets.len(); let gives = thing(b, "loose_outcome", c.pen); b.secrets.push(String::new());
         let spot = if whole { let m = s.middle(); Space { o: [m[0] - 0.6, m[1], m[2] - 0.6], q: 0, w: 1.2, h: 1.2, d: 1.2 } } else { s.part(s.w / 2. - 0.6, 0., s.d - 1.3, 1.2, 1.1, 1.2) };
+        if !is_free(b, &spot) { return; } let sid = b.secrets.len(); let gives = thing(b, "loose_outcome", c.pen); b.secrets.push(String::new());
         if !whole { lid(b, sid, "slab", &spot); } let clues = how.beside(&at); let more = tricks::stand(b, &how, sid, Some(at), &clues, c.pen); b.tell(sid, how.name(), gives, spot.middle(), &more); lay_down(b, gives, &spot, c.pen, Some(sid), !whole); return;
     }
 }
+/// Whether nothing stands in a space, nor right up against all of it.
+fn is_free(b: &B, s: &Space) -> bool { let r = s.rect(); let y = s.o[1]; let r = [r[0] + 0.1, r[1] + 0.1, r[2] - 0.1, r[3] - 0.1]; !b.m.k.b.iter().any(|q| q.solid != AIR && q.p[1] + q.h[1] > y + 0.12 && q.p[1] - q.h[1] < y + 1. && { let h = if q.ang != 0. && q.axis == 0 { [q.h[0].max(q.h[2]) * 0.8; 2] } else { [q.h[0], q.h[2]] }; meets(&r, &[q.p[0] - h[0], q.p[2] - h[1], q.p[0] + h[0], q.p[2] + h[1]], 0.) }) }
 fn thing(b: &mut B, rule: &str, pen: Pen) -> &'static str { b.m.word(rule, pen) }
 /// Puts something to be found where it lies. If it is covered, none of it is there to be seen until the cover is off.
 fn lay_down(b: &mut B, gives: &str, at: &Space, pen: Pen, sid: Option<usize>, covered: bool) { b.by_only(sid.into_iter().collect()); let n = b.m.k.b.len(); b.veil = sid.filter(|_| covered); b.grow(&format!("lies_{gives}"), *at, pen); b.by_only(vec![]); b.veil = None; let Some(s) = sid else { return }; if covered { let under = b.m.k.b.split_off(n); b.m.waits.push((true, under)); } b.waiting(s); }
 /// Stones, or a slab, or earth, over something. It goes aside when its secret is done.
 fn lid(b: &mut B, sid: usize, kind: &str, s: &Space) {
     let look = b.m.look.clone(); let m = s.middle(); let (w, h) = (s.w, s.h); let mut g = Rng::new(b.m.k.g.u()); let ry = s.q as f32 * PI / 2.;
-    b.part_of(sid, "lid", m, ry, |m| match kind {
+    b.part_of(sid, match kind { "cairn" => "cairn", "earth" => "heap", _ => "lid" }, m, ry, |m| match kind {
         "cairn" => { for k in 0..5 { let n = 5 - k; let y = k as f32 * h * 0.2; for i in 0..n { let a = i as f32 / n as f32 * TAU + k as f32; let r = w * 0.09 * (n as f32 - 1.); m.col(mul(look.stone, g.r(0.6, 0.95))).at(Xf::ID.mv(a.cos() * r, y + h * 0.1, a.sin() * r), |m| m.blob(w * g.r(0.17, 0.24), h * 0.14, w * g.r(0.16, 0.23), 7, 0.15, g.u())); } } }
         "earth" => { m.col(look.turf).at(Xf::ID.mv(0., -0.05, 0.), |m| m.blob(w * 0.62, h * 0.6, w * 0.6, 10, 0.08, g.u())); }
         _ => { m.col(mul(look.trim, 0.8)).bx(w, h * 0.72, w); m.col(mul(look.trim, 0.95)).at(Xf::ID.mv(0., h * 0.72, 0.), |m| m.bx(w * 1.1, h * 0.14, w * 1.1)); m.glow(look.made.unwrap_or(look.lamp), 0.15).at(Xf::ID.mv(0., h * 0.86, 0.), |m| m.bx(w * 0.4, 0.02, w * 0.4)); }
@@ -84,6 +87,7 @@ fn lid(b: &mut B, sid: usize, kind: &str, s: &Space) {
 /// What the rules wanted found out in the open; what a puzzle reveals; and what reaches beyond the place itself.
 pub fn finish(b: &mut B, w: &mut World, p: &mut Place) {
     for c in std::mem::take(&mut b.finds) {
+        if !is_free(b, &c.at) { continue; }
         let mut gives = thing(b, "loose_outcome", c.pen); let trick = b.m.word("loose_trick", c.pen);
         if trick == "open" { while ["water", "lamps"].contains(&gives) { gives = thing(b, "loose_outcome", c.pen); } b.known.push(("open", gives)); lay_down(b, gives, &c.at, c.pen, None, false); continue; }
         let sid = b.secrets.len(); b.secrets.push(String::new()); let s = Space { w: c.at.w.min(1.3), d: c.at.d.min(1.3), h: c.at.h.clamp(0.5, 1.1), ..c.at.part((c.at.w - c.at.w.min(1.3)) / 2., 0., (c.at.d - c.at.d.min(1.3)) / 2., 0., 0., 0.) };
@@ -99,12 +103,14 @@ pub fn finish(b: &mut B, w: &mut World, p: &mut Place) {
 fn road_lamps(b: &mut B, w: &mut World, p: &Place, sid: usize) {
     let near = |w: &mut World, a: f32, d: f32| w.path(p.s.x + (a.cos() * d) as f64, p.s.z + (a.sin() * d) as f64); let look = b.m.look.clone(); let glow = look.made.unwrap_or(look.lamp);
     let d0 = p.s.r + 4.; let Some((mut a, _)) = (0..48).map(|k| k as f32 / 48. * TAU).map(|a| (a, near(w, a, d0))).min_by(|a, b| a.1.total_cmp(&b.1)) else { return };
+    let mut spots = vec![];
     for k in 0..9 {
         let d = d0 + k as f32 * 10.; let (e, off) = (-6..=6).map(|i| a + i as f32 * 1.2 / d).map(|a| (a, near(w, a, d))).min_by(|a, b| a.1.total_cmp(&b.1)).unwrap(); if off > 2.5 { break; } a = e;
-        let e = a + if k % 2 == 0 { 2.4 } else { -2.4 } / d; let (x, z) = (e.cos() * d, e.sin() * d); let g = w.point(p.s.x + x as f64, p.s.z + z as f64, 0.); if g.h < g.level { continue; } let y = g.h - p.s.base;
-        b.part("post", [x, y, z], -e, |m| { m.col(mul(look.stone, 0.8)).at(Xf::ID.mv(0., -0.4, 0.), |m| m.bx(0.24, 1.5, 0.24)); m.at(Xf::ID.mv(0., 1.1, 0.), |m| m.bx(0.36, 0.08, 0.36)); });
-        b.part_of(sid, "late", [x, y + 1.18, z], -e, |m| { m.glow(glow, 1.).bx(0.18, 0.3, 0.18); });
+        let e = a + if k % 2 == 0 { 2.4 } else { -2.4 } / d; let (x, z) = (e.cos() * d, e.sin() * d); let g = w.point(p.s.x + x as f64, p.s.z + z as f64, 0.); if g.h > g.level { spots.push([x, g.h - p.s.base, z]); }
     }
+    let at = spots.clone(); b.part("post", [0.; 3], 0., |m| { m.col(mul(look.stone, 0.8)); for q in at { m.at(Xf::ID.mv(q[0], q[1] - 0.4, q[2]), |m| m.bx(0.24, 1.5, 0.24)); m.at(Xf::ID.mv(q[0], q[1] + 1.1, q[2]), |m| m.bx(0.36, 0.08, 0.36)); } });
+    let at = spots.clone(); b.part_of(sid, "late", [0.; 3], 0., |m| { m.glow(glow, 1.); for q in at { m.at(Xf::ID.mv(q[0], q[1] + 1.18, q[2]), |m| m.bx(0.18, 0.3, 0.18)); } });
+    b.say("lamps", &format!("[{sid},{}]", spots.iter().map(|q| format!("[{},{},{}]", q[0], q[1] + 1.4, q[2])).collect::<Vec<_>>().join(",")));
 }
 /// The same place, built by somebody half as big again.
 fn giant(b: &mut B, from: usize) { let k = 1.55; for q in &mut b.m.k.b[from..] { for i in 0..3 { q.p[i] *= k; q.h[i] *= k; } } b.scaled(k); }
