@@ -1,5 +1,7 @@
 //! Who lives here, why they came, and what has happened to them since. A domain is five cells square: one town, founded
-//! because something there was worth having, and the places that serve it. Buildings and words both come from its story.
+//! because something there was worth having, and the places that serve it. Its buildings come from its story.
+use crate::grammar::{self, Habit};
+use crate::kit::{AIR, BODY, HAND, SMOOTH};
 use crate::laws::Laws;
 use crate::mesh::{hex, lerp, mul, V3};
 use crate::noise::*;
@@ -7,6 +9,8 @@ use crate::words;
 use crate::world::{Kind, Region, World};
 
 pub const SPAN: i32 = 5;
+/// How many peoples share a world.
+pub const PEOPLES: usize = 4;
 /// What a surveyor would note about a cell.
 #[derive(Clone, Copy)]
 pub struct Lie { pub h: f32, pub rough: f32, pub bank: f32, pub still: bool, pub m: f32, pub t: f32, pub trees: f32, pub form: usize, pub dry: bool }
@@ -15,18 +19,16 @@ pub struct Lie { pub h: f32, pub rough: f32, pub bank: f32, pub still: bool, pub
 pub enum Trade { Harbour, Milling, Mining, Salt, Caravan, Timber, Wool, Grain, Glass, Hot }
 use Trade::*;
 impl Trade {
-    /// What they came for, what they call themselves, and what is stacked in the market.
-    pub fn words(self) -> (&'static str, &'static str, &'static str) { match self {
-        Harbour => ("the sheltered water", "boatwrights", "rope and dried fish"), Milling => ("the fall of the river", "millers", "flour"), Mining => ("the seam in the hill", "miners", "ore and lamp oil"), Salt => ("the salt", "salters", "salt in cones"), Caravan => ("the well, the only one for two days", "carriers", "cloth, dates and news"),
-        Timber => ("the tall trees", "sawyers", "planks"), Wool => ("the grazing", "shepherds", "fleeces"), Grain => ("the deep soil", "farmers", "grain and apples"), Glass => ("the white sand", "glassmakers", "bottles, green and blue"), Hot => ("the hot springs", "bathkeepers", "sulphur and soap") } }
+    pub fn tag(self) -> &'static str { match self { Harbour => "harbour", Milling => "milling", Mining => "mining", Salt => "salt", Caravan => "caravan", Timber => "timber", Wool => "wool", Grain => "grain", Glass => "glass", Hot => "hot" } }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Event { Boom, Fire, Flood, Siege, Plague, Rule, Quake, Left }
+impl Event { fn tag(self) -> &'static str { match self { Event::Boom => "boom", Event::Fire => "fire", Event::Flood => "flood", Event::Siege => "siege", Event::Plague => "plague", Event::Rule => "rule", Event::Quake => "quake", Event::Left => "empty" } } }
 #[derive(Clone, Copy, PartialEq, PartialOrd, Debug)]
 pub enum Fate { Living, Fading, Empty, Fallen }
 
-pub struct Story { pub town: String, pub trade: Trade, pub born: i32, pub now: i32, pub events: Vec<(i32, Event)>, pub fate: Fate, pub hero: String, pub founders: Style, pub heirs: Style }
+pub struct Story { pub town: String, pub trade: Trade, pub born: i32, pub now: i32, pub events: Vec<(i32, Event)>, pub fate: Fate, pub people: usize, pub founders: Folk, pub heirs: Folk }
 impl Story {
     pub fn when(&self, e: Event) -> Option<i32> { self.events.iter().find(|q| q.1 == e).map(|q| q.0) }
     pub fn had(&self, e: Event) -> bool { self.when(e).is_some() }
@@ -90,7 +92,7 @@ pub fn settle(w: &mut World, id: (i32, i32)) -> Domain {
 fn live(world: u32, laws: &Laws, seed: u32, home: bool, trade: Trade, l: &Lie, r: &Region) -> Story {
     let mut g = Rng::new(seed ^ 0x57); let now = 900 + (hash(world, 2, 0, 503) % 700) as i32;
     let age = (g.r(60., 240.) + laws.age * g.r(100., 620.)) as i32; let born = now - age; let mut events = vec![];
-    let (first, second) = { let n = 3; let a = g.n(n); (a, (a + 1 + g.n(n - 1)) % n) };
+    let (first, second) = { let n = PEOPLES; let a = g.n(n); (a, (a + 1 + g.n(n - 1)) % n) };
     let mut y = born + 15 + g.n(30) as i32;
     while y < now - 8 {
         let e = *g.pick(&[Event::Boom, Event::Boom, Event::Fire, Event::Fire, if l.bank < 120. { Event::Flood } else { Event::Boom }, Event::Siege, Event::Plague, Event::Rule, Event::Quake]);
@@ -100,55 +102,53 @@ fn live(world: u32, laws: &Laws, seed: u32, home: bool, trade: Trade, l: &Lie, r
     let luck = g.f() * 0.9 + laws.people * 0.7 - laws.age * 0.55 + if home { 1. } else { 0. };
     let fate = if luck > 0.42 { Fate::Living } else if luck > 0.24 { Fate::Fading } else if luck > 0.06 { Fate::Empty } else { Fate::Fallen };
     if fate >= Fate::Empty { events.push((now - 10 - g.n(if fate == Fate::Fallen { 200 } else { 40 }) as i32, Event::Left)); events.sort_by_key(|q| q.0); let end = events.iter().position(|q| q.1 == Event::Left).unwrap(); events.truncate(end + 1); }
-    let name = { let a = words::syll(&mut g); let b = match trade { Harbour => ["haven", "hythe", "mouth"], Milling => ["mill", "ford", "weir"], Mining => ["delve", "scar", "pits"], Salt => ["wych", "pans", "salt"], Caravan => ["wells", "halt", "gate"], Timber => ["hurst", "ley", "holt"], Wool => ["fold", "wick", "cote"], Grain => ["ham", "ton", "stead"], Glass => ["sand", "kiln", "light"], Hot => ["bath", "steam", "well"] }; a + b[g.n(3)] };
-    Story { town: name, trade, born, now, events, fate, hero: words::syll(&mut g), founders: Style::of(world, first, l, r, seed), heirs: Style::of(world, second, l, r, seed) }
+    let mut tags = vec![trade.tag(), if fate <= Fate::Fading { "lived" } else { "empty" }]; tags.extend(events.iter().map(|e| e.1.tag()));
+    for (on, t) in [(l.m < 0.32, "dry"), (l.m > 0.7, "wet"), (l.trees > 0.35, "wooded"), (l.t < 0.44, "cold"), (l.rough > 11., "stony"), (age > 330, "old"), (luck > 0.8, "rich"), (luck < 0.35, "poor")] { if on { tags.push(t); } }
+    let town = words::Tongue::of(world, first).name(&mut g);
+    Story { town, trade, born, now, events, fate, people: first, founders: Folk::new(world, first, seed, &tags, l, r), heirs: Folk::new(world, second, seed, &tags, l, r) }
 }
 
-/// How a people build: which pieces they choose, and how they put them together. Each world has three such habits, and each place bends them to what is lying about.
-#[derive(Clone)]
-pub struct Style { pub wall: usize, pub wallc: V3, pub trim: V3, pub frame: bool, pub wood: V3, pub roof: usize, pub roofm: usize, pub roofc: V3, pub pitch: f32, pub eave: f32, pub arch: usize, pub storey: f32, pub bay: f32, pub proud: f32, pub band: bool, pub quoin: bool, pub paint: V3, pub lamp: V3, pub shutters: bool }
 pub const STONE: usize = 1; pub const BRICK: usize = 2; pub const PLASTER: usize = 3; pub const WOOD: usize = 4; pub const TILE: usize = 5; pub const THATCH: usize = 6; pub const METAL: usize = 7; pub const CLOTH: usize = 8; pub const GLASS: usize = 9; pub const SOIL: usize = 10; pub const RUBBLE: usize = 11; pub const MAKER: usize = 12; pub const CARVED: usize = 13;
-impl Style {
-    fn of(world: u32, n: usize, l: &Lie, r: &Region, place: u32) -> Style {
-        let mut g = Rng::new(hash(world, n as i32, 7, 504)); let mut q = Rng::new(place ^ n as u32); // g is the people, q the place
-        let rock = r.pal[3]; let clay = lerp(r.pal[2], hex(0x8f5a42), 0.62); let pale = mul(lerp(rock, hex(0xd8ccb2), 0.35), 0.8);
-        let dry = l.m < 0.32; let wooded = l.trees > 0.35; let habit = g.n(5);
-        let wall = if dry { [PLASTER, RUBBLE, PLASTER, STONE, BRICK][habit] } else if wooded { [PLASTER, RUBBLE, WOOD, STONE, BRICK][habit] } else { [STONE, RUBBLE, STONE, STONE, BRICK][habit] };
-        let limes = [hex(0xcdc2a8), hex(0xc2a07c), hex(0xbd9080), hex(0xa8b0ab), hex(0xc7b284), hex(0xb08464)]; let lime = limes[g.n(6)];
-        let wallc = match wall { PLASTER => lerp(if dry { lerp(r.pal[4], hex(0xc98f63), 0.35) } else { lime }, r.pal[2], 0.12), BRICK => mul(clay, q.r(0.9, 1.15)), WOOD => lerp(hex(0x7d6248), hex(0x54412f), q.f()), RUBBLE => mul(rock, 1.02), _ => pale };
-        let roofm = if dry && g.yes(0.7) { PLASTER } else { match g.n(4) { 0 => THATCH, 1 => STONE, _ => TILE } }; let roof = if roofm == PLASTER { 1 } else { *g.pick(&[0, 0, 0, 2, 2, 3]) }; // 0 gable, 1 flat, 2 hip, 3 steps
-        let paints = [0x74332c, 0x36545e, 0x47604a, 0x94703a, 0x54485f, 0x3b5068, 0x7d4e30]; let paint = mul(hex(paints[g.n(7)]), 1.);
-        Style { wall, wallc, trim: if wall == STONE { mul(pale, 1.18) } else { lerp(pale, hex(0xd9cdb4), 0.3) }, frame: wall == PLASTER && !dry && g.yes(0.6), wood: lerp(hex(0x4c3a2a), hex(0x6e553c), g.f()), roof, roofm, roofc: match roofm { THATCH => lerp(hex(0xa38a58), hex(0x7d6c4a), q.f()), STONE => mul(lerp(rock, hex(0x5a6068), 0.6), 0.9), PLASTER => mul(wallc, 0.95), _ => [clay, mul(clay, 0.8), hex(0x565b5e), hex(0x4d5650)][g.n(4)] },
-            pitch: if roofm == THATCH { g.r(0.85, 1.05) } else { g.r(0.5, 0.95) }, eave: g.r(0.25, 0.75), arch: g.n(4), storey: g.r(2.6, 3.2), bay: g.r(1.9, 2.7), proud: g.r(0.1, 0.24), band: g.yes(0.6), quoin: matches!(wall, STONE | RUBBLE | BRICK) || g.yes(0.3), paint, lamp: hex([0xffc46b, 0xffb050, 0xffd890][g.n(3)]), shutters: g.yes(0.6) }
+
+/// A people as they build in one town.
+pub struct Folk { pub habit: Habit, pub look: Style }
+impl Folk {
+    fn new(world: u32, n: usize, place: u32, tags: &[&str], l: &Lie, r: &Region) -> Folk {
+        let mut habit = Habit::new(grammar::world()).bent(hash(world, 0, 7, 504)).bent(hash(world, 1 + n as i32, 7, 504)).bent(place ^ n as u32);
+        for t in tags { habit = habit.also(t); }
+        let look = Style::of(&habit, l, r, place ^ 0xA1 ^ n as u32); Folk { habit, look }
     }
 }
 
-/// The town's years, in the words of whoever carved them.
-pub fn chronicle(s: &Story) -> Vec<String> {
-    let (why, who, _) = s.trade.words(); let mut g = Rng::new(hash(s.born as u32, s.now, 3, 505));
-    let mut v = vec![format!("{} founded here by {}, {who}, for {why}. Year {}.", s.town, s.hero, s.born)];
-    for (y, e) in &s.events { v.push(match e {
-        Event::Boom => format!("Year {y}. Good years. The market was paved, and a storey put on half the street."),
-        Event::Fire => format!("Year {y}. Fire, from {}. What burned was built again in stone where there was money for it.", g.pick(&["a bakehouse", "a lamp left in a loft", "the smithy", "nobody will say where"])),
-        Event::Flood => format!("Year {y}. The water stood to a man's chest in the market. The mark is on the walls."),
-        Event::Siege => format!("Year {y}. Walled in haste, and besieged for {} weeks. The breach was never mended.", 3 + g.n(20)),
-        Event::Plague => format!("Year {y}. The sickness. {} buried in one season. Doors were bricked up.", 40 + g.n(300)),
-        Event::Rule => format!("Year {y}. New people came over the hills, and stayed. The hall is theirs."),
-        Event::Quake => format!("Year {y}. The ground shook at dawn. Everything tall came down, or leaned."),
-        Event::Left => format!("Year {y}. {}", match s.trade { Harbour => "The harbour silted. The boats went, and then the people.", Mining => "The seam gave out. They left the lamps lit.", Caravan => "The well failed.", Milling => "The river moved. Nobody could make it move back.", _ => "The last family locked the door behind them, which was kind of them." }) }); }
-    v
+/// What things are made of here, and in what colours.
+#[derive(Clone)]
+pub struct Style { pub wall: usize, pub wallc: V3, pub trim: V3, pub frame: bool, pub wood: V3, pub roofm: usize, pub roofc: V3, pub proud: f32, pub paint: V3, pub second: V3, pub lamp: V3, pub stone: V3, pub soil: V3 }
+/// What a rule can ask to build with, as `@name`.
+pub const PAINTS: [&str; 24] = ["wall", "trim", "wood", "paint", "second", "roofing", "stone", "rubble", "brick", "plaster", "metal", "gold", "glass", "lamp", "ember", "cloth", "linen", "straw", "soil", "soot", "water", "leaf", "earthenware", "frame"];
+impl Style {
+    /// Each people has its materials and colours, which each place bends to what is lying about.
+    pub fn of(h: &Habit, l: &Lie, r: &Region, seed: u32) -> Style {
+        let mut g = Rng::new(seed); let mut n = |rule: &str| h.number(rule, 0, &mut g);
+        let rock = r.pal[3]; let clay = lerp(r.pal[2], hsv(n("clay_hue"), 0.55, 0.56), 0.6); let pale = mul(lerp(rock, hex(0xd8ccb2), n("stone_pale")), 0.85);
+        let lime = lerp(hsv(n("wash_hue"), n("wash_strong"), n("wash_light")), r.pal[2], 0.1); let wood = hsv(n("wood_hue"), n("wood_strong"), n("wood_light"));
+        let paint = hsv(n("paint_hue"), n("paint_strong"), n("paint_light")); let second = hsv(n("second_hue"), n("paint_strong"), n("paint_light")); let lamp = hsv(n("lamp_hue"), n("lamp_strong"), 1.); let proud = n("proud_stones"); let (slate, straw) = (n("slate_light"), n("straw_light"));
+        let mut g = Rng::new(seed ^ 9); let (walling, covering) = (h.word("walling", 0, &mut g), h.word("covering", 0, &mut g));
+        let (wall, wallc) = match walling { "brick" => (BRICK, clay), "rubble" => (RUBBLE, rock), "plank" => (WOOD, mul(wood, 1.25)), "stone" => (STONE, pale), "earth" => (PLASTER, lerp(r.pal[4], hsv(0.07, 0.45, 0.75), 0.35)), _ => (PLASTER, lime) };
+        let (roofm, roofc) = match covering { "thatch" => (THATCH, hsv(0.11, 0.4, straw)), "slate" => (TILE, mul(lerp(rock, hex(0x5a6068), 0.6), slate)), "flags" => (STONE, mul(lerp(rock, hex(0x5a6068), 0.3), 0.9)), "shingle" => (TILE, mul(wood, 1.1)), "copper" => (METAL, hsv(0.44, 0.35, 0.45)), "earth" => (PLASTER, mul(wallc, 0.95)), "glazed" => (TILE, mul(second, 0.8)), _ => (TILE, clay) };
+        let _ = l;
+        Style { wall, wallc, trim: if wall == STONE { mul(pale, 1.18) } else { lerp(pale, hex(0xd9cdb4), 0.3) }, frame: walling == "timbered", wood, roofm, roofc, proud, paint, second, lamp, stone: pale, soil: mul(r.pal[2], 0.6) }
+    }
+    /// Material, colour, glow, and how solid it is.
+    pub fn paint(&self, k: usize, lived: bool) -> (usize, V3, f32, usize) {
+        let body = |m: usize, c: V3| (m, c, 0., BODY);
+        match PAINTS[k] {
+            "trim" => body(CARVED, self.trim), "wood" => body(WOOD, self.wood), "paint" => body(WOOD, self.paint), "second" => body(WOOD, self.second), "roofing" => body(self.roofm, self.roofc), "stone" => body(CARVED, self.stone), "rubble" => body(RUBBLE, mul(self.stone, 0.75)),
+            "brick" => body(BRICK, hex(0x8f5a42)), "plaster" => body(PLASTER, self.wallc), "metal" => body(METAL, [0.09, 0.085, 0.09]), "gold" => body(METAL, [0.3, 0.2, 0.08]), "frame" => if self.frame { body(WOOD, self.wood) } else { body(CARVED, self.trim) },
+            "glass" => (GLASS, if lived { self.lamp } else { [0.02, 0.03, 0.035] }, if lived { 0.5 } else { 0. }, HAND), "lamp" => (GLASS, if lived { self.lamp } else { [0.1, 0.09, 0.07] }, if lived { 1. } else { 0. }, AIR), "ember" => (GLASS, if lived { hex(0xff6a1c) } else { [0.03; 3] }, if lived { 1. } else { 0. }, AIR),
+            "cloth" => (CLOTH, self.paint, 0., AIR), "linen" => (CLOTH, [0.68, 0.62, 0.52], 0., AIR), "straw" => (THATCH, hex(0xb49a5a), 0., AIR), "leaf" => (SOIL, hex(0x5c6b38), 0., AIR), "earthenware" => (PLASTER, hex(0x9a5a3a), 0., AIR),
+            "soil" => (SOIL, [0.12, 0.09, 0.06], 0., SMOOTH), "soot" => (SOIL, [0.022, 0.02, 0.018], 0., AIR), "water" => (GLASS, [0.03, 0.09, 0.1], 0., AIR), _ => body(self.wall, self.wallc),
+        }
+    }
 }
-/// Something a person who lives with that history would say.
-pub fn gossip(s: &Story, g: &mut Rng) -> Vec<String> {
-    let (why, who, goods) = s.trade.words(); let ago = |y: i32| s.now - y; let mut v = vec![];
-    for (y, e) in &s.events { v.push(match e {
-        Event::Boom => "My grandmother's house is the ground floor. Ours is on top of it. She still knocks on the ceiling.".to_string(),
-        Event::Fire => format!("You can tell what burned. Old wall to the waist, new wall above. That was {} years ago and people still sniff the air.", ago(*y)),
-        Event::Flood => "See the stain on the plaster? That high. We keep the good things upstairs now.".into(),
-        Event::Siege => "Half the stones in my kitchen came out of the town wall. They were only lying there.".into(),
-        Event::Plague => "Some of the doors are bricked up. We do not ask about those, and you should not climb in.".into(),
-        Event::Rule => format!("There are two ways of building here. The {} way, and the way of those who came after. My roof is one and my walls are the other.", s.town),
-        Event::Quake => "Nothing here is quite upright. You stop noticing. Then you visit somewhere else and feel ill.".into(),
-        Event::Left => "Nobody lives here now. I only come back to check the roofs.".into() }); }
-    v.push(format!("We are {who} here. It has always been about {why}.")); v.push(format!("You will not find better {goods} between here and the edge of the map.")); g.shuffle(&mut v); v.truncate(2); v
-}
+/// Hue, how strong and how light, each from 0 to 1.
+fn hsv(h: f32, s: f32, v: f32) -> V3 { [0f32, 2. / 3., 1. / 3.].map(|o| { let t = ((h + o).fract() * 6. - 3.).abs() - 1.; (v * mix(1., t.clamp(0., 1.), s)).powf(2.2) }) }
