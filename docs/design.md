@@ -8,7 +8,7 @@ Questions asked while building, and what was decided. If you disagree with an an
 
 **One system for rock and masonry, or two?** Two ways of making, one way of climbing. What people build is a list of blocks, and that same list is drawn, stood on and climbed. (`kit.rs`) Rock made that way always looked like brickwork, however its blocks were cut, so rock is one function instead: `Rock::bare` says of any point whether it is stone or air. The surface drawn, the boxes a body meets and the edges a hand takes are all read off that function, so they cannot fall out of step. A hold is any edge that stands proud, in either. (`crags.rs`)
 
-**What is in that function?** The hill itself, held back and let go so that it climbs in walls and ledges (beds); blocks that stand out from their neighbours at three sizes, the largest tens of metres across (joints); buttresses, open cracks, thin beds, broken planes, basalt columns, rain flutes. Each kind of country mixes these its own way (`Habit`), bent by the world and by the region. Rock leaves nothing on gentle ground, roads, water or sites (`cover`), and sinks under the soil where it gives out. It is drawn with the ground's own material, so moss, soil and snow run across the join.
+**What is in that function?** The hill itself, held back and let go so that it climbs in walls and ledges (beds); blocks that stand out from their neighbours at three sizes, the largest tens of metres across (joints); buttresses, open cracks, thin beds, broken planes, basalt columns, rain flutes. Each kind of country mixes these its own way (`Habit` in `crags.rs`), bent by the world and by the region. Rock leaves nothing on gentle ground, roads, water or sites (`cover`), and sinks under the soil where it gives out. It is drawn with the ground's own material, so moss, soil and snow run across the join.
 
 **How can every face be climbed, and still have blank ones?** Broad patches are worn nearly smooth. But upright planes run through the hill both ways, a few strides apart, and wherever one comes out at a face there is always a next hold; every face is crossed by some of them. There are more holds where someone could be standing underneath. Tests feel their way up sampled faces from foot to top, and check that feet alone will not do it. When changing the function, keep walls close to upright: a face that leans back puts holds out of reach of whoever stands at its foot.
 
@@ -28,7 +28,7 @@ Questions asked while building, and what was decided. If you disagree with an an
 
 **Who decides how good it looks?** One object, `Q`, and everything that draws reads it. The pane, the presets and Auto only write to it, through `setTo`, which notes what has to be done about each change; that is done once, before the next frame. To add a setting, add a row to `KNOBS` and read `Q` where it matters. A change that needs only a new number for a shader should be a uniform, so nothing is compiled again. Auto steps down `RUNGS` while frames come slowly, and starts one rung higher next time. Whatever is made again must let go of the old one: `tests/pause.py` counts. (`settings.js`)
 
-**How can no two things be the same, and still belong together?** Nothing alive or carried is picked from a list of models. Each is made by a rule with some tens of numbers, and every number is asked for by name from a habit: the world leans some way, a region bends that, a species bends it again, an individual once more, each by less. So oaks in one valley are alike and yet not copies, and the next valley's are cousins. A few stocks (spruce, palm, deer, ox) say which numbers go together. The stranger the country, the further a species is crossed with numbers no stock allows. (`habit.rs`, `flora.rs`, `fauna.rs`)
+**How can no two things be the same, and still belong together?** Nothing alive or carried is picked from a list of models. Each is made by a rule with some tens of numbers, and every number is asked for by name from a habit: the world leans some way, a region bends that, a species bends it again, an individual once more, each by less. So oaks in one valley are alike and yet not copies, and the next valley's are cousins. A few stocks (spruce, palm, deer, ox) say which numbers go together. The stranger the country, the further a species is crossed with numbers no stock allows. (`habit.rs`, `flora.rs`, `fauna.rs`) What people build bends in the same way, but there it is the rules of the grammar that bend, and that is called a `Custom`. (`grammar.rs`)
 
 **How is a plant a fractal?** A shoot bears shoots, and those bear leaves; the same rule draws the leaves on the sheet and grows the branches they hang from. A limb that ends in a cap, a frond or a lantern is the same limb with another tip. (`shoot.rs`, `spray.rs`)
 
@@ -48,14 +48,36 @@ Questions asked while building, and what was decided. If you disagree with an an
 
 **How does it stay smooth?** A frame has sixteen milliseconds, and one late frame is felt more than many slow ones. So the page's own thread only moves things and draws them. When adding to it:
 
-- *Ask the squares, not the generator.* The first question about new country can take the generator tens of milliseconds, because it may have to found a town to answer. Everything a square's corners know (height, water, woods, slope) comes with it when it loads: use `groundH`, `farH`, `waterH` and `spotAt` in `land.js`. For anything else use `Gen.ask`, which goes to a worker, and carry on until it answers. If a new system needs to know something about the ground, add it to what a square brings.
+- *Ask the squares, not the generator.* `Gen.now` answers at once, on the page's thread. The first question about new country can take the generator tens of milliseconds, because it may have to found a town to answer. Everything a square's corners know (height, water, woods, slope) comes with it when it loads: use `groundH`, `farH`, `waterH` and `spotAt` in `land.js`. For anything else use `Gen.ask`, which goes to a worker, and carry on until it answers. If a new system needs to know something about the ground, add it to what a square brings.
 - *Workers send finished goods.* What arrives should be ready to hand to the graphics card and to stand on. Sorting, normals, bounds, boxes: all in `shape.js`, which runs in the workers.
 - *Hand things over a little at a time.* A rock cube is sent to the graphics card on its own, one to a frame, before it is shown, and its boxes go into the climber's world a few hundred at once.
 - *One call for many things.* Handing over a thing to draw costs the same for a pebble as for a wood, and again for each shadow map. New kinds of small thing join a grove, a square of blocks, or an album, and are not meshes of their own. Say which shadow maps they belong in (`castsIn`); the widest is redrawn all at once, and shows nothing smaller than a tree. Two instanced meshes never share one shape: give each a `twin`.
 - *Compile nothing while someone walks.* A new material goes in `rehearse`, which draws one of everything behind the title page. A material made per thing is a mistake; make one, and tell things apart by their numbers.
-- *Do not litter.* What is allocated every frame comes back as a pause every second or so. Search and sort a few times a second, not sixty.
+- *Let nothing grow with the walk.* Whatever is kept because somebody passed it (squares, shapes, places) has a most, or goes when it is far off; `keep` in `stage.js` sees to it. What somebody has done is the only thing that may grow, because it is saved.
+- *Look at what is near, not at everything.* What happens in each frame goes over a few tens of things. Over hundreds, sort out the near ones now and then, as `gatherTrunks` does.
+- *Do not litter.* What is allocated every frame comes back as a pause every second or so. Search and sort a few times a second, not sixty: `every` says when.
 
 `tests/frames.py` walks through a town, runs across country and travels, and says how long each frame kept the thread and what the worst ones were doing. Run it before and after. (`land.js`, `shape.js`, `climber/src/endless/ground.ts`)
+
+## Where things go
+
+What the code has settled on, so that the next thing is done as the last was.
+
+**Which file?** One to a subject; the README lists them. In the page all files share one scope and load in the order `index.html` gives, so a file may use another's functions, but may use its values while loading only if that one came first. `tests/names.py` finds names that are missing or taken.
+
+**How does something come and go?** `put` places a thing in the world. `drop` takes it away for good, and lets go of its shapes on the graphics card. A shape that several use comes from `keep`, which remembers the last few and marks them as shared, so that `drop` leaves them be. A shape that borrows another's numbers is a `twin`, and lets go only of its own. What is only here for a while goes in with `tempAdd`. Whoever puts things on the stage also says, with `onLeaving`, how they are cleared when somebody goes somewhere else entirely; `travel` knows nothing of them. (`stage.js`, `look.js`)
+
+**What time is it?** `time`, in seconds, which stands still during a pause. `every` is for what happens now and then, `later` and `until` for what happens after a while. Only loading, and asking for the mouse, go by the browser's clock.
+
+**How is the generator asked?** `Gen.ask` goes to a worker. If the answer matters only where somebody is now, wrap it: `await here(Gen.ask(…))` never comes back if they have left since, so nobody has to check. `Gen.now` answers at once and may take long; see above.
+
+**Who says what a number means?** The generator. Sizes, names, kinds, and the order of numbers in a record that both sides use are in `shared.rs` or named there; build.sh writes them into `generator.js` as `SHARED`. Read a record by name, as `a[i + BLOCK.turn]`.
+
+**How does something become usable?** The generator, or something left lying, offers a `hot`: an action, a spot and a reach. A row in `ACT` says what E would do to it, what it is called, and does it. Looking, the label and the hand all read that row. A puzzle is a row in `WORK`. (`use.js`, `puzzles.js`)
+
+**What do materials share?** `matter` puts our own light, air and noise into every one. What two shaders both need (`frosted`, `facing`, `painted`, `depthOnly`) is written once, in `look.js` or `green.js`.
+
+**What is saved?** Where somebody is, what they carry and wear, their errand, the time of day, and the keys of what they have opened or taken. Everything else comes from the seed, so a key must be made from the place and never from the order things were loaded in. (`save` in `worlds.js`)
 
 ## How everything people build is made
 
