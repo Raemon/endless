@@ -10,7 +10,7 @@ const Rocks = (() => {
   /** The eight parts of a cube that have any rock in them, as its own rougher surface tells it. */
   const parts = t => [0, 1, 2, 3, 4, 5, 6, 7].filter(q => t.some >> q & 1);
   /** What someone arriving should not have to do without: solid rock underfoot, and everything about as fine as they will see it. The last touches can come while they look round. */
-  const first = t => t.d < [0, 3, 18, 55, 150, REACH][t.l];
+  const first = t => t.d < [0, 11, 18, 55, 150, REACH][t.l];
   function survey(now) {
     hurry = hypot(limb.vel.x, limb.vel.z) > 4;
     want = []; const seen = new Set(), up = new Set(), s = SIDE(TOP), n = ceil(REACH / s), cx = floor(me.x / s), cz = floor(me.z / s);
@@ -37,7 +37,7 @@ const Rocks = (() => {
     /** Asks for what is wanted: all hands to what is close, half the workers at most to what is further off, since they want the processor as much as the page does. */
     stream(now) { hand(); if (now) while (fresh.length) hand(); if (now || time > due) { due = time + .2; survey(now); } while (want.length && busy < (now ? Gen.size() * 3 : want[0].d < 9 ? Gen.size() + 1 : max(1, Gen.size() >> 1))) load(want.shift()); },
     /** Hands the closest tiles to the climber's world, a few hundred boxes at a time, and takes back those left behind. */
-    settle(now) { if (!now && time < due2) return; due2 = time + .03; for (const t of tiles.values()) { if (t.l !== NEAR || !t.solid) continue; const d = far(t.l, t.x, t.y, t.z); if (d > 20 ? !t.boxes : d > 9 || isHard(t)) continue; if (d > 20) soften(t, now); else harden(t, now); if (!now) return; } },
+    settle(now) { if (!now && time < due2) return; due2 = time + .03; for (const t of tiles.values()) { if (t.l !== NEAR || !t.solid) continue; const d = far(t.l, t.x, t.y, t.z); if (d > 20 ? !t.boxes : d > 9 || isHard(t)) continue; if (d > 20) soften(t, now); else { const { x, y, z } = me, fits = y => limb.fits(x, y + .05, z, 1.2), free = d < 1 && fits(y); harden(t, now); if (free && !fits(y)) for (let up = .25; up < 60; up += .25) if (fits(y + up)) { place(x, y + up, z); break; } } if (!now) return; } }, // whoever got here before the rock did is not shut up in it
     clear() { era++; busy = 0; fresh.length = 0; handing = null; for (const t of tiles.values()) fell(t); tiles.clear(); spans.clear(); want = []; due = 0; },
     /** Whether what comes `first` has come. */
     ready: () => { for (const t of tiles.values()) if (t.busy && !t.solid && first(t)) return false; const s = SIDE(TOP); return !want.some(first) && !!spans.get(floor(me.x / s) + ':' + floor(me.z / s)) && ![...spans.values()].includes(null); },
