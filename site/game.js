@@ -156,12 +156,12 @@ let hot = null, best = null, nearest = 0; const dir = new Vector3();
 const VERB = { take: 'take', wear: 'wear', rest: 'rest', work: 'turn', hear: 'touch', view: 'look', push: 'push', errand: 'take', deliver: 'give' };
 /** What using a thing would do now, or nothing. */
 function verbOf(h) {
-  const s = h.site; if (h.by && !h.by.some(k => s.secrets[k].done)) return ''; if (h.act === 'work') return verbWork(s.secrets[h.s], h.d); if (h.act === 'view' && !s.sight) return ''; if (h.act === 'take' && has(h.d) || h.act === 'wear' && gain(h.d) <= 0 || h.act === 'deliver' && job !== h.job) return '';
+  const s = h.site; if (h.by && !h.by.some(k => s.secrets[k].done) && !inSight(h, .1)) return ''; // whoever got in some other way has got in if (h.act === 'work') return verbWork(s.secrets[h.s], h.d); if (h.act === 'view' && !s.sight) return ''; if (h.act === 'take' && has(h.d) || h.act === 'wear' && gain(h.d) <= 0 || h.act === 'deliver' && job !== h.job) return '';
   if (h.act === 'errand') { if (!errandOf(h) || s?.sent) return ''; return !job && full() ? 'full' : job ? 'swap' : 'take'; } if (h.act === 'take' && full()) return bag.items.length ? 'swap' : 'full'; return VERB[h.act];
 }
 const weigh = h => { if (!h || h.off) return; const dx = h.x - me.x, dy = h.y - me.y - me.eye * me.size, dz = h.z - me.z, d = hypot(dx, dy, dz); if (d > h.r * max(1, me.size * .6) + .4) return; const off = Math.acos(clamp((dx * dir.x + dy * dir.y + dz * dir.z) / d, -1, 1)) - min(.5, .55 / d); if (off < nearest) { nearest = off; best = h; } };
-/** Whether nothing solid stands between the eye and a thing, but for the last bit, which may be the thing itself. */
-const inSight = h => { const x = me.x, y = me.y + me.eye * me.size, z = me.z, dx = h.x - x, dy = h.y - y, dz = h.z - z, l = hypot(dx, dy, dz); return l < .9 || ground.raycast(x, y, z, dx * (1 - .8 / l), dy * (1 - .8 / l), dz * (1 - .8 / l)) >= 1; };
+/** Whether nothing solid stands between the eye and a thing, but for the last bit, `but` metres of it, which may be the thing itself. */
+const inSight = (h, but = .8) => { const x = me.x, y = me.y + me.eye * me.size, z = me.z, dx = h.x - x, dy = h.y - y, dz = h.z - z, l = hypot(dx, dy, dz); if (l < but + .1) return true; const k = 1 - but / l; return ground.raycast(x, y, z, dx * k, dy * k, dz * k) >= 1; };
 function look() {
   best = null; nearest = .2; for (const s of sites.values()) if (s.hots && hypot(s.x - me.x, s.z - me.z) < 110) s.hots.forEach(weigh); for (const t of temp) weigh(t.hot); for (const b of boulders) weigh(b.hot); if (best?.site && !inSight(best)) best = null;
   if (best !== hot) { hot = best; labelT = 0; if (hot && playing) Snd.puff(1500, .012, .05, 4); } label();
