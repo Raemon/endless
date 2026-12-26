@@ -1,0 +1,33 @@
+From 5cb6483d787d7d179d64cf2c3e2694d909d095e9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 07:27:08 +0000
+Subject: [PATCH] Cliffs have seams and knobs to hold on every side that shows
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L22W8Fa9QoDJmpAJHKqXmq
+---
+ gen/src/lib.rs | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/gen/src/lib.rs b/gen/src/lib.rs
+index d2dcf94..f36a161 100644
+--- a/gen/src/lib.rs
++++ b/gen/src/lib.rs
+@@ -127,8 +127,12 @@ fn crags(w: &mut World, ps: &[Point], (x0, z0, step, n): (f64, f64, f64, usize),
+                 let half = [(a1 - a0) as f32 * st / 2., (b1 - b0) as f32 * st / 2.]; let grow = [g.r(0., 0.34), g.r(0., 0.34), g.r(0., 0.34), g.r(0., 0.34)]; let turf0 = smooth(0.2, 0.7, p.g.w.iter().map(|(r, w)| r.grass * w).sum::<f32>()); let snow = smooth(0.155, 0.075, p.temp);
+                 let mut top = plane(k); let mut first = true; while top > lo - 0.5 { k -= 1; let bot = plane(k); let (c, _) = w.stone(&ps[at(a0, b0)].g, wx, wz, (top + bot) / 2.); let o = if far { 0. } else { match g.n(8) { 0 => 0.07, 1 => 0.11, 2 => 0.16, 3 => -0.08, _ => 0. } }; let e = grow.map(|q| q + o + 0.006 * g.f());
+                     v.push(kit::Block { p: [x as f32 + (e[0] - e[1]) / 2., (top + bot) / 2., z as f32 + (e[2] - e[3]) / 2.], h: [half[0] + (e[0] + e[1]) / 2., (top - bot) / 2., half[1] + (e[2] + e[3]) / 2.], mat: 0, c: mesh::mul(c, g.r(0.84, 1.1)), glow: if first { if snow > 0.4 { 1. + snow } else { turf0 * g.r(0.3, 1.) } } else { 0. }, axis: 0, ang: 0., solid: kit::BODY, room: 0 });
+-                    if !far && !first && g.yes(0.62) { // a knob to hold, on the side that faces down the hill
+-                        let (sx, sz) = slope(a0, b0); let i = if along_z { 0 } else { 1 }; let s = if along_z { -sx.signum() } else { -sz.signum() }; let q = v.last().unwrap(); let (c, along) = (q.c, g.r(-0.8, 0.8) * half[1 - i]); let d = g.r(0.05, 0.085); let mut p = [q.p[0], g.r(bot + 0.1, top - 0.12), q.p[2]]; let face = q.p[i * 2] + s * q.h[i * 2]; p[i * 2] = face + s * (d - 0.03); p[2 - i * 2] += along; let mut h = [0.; 3]; h[1] = g.r(0.05, 0.11); h[i * 2] = d + 0.03; h[2 - i * 2] = g.r(0.09, 0.3); v.push(kit::Block { p, h, mat: 0, c: mesh::mul(c, g.r(0.9, 1.15)), glow: 0., axis: 0, ang: 0., solid: kit::HAND, room: 0 }); }
++                    if !far && !first { let (q, wide, c) = { let q = v.last().unwrap(); (q.p, q.h, mesh::mul(q.c, g.r(0.9, 1.15))) }; let mut hold = |p: mesh::V3, h: mesh::V3| v.push(kit::Block { p, h, mat: 0, c, glow: 0., axis: 0, ang: 0., solid: kit::HAND, room: 0 });
++                        // something to hold: a harder seam standing out all round, at the same height in every stack that has it, or knobs on the sides that are not buried
++                        if g.yes(0.6) { let d = g.r(0.055, 0.12); let y = mix(bot, top, 0.35 + 0.4 * (hash(seed, k, 0, 83) & 255) as f32 / 255.); if y > lo + 0.1 { hold([q[0], y, q[2]], [wide[0] + d, g.r(0.035, 0.07), wide[2] + d]); } }
++                        else { for face in 0..4 { let (i, plus) = (face / 2, face % 2); let cells = [b1 - b0, a1 - a0][i]; for cell in 0..cells * 2 {
++                            let (ea, eb) = if i == 0 { ([a0, a1][plus], b0 + cell / 2) } else { (a0 + cell / 2, [b0, b1][plus]) }; let foot = ps[at(ea, eb)].h.max(ps[at(ea + i, eb + 1 - i)].h); let y = g.r(bot + 0.1, top - 0.12); if y < foot + 0.1 || g.yes(0.3) { continue; }
++                            let d = g.r(0.05, 0.085); let mut p = [q[0], y, q[2]]; p[i * 2] += (plus as f32 * 2. - 1.) * (wide[i * 2] + d - 0.03); p[2 - i * 2] += (cell as f32 + g.r(0.2, 0.8) - cells as f32) * st / 2.; let mut h = [0.; 3]; h[1] = g.r(0.05, 0.11); h[i * 2] = d + 0.03; h[2 - i * 2] = g.r(0.09, 0.3); hold(p, h); } } } }
+                     top = bot; first = false; }
+             } }
+     } }
+-- 
+2.43.0
+
