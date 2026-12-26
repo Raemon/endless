@@ -195,15 +195,19 @@ impl House<'_> {
         { let r = self.plan.bodies[bodies[0]].r; if !self.plan.bodies[bodies[0]].lookout { self.out.peak = Some([(r[0] + r[2]) / 2., tall, (r[1] + r[3]) / 2.]); } }
         // open ground is kept clear, and so is every room
         let mut clear: Vec<Rect> = self.plan.doors.iter().filter(|d| d.b == 0).map(|d| strip(d.q, d.line, d.u - 1.15, d.u + 1.15, 0., 30.)).collect(); for b in &bodies { clear = cut(clear, &self.plan.bodies[*b].r); } clear.extend(self.plan.yards.iter().map(|y| y.r));
+        // stones set round its foot, and a frame of big ones where each cutting opens
+        let foot = |b: usize, o: f32| { let r = self.plan.bodies[b].r; [r[0] - o, r[1] - o, r[2] + o, r[3] + o] }; let out = reach + 0.1;
+        for &b in &bodies { let r = foot(b, out); for q in 0..4 { let (a, z) = run(&r, q); let mut v = vec![strip(q, line(&r, q), a, z, 0., 0.45)]; for c in clear.iter().chain(self.plan.bodies.iter().filter(|o| o.pen.tags & tag == 0).map(|o| &o.r)) { v = cut(v, c); } for &o in &bodies { if o != b { v = cut(v, &foot(o, out)); } } for s in v { let (a, z) = run(&s, q); if z - a > 0.7 { m.grow("kerb", Space::over(s, 0., 1.1, q), pen); } } } }
+        for d in self.plan.doors.iter().filter(|d| d.b == 0 && d.body.map_or(false, |b| bodies.contains(&b))) { let s = Space::over(strip(d.q, d.line, d.u - 1.85, d.u + 1.85, reach * 0.55, reach * 0.55 + 0.8), 0., 3.4, d.q); m.grow("portal", s, pen); }
         for k in 0..layers {
             let (lo, hi) = (k as f32 * each, (k + 1) as f32 * each); let t = (lo + each * 0.5) / tall; let mut done: Vec<Rect> = vec![];
             for &b in &bodies {
-                let body = &self.plan.bodies[b]; let r = body.r; let half = ((r[2] - r[0]).min(r[3] - r[1]) / 2. - 0.3).min(2.6); let top = y[body.floors]; let e = -half + (reach + half) * (1. - t.powf(round)).max(0.) + m.k.g.r(-0.06, 0.06); let e = if lo < top + 0.3 { e.max(0.25) } else { e };
+                let body = &self.plan.bodies[b]; let r = body.r; let half = ((r[2] - r[0]).min(r[3] - r[1]) / 2. - 0.3).min(2.6); let top = y[body.floors]; let e = -half + (reach + half) * (1. - t.powf(round)).max(0.) + m.k.g.r(-0.13, 0.13); let e = if lo < top + 0.3 { e.max(0.25) } else { e };
                 let mut v = vec![[r[0] - e, r[1] - e, r[2] + e, r[3] + e]]; for c in &clear { v = cut(v, c); } for c in &done { v = cut(v, c); }
                 // whatever is not itself under the heap at this height keeps its own shape; what is, is hollow
                 for (c, o) in self.plan.bodies.iter().enumerate() { let own = bodies.contains(&c); if !own || o.lookout || lo < y[o.floors] - 0.05 { let g = if own { -0.03 } else { 0.02 }; v = cut(v, &[o.r[0] - g, o.r[1] - g, o.r[2] + g, o.r[3] + g]); } }
                 done.push([r[0] - e, r[1] - e, r[2] + e, r[3] + e]); let from = if k == 0 { -2. } else { lo };
-                for q in v { if q[2] - q[0] > 0.1 && q[3] - q[1] > 0.1 { m.block(Space::over(q, from, hi - from, 0), Pen { paint: of, ..pen }); } }
+                for q in v { if q[2] - q[0] > 0.1 && q[3] - q[1] > 0.1 { m.block(Space::over(q, from, hi - from, 0), Pen { paint: of, tone: if k % 3 == 1 { 0.9 } else { 1.04 }, ..pen }); } }
             }
         }
     }

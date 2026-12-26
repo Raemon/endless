@@ -66,6 +66,8 @@ impl B {
     pub fn by_only(&mut self, by: Vec<usize>) { self.by = by; }
     /// Whether anything that works a secret stands on a piece of ground.
     pub fn stands_on(&self, r: &[f32; 4]) -> bool { self.works.iter().any(|p| p[0] > r[0] - 0.3 && p[0] < r[2] + 0.3 && p[2] > r[1] - 0.3 && p[2] < r[3] + 0.3) }
+    /// Everyone has gone, and left it all as it was.
+    pub fn nobody(&mut self) { self.folk.clear(); }
     /// Everything but the blocks, that much bigger.
     pub fn scaled(&mut self, k: f32) {
         self.ways = self.ways.split(',').map(|v| { let n = v.trim_matches(|c| c == '[' || c == ']'); match n.parse::<f32>() { Ok(x) => v.replace(n, &format!("{:.2}", x * k)), _ => v.to_string() } }).collect::<Vec<_>>().join(","); (self.hots, self.parts, self.folk, self.smoke) = Default::default(); self.mesh.v.clear();

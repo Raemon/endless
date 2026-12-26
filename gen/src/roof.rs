@@ -47,7 +47,7 @@ pub fn small(m: &mut Maker, at: Space, pen: Pen) {
 
 /// Lays a roof. Gives the height of its top.
 pub fn cover(m: &mut Maker, pen: Pen, shape: &Shape, at: Site) -> f32 {
-    if shape.sheet { let was = m.look.clone(); (m.look.roofm, m.look.roofc) = (CLOTH, was.paint); let top = cover(m, pen, &Shape { sheet: false, ..shape.clone() }, at); m.look = was; return top; }
+    if shape.sheet { return cloth(m, pen, shape, &at); }
     let pen = m.named(pen, "roof");
     if shape.terrace { return terrace(m, pen, &at); }
     if shape.dome && !shape.shed { return domes(m, pen, shape, &at); }
@@ -73,6 +73,30 @@ fn domes(m: &mut Maker, pen: Pen, shape: &Shape, at: &Site) -> f32 {
         m.grow("finial", Space { o: [c[0] - 0.2, top, c[2] - 0.2], q: 0, w: 0.4, h: 1.4, d: 0.4 }, pen);
     }
     top
+}
+
+/// Cloth over poles: strips sewn side by side, hanging a little between the ridge and the ground, with ropes to pegs. With `shed` it is one slope, held up in front.
+fn cloth(m: &mut Maker, pen: Pen, shape: &Shape, at: &Site) -> f32 {
+    let pen = m.named(pen, "tent"); let dull = [0.4, 0.35, 0.26]; let look = m.look.clone(); let (dye, other) = (mul(crate::mesh::lerp(look.paint, dull, 0.62), 0.9), mul(crate::mesh::lerp(look.second, dull, 0.7), 0.95)); let plain = mul(dull, 1.15);
+    let f = Space::over(at.r, at.y, 0., at.q); let q = if shape.shed || f.d >= f.w { at.q } else { (at.q + 1) % 4 }; let s = Space::over(at.r, at.y, 0., q); // the ridge runs from front to back, or across a lean-to
+    let rise = shape.legs.first().map_or(1.4, |l| l.0); let run = if shape.shed { s.d - 0.3 } else { s.w / 2. }; let top = (run * rise).clamp(1.4, 2.3); let long = if shape.shed { s.w } else { s.d }; let n = (long / 0.42).round().max(3.) as usize; let each = long / n as f32; let sag = m.k.g.r(0.08, 0.2); let way = m.k.g.n(3);
+    let wood = |m: &mut Maker, a: [f32; 3], b: [f32; 3], r: f32| { m.k.of(WOOD, look.wood).how(AIR); m.k.name = pen.path as usize; m.k.beam(a, b, r); }; let rope = |m: &mut Maker, a: [f32; 3], b: [f32; 3]| { m.k.of(CLOTH, mul(dull, 0.8)).how(AIR); m.k.name = pen.path as usize; m.k.beam(a, b, 0.012); };
+    for side in if shape.shed { vec![0usize] } else { vec![1, 3] } {
+        // a slope seen from outside: `u` along it, `o` out from under the ridge
+        let spot = |u: f32, o: f32, y: f32| if shape.shed { s.at(u, y, s.d - 0.3 - o) } else if side == 1 { s.at(s.w / 2. + o, y, u) } else { s.at(s.w / 2. - o, y, u) }; let deep = (if shape.shed { s.q } else { s.q + 1 }) % 2 == 0;
+        for i in 0..n {
+            if m.k.g.yes(shape.eave * 0.3) { continue; } let c = match way { 0 if i % 2 == 0 => plain, 1 if i % 4 == 0 => other, _ => dye }; let c = if m.k.g.yes(0.1) { [other, plain, mul(dye, 0.7)][m.k.g.n(3)] } else { c }; let c = mul(c, m.k.g.r(0.86, 1.08)); let low = m.k.g.r(0., 0.14); let hang = sag * (0.6 + 0.8 * ((i as f32 + 0.5) / n as f32 * std::f32::consts::PI).sin());
+            for j in 0..4 { let p = |t: f32| (t * run, top * (1. - t) + low * t - hang * 4. * t * (1. - t)); let ((o0, y0), (o1, y1)) = (p(j as f32 / 4.), p((j + 1) as f32 / 4.)); let (a, b) = (spot((i as f32 + 0.5) * each, o0, y0), spot((i as f32 + 0.5) * each, o1, y1)); let mid = crate::mesh::lerp(a, b, 0.5); let flat = (b[0] - a[0]) + (b[2] - a[2]); let l = flat.abs().hypot(y1 - y0) / 2. + 0.03; let ang = (y0 - y1).atan2(flat.abs());
+                let h = if deep { [each / 2. + 0.01, 0.012, l] } else { [l, 0.012, each / 2. + 0.01] }; m.k.of(CLOTH, c).how(if j == 3 { AIR } else { HAND }); m.k.name = pen.path as usize; m.k.span([mid[0] - h[0], mid[1] - h[1], mid[2] - h[2]], [mid[0] + h[0], mid[1] + h[1], mid[2] + h[2]]); let down = if flat > 0. { 1. } else { -1. }; m.k.turn(if deep { 1 } else { 2 }, if deep { ang * down } else { -ang * down }); }
+        }
+        for u in [0.05, long - 0.05] { let (a, b) = (spot(u, 0., top + 0.12), spot(u, run + 0.05, 0.)); if !shape.shed { wood(m, a, b, 0.035); } let e = spot(u, run + 0.8, 0.02); if !shape.shed { rope(m, spot(u, run * 0.45, top * 0.6), e); } m.k.of(WOOD, look.wood).how(AIR).stand(e[0], -0.05, e[2], 0.025, 0.22, 0.025); }
+    }
+    let ridge = |u: f32| if shape.shed { s.at(u, top, s.d - 0.3) } else { s.at(s.w / 2., top, u) }; wood(m, ridge(-0.2), ridge(long + 0.2), 0.04);
+    if shape.shed { for u in [0.1, long - 0.1] { let p = ridge(u); wood(m, [p[0], at.y, p[2]], [p[0], p[1] + 0.15, p[2]], 0.04); let e = s.at(u, 0.02, s.d + 0.8); rope(m, p, e); } }
+    else { // the back is closed, and one half of the front
+        for (z, halves) in [(0.03, [true, true]), (long - 0.03, [true, false])] { for j in 0..5 { let t = (j as f32 + 0.5) / 5.; let w = run * (1. - t); for (k, on) in halves.iter().enumerate() { if *on && w > 0.1 { let x = s.w / 2. + if k == 0 { -w } else { 0. }; m.k.of(CLOTH, mul(plain, 0.8 + 0.06 * j as f32)).how(AIR); m.k.name = pen.path as usize; m.k.span(s.at(x, top * j as f32 / 5., z - 0.01), s.at(x + w, top * (j + 1) as f32 / 5., z + 0.01)); } } } }
+    }
+    at.y + top
 }
 
 /// Readies the kit with what the roof is covered in.
