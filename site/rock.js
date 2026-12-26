@@ -2,14 +2,15 @@
 // and snow run on from one to the other. The boxes for hands and feet come with the cubes of one size, whether or not finer ones are drawn in their place.
 const Rocks = (() => {
   const SIDE = l => 8 * 2 ** l, TOP = 5, NEAR = 1, REACH = 420, SPLIT = [0, 5, 15, 40, 100, 250]; // how near a cube of each level is cut in eight
-  const tiles = new Map(), spans = new Map(); let busy = 0, due = 0, due2 = 0, want = [], era = 0, handing = null;
+  const tiles = new Map(), spans = new Map(); let busy = 0, due = 0, due2 = 0, want = [], era = 0, handing = null, hurry = false; // nobody running past sees the finest cubes
   const fresh = [], SOME = 7 * 350; // cubes still to be handed to the graphics card, one to a frame; and how many boxes the climber's world takes in one go
   const off = (a, s, v) => max(a * s - v, 0, v - (a + 1) * s), far = (l, x, y, z) => { const s = SIDE(l); return hypot(off(x, s, me.x), off(y, s, me.y + 1), off(z, s, me.z)); };
-  const idOf = (l, x, y, z) => l + ':' + x + ':' + y + ':' + z, splits = t => t.l > 0 && t.some && t.d < (t.l > NEAR + 1 ? SPLIT[t.l] * Q.land : SPLIT[t.l]) * (t.cut ? 1.25 : 1), // with some slack once cut, or someone pacing about would have it made again and again
+  const idOf = (l, x, y, z) => l + ':' + x + ':' + y + ':' + z, splits = t => t.l > (hurry ? 1 : 0) && t.some && t.d < (t.l > NEAR + 1 ? SPLIT[t.l] * Q.land : SPLIT[t.l]) * (t.cut ? 1.25 : 1), // with some slack once cut, or someone pacing about would have it made again and again
     part = (t, q) => [t.l - 1, t.x * 2 + (q & 1), t.y * 2 + (q >> 1 & 1), t.z * 2 + (q >> 2)];
   /** The eight parts of a cube that have any rock in them, as its own rougher surface tells it. */
   const parts = t => [0, 1, 2, 3, 4, 5, 6, 7].filter(q => t.some >> q & 1);
   function survey() {
+    hurry = hypot(limb.vel.x, limb.vel.z) > 4;
     want = []; const seen = new Set(), up = new Set(), s = SIDE(TOP), n = ceil(REACH / s), cx = floor(me.x / s), cz = floor(me.z / s);
     const visit = (l, x, y, z) => { const d = far(l, x, y, z), k = idOf(l, x, y, z), t = tiles.get(k); seen.add(k); if (!t) { want.push({ k, l, x, y, z, d, p: d / SIDE(l) - l * .25 - (l === NEAR && d < 14 ? 9 : 0) }); return; } t.d = d; t.cut = splits(t); if (t.cut) for (const q of parts(t)) visit(...part(t, q)); };
     const ready = t => t && !t.busy, show = t => { if (splits(t)) { const k = parts(t).map(q => tiles.get(idOf(...part(t, q)))); if (k.every(ready)) { k.forEach(show); return; } } up.add(t); };
@@ -31,7 +32,8 @@ const Rocks = (() => {
     const m = t.o = new THREE.Mesh(g, M.land); m.castShadow = m.receiveShadow = true; castsIn(m, ...[[0, 1], [0, 1], [0, 1], [1], [1, 2], [2]][l]); m.visible = false; still(put(m, x * s, 0, z * s)); m.removeFromParent(); t.some = r.some; fresh.push(t);
   }
   return {
-    stream(now) { hand(); if (now) while (fresh.length) hand(); if (now || time > due) { due = time + .2; survey(); } while (want.length && busy < Gen.size() + 1) load(want.shift()); },
+    /** Asks for what is wanted: all hands to what is close, a worker or two and no more to what is further off. */
+    stream(now) { hand(); if (now) while (fresh.length) hand(); if (now || time > due) { due = time + .2; survey(); } while (want.length && busy < (now || want[0].d < 9 ? Gen.size() + 1 : max(1, Gen.size() - 1))) load(want.shift()); },
     /** Hands the closest tiles to the climber's world, a few hundred boxes at a time, and takes back those left behind. */
     settle(now) { if (!now && time < due2) return; due2 = time + .03; for (const t of tiles.values()) { if (t.l !== NEAR || !t.solid) continue; const d = far(t.l, t.x, t.y, t.z); if (d > 20 ? !t.boxes : d > 9 || isHard(t)) continue; if (d > 20) soften(t, now); else harden(t, now); if (!now) return; } },
     clear() { era++; busy = 0; fresh.length = 0; handing = null; for (const t of tiles.values()) fell(t); tiles.clear(); spans.clear(); want = []; due = 0; },

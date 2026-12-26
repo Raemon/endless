@@ -196,11 +196,11 @@ impl Rock {
                 let mut g = Rng::new(hash(s ^ y as u32, ox.wrapping_add(a), oz.wrapping_add(b), 107)); let bare = noise3(s ^ 63, wx / 17., (y as f32 * GAP) as f64 / 13., wz / 17.);
                 // Some upright planes run through the hill both ways, a few strides apart, and where one comes out at a face there is always the next thing to hold: every face is crossed by some of them, from foot to top.
                 let k = &self.habits[sp.kind].0; let line = (0..2).any(|q| { let wide = [k.long, k.deep * 1.5][q].max(5.); let (_, lo, hi) = cut((sp.turn[q] + 2. * bare as f64) / wide as f64, s, 108 + q as u32); lo.min(hi) * wide < 0.7 });
-                let some = if line { 1. } else { mix(0.5, 0.02, smooth(0.12, 0.34, bare)) }; let any = |g: &mut Rng, part: i32| { let o = [(a as f32 + g.f()) * GAP, (y as f32 - ((part % 2) as f32 + g.f()) / 2.) * GAP, (b as f32 + g.f()) * GAP]; self.hold(o, g) };
+                let some = if line { 1. } else { mix(0.5, 0.02, smooth(0.12, 0.34, bare)) }; let any = |g: &mut Rng, part: i32| { let o = [(a as f32 + g.f()) * GAP, (y as f32 - ((part % 2) as f32 + g.f()) / 2.) * GAP, (b as f32 + g.f()) * GAP]; self.hold(o, g, !line) };
                 // more of it where someone could be standing underneath, to begin from
                 let start = (0..2).find_map(|q| any(&mut g, q)).is_some_and(|q| { let (x, z) = (q.p[0] + q.n[0] * 0.6, q.p[2] + q.n[1] * 0.6); let sp = self.spot(x, z); let foot = |y: f32| self.bare(&sp, x, y, z) < 0. || y < self.ground(x, z); foot(q.p[1] - 2.3) && !foot(q.p[1] - 1.1) });
                 for part in 0..if start { 3 } else { 2 } { if g.f() > if start { 0.95 } else { some } { continue; }
-                    for _ in 0..if line || start { 6 } else { 1 } { let Some(q) = any(&mut g, part) else { continue }; let feel = |x: f32, y: f32, z: f32| { let d = self.bare(&self.spot(x, z), x, y, z); d.min(q.shape(d, x, y, z)) }; if lip(&feel, [q.p[0], q.p[1] - 0.01, q.p[2]], q.n).is_some() { v.push(q); break; } } }
+                    for _ in 0..if line || start { 6 } else { 1 } { let Some(q) = any(&mut g, part) else { continue }; let feel = |x: f32, y: f32, z: f32| { let d = self.bare(&self.spot(x, z), x, y, z); d.min(q.shape(d, x, y, z)) }; if !line || lip(&feel, [q.p[0], q.p[1] - 0.01, q.p[2]], q.n).is_some() { v.push(q); break; } } }
             }
         } }
         let n = self.bins(); let mut near = vec![vec![]; n * n]; for (k, q) in v.iter().enumerate() { let r = q.w + 0.25; for a in (q.p[0] - r).floor() as i32..=(q.p[0] + r).floor() as i32 { for b in (q.p[2] - r).floor() as i32..=(q.p[2] + r).floor() as i32 { if a >= -1 && b >= -1 && a < n as i32 - 1 && b < n as i32 - 1 { near[((a + 1) as usize) * n + (b + 1) as usize].push(k as u16); } } } }
@@ -210,12 +210,14 @@ impl Rock {
 
 impl Rock {
     /// Something to hold on the face nearest a place, if there is one steep enough within half a metre.
-    fn hold(&self, mut p: V3, g: &mut Rng) -> Option<Hold> {
+    fn hold(&self, mut p: V3, g: &mut Rng, quick: bool) -> Option<Hold> {
         let (kind, sizes, skew) = (g.f(), [g.f(), g.f(), g.f()], g.r(-0.35, 0.35)); let e = 0.06; let near = |p: V3| self.bare(&self.spot(p[0], p[2]), p[0], p[1], p[2]); let feel = |p: V3| { let o = near(p); (o, [near([p[0] + e, p[1], p[2]]) - o, near([p[0], p[1] + e, p[2]]) - o, near([p[0], p[1], p[2] + e]) - o]) };
         let (o, gr) = feel(p); let l = crate::mesh::len(gr).max(1e-4); let go = (o * e / l).clamp(-0.7, 0.7); for q in 0..3 { p[q] -= gr[q] / l * go; } let (o, gr) = feel(p); if gr[1] > 0.88 * crate::mesh::len(gr) { return None; }
         let across = gr[0].abs() / (gr[0].abs() + gr[2].abs()).max(1e-6); let i = if across > mix(0.3, 0.7, g.f()) { 0 } else { 2 }; let sign = gr[i].signum(); let lean = (gr[2 - i] / gr[i]).abs(); let slope = gr[i].abs() / e; if slope < 0.2 { return None; }
         let mut d = o; for _ in 0..5 { p[i] -= (sign * d / slope).clamp(-0.5, 0.5); d = near(p); if d.abs() < 0.012 { break; } } if d.abs() > 0.02 { return None; }
         let (w, tall, out) = if kind < 0.45 { (mix(0.12, 0.3, sizes[0]), mix(0.35, 1.1, sizes[1]), mix(0.09, 0.17, sizes[2])) } else if kind < 0.8 { (mix(0.3, 0.8, sizes[0]), mix(0.12, 0.3, sizes[1]), mix(0.09, 0.15, sizes[2])) } else { (mix(0.12, 0.22, sizes[0]), mix(0.15, 0.3, sizes[1]), mix(0.1, 0.17, sizes[2])) };
+        // room for the hand, in front of it and for fingers over the top, at a glance; `lip` looks harder
+        let far = out / slope; let clear = |o: f32, up: f32| { let mut q = p; q[i] += sign * o; q[1] += up; near(q) }; if quick && (clear(far + 0.05, -0.04) < out * 0.9 || clear(far - 0.045, 0.045) < 0.005 || clear(far + 0.08, 0.03) < 0.) { return None; }
         let mut n = [0.; 2]; n[i / 2] = sign; Some(Hold { p, w: w.min(0.1 / (lean + 0.02) + 0.1), d: out, tall, n, skew })
     }
 }
@@ -264,12 +266,11 @@ impl Rock {
         }
         if cells.is_empty() { if self.size == NEAR { self.boxes(&g, &tops, &mut out.boxes); } return out; }
         // each point drawn onto the surface, and which way it faces there
-        let e = cell * 0.3; let mut shade = vec![1f32; cells.len()]; out.nor = vec![0.; cells.len() * 3];
-        for (k, shade) in shade.iter_mut().enumerate() { let mut p = [out.pos[k * 3], out.pos[k * 3 + 1], out.pos[k * 3 + 2]]; let gr; let mut go = 0.;
-            if self.size >= NEAR { // seen from too far to need better than what the corners already say
-                let (a, y, b) = cells[k]; let o = g.place(a, y, b); let t = [0, 1, 2].map(|q| ((p[q] - o[q]) / cell).clamp(0., 1.)); let v: [f32; 8] = std::array::from_fn(|c| g.v[Grid::key(a + (c & 1), y + (c >> 1 & 1), b + (c >> 2))]);
-                gr = [0, 1, 2].map(|q| { let w = |c: usize| (0..3).filter(|m| *m != q).map(|m| if c >> m & 1 == 1 { t[m] } else { 1. - t[m] }).product::<f32>(); (0..8).filter(|c| c >> q & 1 == 0).map(|c| w(c) * (v[c + (1 << q)] - v[c])).sum::<f32>() / cell }); if self.size == NEAR { go = g.feel(p[0], p[1], p[2]); }
-            } else { let s = self.spot(p[0], p[2]); go = self.solid(&holds, &s, p[0], p[1], p[2]); gr = [g.feel(p[0] + e, p[1], p[2]), self.solid(&holds, &s, p[0], p[1] + e, p[2]), g.feel(p[0], p[1], p[2] + e)].map(|v| (v - go) / e); }
+        let mut shade = vec![1f32; cells.len()]; out.nor = vec![0.; cells.len() * 3];
+        for (k, shade) in shade.iter_mut().enumerate() { let mut p = [out.pos[k * 3], out.pos[k * 3 + 1], out.pos[k * 3 + 2]]; let mut go = 0.;
+            // which way it faces, from what the corners already say
+            let (a, y, b) = cells[k]; let o = g.place(a, y, b); let t = [0, 1, 2].map(|q| ((p[q] - o[q]) / cell).clamp(0., 1.)); let v: [f32; 8] = std::array::from_fn(|c| g.v[Grid::key(a + (c & 1), y + (c >> 1 & 1), b + (c >> 2))]);
+            let gr = [0, 1, 2].map(|q| { let w = |c: usize| (0..3).filter(|m| *m != q).map(|m| if c >> m & 1 == 1 { t[m] } else { 1. - t[m] }).product::<f32>(); (0..8).filter(|c| c >> q & 1 == 0).map(|c| w(c) * (v[c + (1 << q)] - v[c])).sum::<f32>() / cell }); if self.size <= NEAR { go = g.feel(p[0], p[1], p[2]); }
             let l = crate::mesh::len(gr).max(1e-3); let nr = mul(gr, 1. / l); let go = (go / l).clamp(-0.5 * cell, 0.5 * cell); for q in 0..3 { p[q] -= nr[q] * go; out.pos[k * 3 + q] = p[q]; out.nor[k * 3 + q] = nr[q]; }
             let far = 0.5f32.max(cell); *shade = smooth(-0.5, 0.95, g.feel(p[0] + nr[0] * far, p[1] + nr[1] * far + 0.1, p[2] + nr[2] * far) / (l.clamp(0.4, 1.5) * far)); }
         // what each is made of: as the ground there, but with the colour of its own bed

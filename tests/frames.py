@@ -36,7 +36,7 @@ t.ev("""window.bench=(()=>{
  press:(c,d)=>dispatchEvent(new KeyboardEvent(d?'keydown':'keyup',{code:c})),
  /** Heads for one point after another, and is put past whatever cannot be walked round. */
  along(way,loop){let i=0,seen=0,wx=1e9,wz=1e9;const m=walk.me;return (n,s)=>{let [x,z]=way[i];if(Math.hypot(x-m.x,z-m.z)<3){i=loop?(i+1)%way.length:Math.min(i+1,way.length-1);[x,z]=way[i]}m.yaw=Math.atan2(m.x-x,m.z-z);m.pitch=-.05;
-   if(n-seen>=60){const d=Math.hypot(x-m.x,z-m.z);if(Math.hypot(m.x-wx,m.z-wz)<2){const k=Math.min(1,14/d),nx=m.x+(x-m.x)*k,nz=m.z+(z-m.z)*k;walk.place(nx,surf(nx,nz)+.3,nz)}wx=m.x;wz=m.z;seen=n}}}}})();
+   if(n-seen>=60){const d=Math.hypot(x-m.x,z-m.z);if(Math.hypot(m.x-wx,m.z-wz)<2){const k=Math.min(1,14/d),nx=m.x+(x-m.x)*k,nz=m.z+(z-m.z)*k;const y=surf(nx,nz),t=walk.ground.raycast(nx,y+40,nz,0,-40,0);walk.place(nx,y+40-40*Math.min(t,1)+.3,nz)}wx=m.x;wz=m.z;seen=n}}}}})();
  walk.limb.die=()=>{};walk.day=.12""")
 def ev(j): return t.g.evaluate("async()=>{"+j+"}")
 def settle(): # everything about here is loaded and has been drawn once, as it would be by the time anyone has walked in
