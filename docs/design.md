@@ -14,7 +14,7 @@ Questions asked while building, and what was decided. If you disagree with an an
 
 **How can a hold be seen without its marker?** The corners of the drawn surface are too far apart to colour an edge, so each carries how far above or below the nearest lip it is, and the page draws the edge from that: pale where hands have been, dark beneath, some more worn than others. (`Rock::skin`, `M.land`)
 
-**What lies at the foot of a face?** Loose stones, many small and few large, thickest under the steepest ground; they are planted like any small thing and stop nobody. The rubble on ledges is part of the rock. (`scree`, `litter`)
+**What lies at the foot of a face?** Loose stones, many small and few large, thickest under the steepest ground; they are planted like any other stone, so only those over half a metre turn a walker aside, and being round they always let them past. The rubble on ledges is part of the rock. (`scree`, `litter`)
 
 **Why do the climber's boxes for rock have a kind of their own?** They are a quarter of a metre wide, so they only roughly follow the surface and would seem to crowd the holds set into it. Kind 4 stops a body but is not asked whether a hand has room; the generator has already felt for that on the real surface. (`Rock::boxes`, `climber/src/endless/ground.ts`)
 
