@@ -24,8 +24,9 @@ scene.add(sky, Air.o);
 const PLOTS = [[76000, 32, 0], [80000, 88, 11], [60000, 184, 34]], grass = [makeGrass(.5, .012), makeGrass(.56, .026), makeGrass(.62, .06)]; scene.add(...grass); // blades, metres across, and the hole for the ring inside
 let PN = 96; // the grass's map of the ground is this many cells across, two metres each
 const mow = () => { const d = Q.meadow; PLOTS.forEach(([n, L, hole], i) => grass[i].mow(round(n * Q.grass * d * d), L * d, hole * d)); PN = d > 1 ? 2 * ceil(d * 46 + 2) : 96; }; mow();
+let lens = 58; // the field of view up and down, before running widens it
 /** As sharp as asked for, short of what would fill a graphics card. */
-const size = () => { const w = innerWidth, h = innerHeight, ratio = min(Q.scale * (devicePixelRatio || 1), sqrt((touch ? 6e6 : 17e6) / (w * h)), R.capabilities.maxTextureSize / max(w, h)); R.setPixelRatio(ratio); R.setSize(w, h, false); cam.aspect = w / h; cam.fov = Q.fov + (w < h ? 16 : 0); cam.updateProjectionMatrix(); Film.size(w * ratio, h * ratio); const px = h * ratio * .5 / Math.tan(cam.fov * PI / 360); Air.u.uPx.value = px; puffMat.uniforms.px.value = px; };
+const size = () => { const w = innerWidth, h = innerHeight, ratio = min(Q.scale * (devicePixelRatio || 1), sqrt((touch ? 6e6 : 17e6) / (w * h)), R.capabilities.maxTextureSize / max(w, h)); R.setPixelRatio(ratio); R.setSize(w, h, false); cam.aspect = w / h; cam.fov = lens = Q.fov + (w < h ? 16 : 0); cam.updateProjectionMatrix(); Film.size(w * ratio, h * ratio); const px = h * ratio * .5 / Math.tan(cam.fov * PI / 360); Air.u.uPx.value = px; puffMat.uniforms.px.value = px; };
 addEventListener('resize', () => due.add(redraw)); size();
 /** How far the eye can see: past the last squares. */
 const horizon = () => { cam.far = 9000 * 2 ** max(-1, Q.view - 7); cam.updateProjectionMatrix(); }; horizon();

@@ -117,7 +117,7 @@ const underfoot = (x, z, y) => {
   let g = groundH(x, z); if (has(1)) { const l = waterH(x, z); if (l > g && y > l - .4) g = l + .02; }
   for (const t of stalks) if (!t.dead && hypot(x - t.sol.x, z - t.sol.z) < t.sol.a && y > t.sol.y1 - 3) g = max(g, t.sol.y1);
   for (const b of beasts) if (b.surf > g && y > b.surf - 1.2 && hypot(b.x - x, b.z - z) < b.r) g = b.surf; return g; };
-const body = new Climb.Walk(underfoot, (x, z) => has(1) ? -999 : waterH(x, z)), ground = body.ground, limb = body.climber, was = { x: 0, z: 0 }; put(body.body, 0, 0, 0); body.view.setLens = () => {};
+const body = new Climb.Walk(underfoot, (x, z) => has(1) ? -999 : waterH(x, z)), ground = body.ground, limb = body.climber, was = { x: 0, z: 0 }; put(body.body, 0, 0, 0);
 Object.defineProperties(me, { yaw: { get: () => body.view.yaw, set: v => { body.view.yaw = v; } }, pitch: { get: () => body.view.pitch, set: v => { body.view.pitch = clamp(v, -1.5, 1.5); } } });
 const place = (x, y, z) => { me.x = was.x = x; me.y = y; me.z = was.z = z; me.vx = me.vy = me.vz = 0; body.put(x, y, z); };
 const rest = { x: 0, z: 0 }, restAt = (x, z) => { rest.x = x; rest.z = z; };
@@ -218,6 +218,8 @@ const ready = async () => { const near = () => { const a = floor(me.x / CH - .5)
 /* ---- Frame ---- */
 let time = 0, dt = 0, playing = false, paused = false, last = 0, slow = 0, frames = 0, saveT = 5;
 const IDLE = { forward: 0, right: 0, run: false, jump: false, crouch: false, pressed: { jump: false, crouch: false, letGo: false, hands: [false, false] } };
+/** The field of view, wider by so much than the one `size` sets. */
+const lensOf = k => Math.atan(Math.tan(lens * PI / 360) * k) * 360 / PI;
 function tick(d) {
   if (paused) { hold(); return; }
   dt = d; time += dt; U.uTime.value = time % 3600; for (let i = soon.length; i--;) if (soon[i].t <= time) soon.splice(i, 1)[0].f();
@@ -231,6 +233,7 @@ function tick(d) {
   cam.position.set(cx, cy, czz); cam.rotation.set(C.rotation.x + quake * st * sin(time * 47) * .008, yaw, C.rotation.z + quake * st * sin(time * 39) * .008); body.body.visible = playing && me.low < .2;
   Film.uC.under.value = (() => { const q = waterH(cx + org.x, czz + org.z); return q > cy ? 1 : 0; })(); if (held) { held.visible = !bird && limb.mode === 'loco'; if (pulse && inHand() === 5) held.rotation.z += dt * 4; } holdParcel(); grips();
   for (const o of skins) o.layers.mask = o.material === body.figure.body.hiddenMat ? 6 : SEEN | 6; // what their own eyes do not see of them still throws a shadow
+  const wide = lensOf(st ? body.widening : 1); body.lens = wide; if (abs(wide - cam.fov) > .01) { cam.fov = wide; cam.updateProjectionMatrix(); }
   cam.updateMatrixWorld(); if (playing) { places(); look(); }
   if (playing && (saveT -= dt) < 0) { saveT = 4; save(); }
 }
@@ -239,7 +242,7 @@ function hold() { dt = 0; stream(true); patch(); siteStream(); settle(true); lig
 let awake = 0; const isLoading = () => want.length || inflight || patchBusy || patchAt?.n !== PN; // a paused picture is drawn again only while something about it may be changing
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (document.hidden || !moodNow) return; if (paused) { if (isLoading() || due.size) awake = max(awake, now + 1500); if (now > awake) return; }
-  tick(min(.05, max(.001, raw))); if (!rehearsed) { rehearsed = true; rehearse(); } draw(); meter(raw);
+  tick(min(.1, max(.001, raw))); if (!rehearsed) { rehearsed = true; rehearse(); } draw(); meter(raw);
   if (playing && raw < .5) { frames++; slow += raw; if (frames === 90) { const f = slow / 90; frames = 0; slow = 0; if (f > .027 && Q.auto) climbDown(Q.rung + 1); } }
 }
 const skins = []; // every piece of the climber
@@ -270,7 +273,7 @@ async function darkroom() {
 }
 
 /* ---- Hands on the controls ---- */
-let locked = false, drag = null, dragged = 0, lockBy = 0, lockT = 0, hadLock = false; const turnBy = (x, y, k) => { me.yaw -= x * k * Q.turn; me.pitch = clamp(me.pitch - y * k * Q.turn, -1.5, 1.5); };
+let locked = false, drag = null, dragHand = 0, dragged = 0, lockBy = 0, lockT = 0, hadLock = false; const turnBy = (x, y, k) => { me.yaw -= x * k * Q.turn; me.pitch = clamp(me.pitch - y * k * Q.turn, -1.5, 1.5); };
 /** Takes the mouse. For a second after Escape a browser says no, so this asks again for a while, and meanwhile moving the mouse turns the view regardless. */
 const lock = () => { if (touch) return; lockBy = performance.now() + 2500; askLock(); }, waitingForLock = () => hadLock && performance.now() < lockBy;
 const askLock = () => { clearTimeout(lockT); if (locked || !playing) return; try { cv.requestPointerLock()?.catch?.(noLock); } catch { noLock(); } }, noLock = () => { clearTimeout(lockT); if (waitingForLock()) lockT = setTimeout(askLock, 200); };
@@ -282,11 +285,11 @@ const reachOut = i => { const { hands } = limb, finds = h => h.state === 'free' 
 addEventListener('keydown', e => { if (!playing || e.metaKey || e.altKey || e.ctrlKey) return; if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); if (e.repeat || e.code === 'Escape') return; if (hadLock && !locked) lock(); key[e.code] = true; if (e.code === 'Space') press.jump = true; if (e.code === 'KeyC') press.crouch = true; if (e.code === 'KeyX') press.letGo = true; if (e.code === 'KeyV') body.view.toggle(); if (e.code === 'KeyE') act(); if (e.code === 'KeyQ') useHand(true); if (e.code === 'KeyR') nextItem(); if (e.code === 'KeyZ') sit(); if (e.code === 'KeyM') { if (Q.volume) loud = Q.volume; choose('volume', Q.volume ? 0 : loud); } }); let loud = 1;
 addEventListener('keyup', e => { key[e.code] = false; if (e.code === 'KeyQ') useHand(false); }); addEventListener('wheel', e => { if (playing && Math.abs(e.deltaY) > 20) body.view.zoomBy(Math.sign(e.deltaY)); }, { passive: true }); const letGo = () => { for (const k in key) key[k] = false; pulse = false; drag = null; fingers.clear(); stick.x = stick.y = 0; $('stick').style.display = 'none'; };
 const fingers = new Map();
-cv.addEventListener('pointerdown', e => { if (!playing) return; if (e.pointerType === 'mouse') { if (locked || hadLock) { if (!locked) lock(); reachOut(handOf(e)); } else { lock(); drag = [e.clientX, e.clientY]; dragged = 0; } return; } cv.setPointerCapture(e.pointerId); const L = e.clientX < innerWidth * .45 && ![...fingers.values()].some(f => f.L); fingers.set(e.pointerId, { L, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: time }); if (L) Object.assign($('stick').style, { display: 'block', left: e.clientX + 'px', top: e.clientY + 'px' }); });
+cv.addEventListener('pointerdown', e => { if (!playing) return; if (e.pointerType === 'mouse') { if (locked || hadLock) { if (!locked) lock(); reachOut(handOf(e)); } else { lock(); drag = [e.clientX, e.clientY]; dragHand = handOf(e); dragged = 0; } return; } cv.setPointerCapture(e.pointerId); const L = e.clientX < innerWidth * .45 && ![...fingers.values()].some(f => f.L); fingers.set(e.pointerId, { L, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: time }); if (L) Object.assign($('stick').style, { display: 'block', left: e.clientX + 'px', top: e.clientY + 'px' }); });
 addEventListener('pointermove', e => { if (drag && !locked && e.pointerType === 'mouse') { turnBy(e.clientX - drag[0], e.clientY - drag[1], -.004); dragged += abs(e.clientX - drag[0]) + abs(e.clientY - drag[1]); drag = [e.clientX, e.clientY]; } const f = fingers.get(e.pointerId); if (!f) return; if (f.L) { const dx = e.clientX - f.sx, dy = e.clientY - f.sy, l = max(48, hypot(dx, dy)); stick.x = dx / l; stick.y = dy / l; $('stick').firstChild.style.transform = `translate(${stick.x * 44}px,${stick.y * 44}px)`; } else { turnBy(e.clientX - f.x, e.clientY - f.y, .0055); f.x = e.clientX; f.y = e.clientY; } });
 const handOf = e => e.button === 2 ? 1 : 0;
-addEventListener('pointermove', e => { if (playing && locked && e.pointerType === 'mouse' && (e.button === 0 && e.buttons & 1 || e.button === 2 && e.buttons & 2)) reachOut(handOf(e)); }); // a second button, while the first is down, comes as a move
-const lift = e => { if (drag && e.pointerType === 'mouse') { if (dragged < 5 && (!locked || limb.hands[handOf(e)].state === 'free')) reachOut(handOf(e)); drag = null; } const f = fingers.get(e.pointerId); if (!f) return; fingers.delete(e.pointerId); if (f.L) { stick.x = stick.y = 0; $('stick').style.display = 'none'; } else if (hypot(e.clientX - f.sx, e.clientY - f.sy) < 9 && time - f.t < .3) reachAny(); }; addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
+addEventListener('pointermove', e => { if (playing && (locked || drag) && e.pointerType === 'mouse' && (e.button === 0 && e.buttons & 1 || e.button === 2 && e.buttons & 2)) reachOut(handOf(e)); }); // a second button, while the first is down, comes as a move
+const lift = e => { if (drag && e.pointerType === 'mouse') { if (dragged < 5 && (!locked || limb.hands[dragHand].state === 'free')) reachOut(dragHand); drag = null; } const f = fingers.get(e.pointerId); if (!f) return; fingers.delete(e.pointerId); if (f.L) { stick.x = stick.y = 0; $('stick').style.display = 'none'; } else if (hypot(e.clientX - f.sx, e.clientY - f.sy) < 9 && time - f.t < .3) reachAny(); }; addEventListener('pointerup', lift); addEventListener('pointercancel', lift);
 const pad = (id, d, u) => { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); d(); }); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(k, () => u?.()); }; pad('pj', () => { key.Space = true; press.jump = true; }, () => { key.Space = false; }); pad('pe', act); pad('pd', () => { key.crouch = !key.crouch; press.crouch = key.crouch; }); pad('pc', sit); pad('pq', () => useHand(true), () => useHand(false)); pad('pr', nextItem);
 addEventListener('contextmenu', e => { if (playing) e.preventDefault(); });
 

@@ -9,6 +9,9 @@ const LASTING = 0.65;
 const tuned = T as unknown as { strain: number[] };
 tuned.strain = tuned.strain.map((each) => each * LASTING);
 
+/** Stairs and shelves of rock are taken at a run too, and the eye goes up them as one slope. */
+T.camStepW = 7;
+
 /** Slopes, as rise over run. Past `HARD` every step up costs; past `LOOSE` the ground goes from under the feet. */
 const HARD = 0.25;
 const LOOSE = 0.86;
@@ -20,6 +23,11 @@ const HEADLONG_SPEED = 5;
 const HEADLONG_SECONDS = 1.1;
 /** Deeper than this a body on the bottom floats off it. */
 const AFLOAT = 1.35;
+
+/** How fast the eye takes up a change of slope. The hills are flat pieces two metres across, and it rides over their joins;
+ * the further that leaves it from its place, the faster it comes back. */
+const EASE = 2.5;
+const EASE_PER_METRE = 15;
 
 type Move = { hx: boolean; hz: boolean; hy: number };
 type Inner = {
@@ -34,6 +42,10 @@ export class HillClimber extends BlockClimber {
   /** How fast loose ground is carrying them, and which way. */
   readonly scree = { x: 0, z: 0 };
   private headlong = 0;
+  /** How far the eye is from where the hill would put it, and how fast the hill was lifting them at the last tick. */
+  private readonly ease = { x: 0, v: 0 };
+  private rising = 0;
+  private lifted = 0;
   private readonly moved: Move = { hx: false, hz: false, hy: 0 };
 
   constructor(readonly hills: Ground) {
@@ -47,6 +59,23 @@ export class HillClimber extends BlockClimber {
     if (y > floor(x, z, y) + 0.06) return { x: 0, z: 0 };
     const e = 0.45;
     return { x: (floor(x + e, z, y) - floor(x - e, z, y)) / (2 * e), z: (floor(x, z + e, y) - floor(x, z - e, y)) / (2 * e) };
+  }
+
+  override tick(seconds: number, input: RigInput) {
+    const { ease } = this;
+    const wasOnFoot = isOnFoot(this);
+    this.lifted = 0;
+    super.tick(seconds, input);
+    const rising = isOnFoot(this) ? this.lifted / seconds : 0;
+    if (wasOnFoot && isOnFoot(this)) ease.v -= rising - this.rising;
+    this.rising = rising;
+    PA.spring(ease, 0, EASE + EASE_PER_METRE * Math.abs(ease.x), 1, seconds);
+    this.camStep += ease.x;
+  }
+
+  override reset(at: Parameters<BlockClimber["reset"]>[0]) {
+    super.reset(at);
+    if (this.ease) this.ease.x = this.ease.v = this.rising = 0;
   }
 
   override tickLoco(seconds: number, input: RigInput) {
@@ -95,6 +124,7 @@ export class HillClimber extends BlockClimber {
     const { pos } = this;
     const ground = this.hills.floor(pos.x, pos.z, pos.y);
     if (pos.y >= ground) return;
+    this.lifted += ground - pos.y;
     pos.y = ground;
     if (dy <= 0) res.hy = -1;
   }
@@ -106,7 +136,10 @@ export class HillClimber extends BlockClimber {
     const { pos } = this;
     const down = pos.y - this.hills.floor(pos.x, pos.z, pos.y);
     if (down > most || (drop >= 0 && drop < down)) return drop;
-    if (down > 0) pos.y -= down;
+    if (down > 0) {
+      pos.y -= down;
+      this.lifted -= down;
+    }
     return 0;
   }
 
