@@ -105,7 +105,7 @@ M.thing = made('thing', 2, '.45', '1.1'); M.wall = made('wall', 7, '.42', '1.5')
 const BLOCKV = /* glsl */`attribute vec4 iP,iS,iC; attribute float bev;
 vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1130,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx)-.5; }
 vec3 spin(vec3 p,float ax,float a){ if(a==0.) return p; float s=sin(a),c=cos(a); return ax<.5?vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c):ax<1.5?vec3(p.x,p.y*c-p.z*s,p.y*s+p.z*c):vec3(p.x*c-p.y*s,p.x*s+p.y*c,p.z); }
-void block(out vec3 at,out vec3 nl,out vec3 nw,out vec4 kind){ float k=iS.w,room=floor(k/512.); k-=room*512.; k=mod(k,128.); float ax=floor(k/32.),mt=k-ax*32.; vec3 H=iS.xyz; float least=min(H.x,min(H.y,H.z)); bool raw=mt<.5||mt>10.5&&mt<11.5||mt>9.5&&mt<10.5;
+void block(out vec3 at,out vec3 nl,out vec3 nw,out vec4 kind){ float k=mod(iS.w,2048.),room=floor(k/512.); k-=room*512.; k=mod(k,128.); float ax=floor(k/32.),mt=k-ax*32.; vec3 H=iS.xyz; float least=min(H.x,min(H.y,H.z)); bool raw=mt<.5||mt>10.5&&mt<11.5||mt>9.5&&mt<10.5;
   float b=bev*min(raw?.075:mt>12.5?.03:mt>5.5&&mt<6.5?.08:.018,least*.4); vec3 p=position*(H-(1.-abs(normal))*b); if(bev>0.&&(raw||mt>12.5||mt>3.5&&mt<5.5)) p+=h33(position*3.1+iP.xyz*7.7)*min(raw?.07:.022,least*.3);
   at=p; nl=normal; nw=spin(normal,ax,iP.w); float dark=room<.5?0.:room<1.5?1.:step(.5,dot(normal,H.x<H.z?vec3(1.,0.,0.):vec3(0.,0.,1.))*(room<2.5?1.:-1.)); kind=vec4(mt,fract(dot(floor(iP.xyz*50.),vec3(.0731,.1171,.0593))),dark,0.); transformedAt=iP.xyz+spin(p,ax,iP.w); }`;
 M.block = matter('block', {

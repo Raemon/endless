@@ -10,7 +10,7 @@ use std::f32::consts::PI;
 pub const VOCABULARY: Vocabulary = Vocabulary {
     uses: &[
         // cutting a space up
-        ("across", Use::Split), ("up", Use::Split), ("deep", Use::Split), ("bays", Use::Op(1)), ("rows", Use::Op(1)), ("ranks", Use::Op(1)), ("sides", Use::Op(0)), ("ends", Use::Op(1)), ("corners", Use::Op(1)),
+        ("across", Use::Split), ("up", Use::Split), ("deep", Use::Split), ("bays", Use::Op(1)), ("rows", Use::Op(1)), ("ranks", Use::Op(1)), ("sides", Use::Op(0)), ("flanks", Use::Op(0)), ("ends", Use::Op(1)), ("corners", Use::Op(1)),
         // moving and shrinking it
         ("out", Use::Op(1)), ("in", Use::Op(1)), ("trim", Use::Op(1)), ("grow", Use::Op(1)), ("wide", Use::Op(1)), ("high", Use::Op(1)), ("top", Use::Op(1)), ("thin", Use::Op(1)), ("turned", Use::Op(0)), ("leftward", Use::Op(0)), ("rightward", Use::Op(0)), ("mirrored", Use::Op(0)), ("askew", Use::Op(1)), ("tone", Use::Op(1)), ("maybe", Use::Op(1)), ("clear", Use::Op(0)), ("soft", Use::Op(0)), ("grip", Use::Op(0)),
         // finding room: width, height, depth
@@ -174,6 +174,7 @@ impl Maker {
         let to = match word {
             "bays" | "rows" | "ranks" => return self.repeat(word, x, inner, at, pen),
             "sides" => { for k in 0..4 { self.one(inner, at.side(k), pen); } return; }
+            "flanks" => { for k in [3, 0, 1] { self.one(inner, at.side(k), pen); } return; }
             "ends" => { for s in [at.part(0., 0., 0., x, h, d), at.part(w - x, 0., 0., x, h, d)] { self.one(inner, s, pen); } return; }
             "corners" => { for (u, v) in [(0., 0.), (w - x, 0.), (0., d - x), (w - x, d - x)] { self.one(inner, at.part(u, 0., v, x, h, x), pen); } return; }
             "maybe" => { if self.k.g.yes(x) { self.one(inner, at, pen); } return; }

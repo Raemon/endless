@@ -3,7 +3,8 @@
 #   name: a | 3 b | 2 ?dry c      a rule for making something. It goes one of several ways; the number says how often (1 if left out).
 #   name = 2.4..3.6 | 2* ?tall 5  a rule for a number, or for a plain word.
 #   name by town: ...             settled once for a whole town (or world, people, building), and so the same all over it.
-#   ?dry ?!dry ?wide>4 ?high<2    only if so: a tag, or the size of the space in metres.
+#   3 ?dry a | 2 ?wide>4 b        only if so: a tag, ?! for without it, or the size of the space in metres (wide, high, deep).
+#   ?dry a | 3 b | c              a condition and no number: always this one, if so.
 #   { a b }                       both, in the same space.        -         nothing.
 #   { 2 a | ?dry b }              one or the other, chosen on the spot.
 #   across { 1 a, ~ b, 20% c }    cuts the space up from left to right. ~ takes a share of what is left, ~ 2 twice the share.
@@ -11,7 +12,7 @@
 #   bays 2 a   rows 2 a  ranks 2 a   as many as fit, each about that size, tagged first, last, middle and odd.
 #   out 0.1 a   in 0.1 a          stands out in front of the space, or takes only the front of it.
 #   wide high top thin trim grow  the space made that wide (in its middle), high, high from the top, deep, smaller or larger all round.
-#   sides ends corners            on all four sides, at both ends, at the four corners.
+#   sides flanks ends corners     on all four sides, on all but the back, at both ends, at the four corners.
 #   turned mirrored askew tone    faces the other way, both ways, at an angle, a shade lighter or darker.
 #   maybe 0.3 a   clear a         sometimes; only where nothing else has claimed the wall.
 #   by_wall 1 2 0.5 a             finds a place in a room for something so wide, high and deep. Also in_corner, in_middle, anywhere.
@@ -103,7 +104,7 @@ beds: { anywhere 3.2 0.4 1.3 garden_bed anywhere 3.2 0.4 1.3 garden_bed }
 farmyard_things: { in_middle 3 3 3 well maybe 0.7 anywhere 4 1.4 2 cart anywhere 1.8 1 1.2 heap { ?lived anywhere 0.6 1.8 0.6 someone } } | { in_corner 3 3 3 well anywhere 2.6 2 2.6 haystack anywhere 1.8 1 1.2 heap }
 haystack: anywhere 2.4 2 2.4 @straw up { ~ block, ~ grow -0.25 block, ~ grow -0.6 block }
 woodpile: anywhere 2 1 0.8 logs
-logs: @wood rows 0.3 bays 0.33 tone 0.7..1.2 grow -0.01 block
+logs: @wood rows 0.36 bays 0.4 tone 0.7..1.2 grow -0.01 block
 washing: anywhere 3.4 1.8 0.3 { @wood { ends 0.08 thin 0.08 block top 0.04 thin 0.04 soft block } trim 0.2 thin 0.02 bays 0.6 maybe 0.7 top 40..90% trim 0.05 { @cloth block } }
 pier: { @wood top 0.1 ranks 0.45 tone 0.85..1.1 block ranks 3 mirrored across { 0.22 deep { 0.22 up { 3 -, ~ - } , ~ - }, ~ - } posts_below }
 posts_below: ranks 3 across { 0.2 thin 0.2 out 0 -, ~ - }
@@ -210,7 +211,7 @@ swept_hip by people = 2* 1 | 1* 0 | 1* 0.5
 mansard_hip by people = 2* 1 | 1* 0
 pitch by town = 0.5..1.25 | 1* ?cold 1.0..1.5
 eaves by town = 0.2..0.8
-tile_run by people = 0.36..0.5
+tile_run by people = 0.42..0.58
 gable_step by people = 0.35..0.6
 dormer_count = 3* 0 | 1* 1 | 1* 2 | 1* ?cold 2 | 1* ?rich 3
 
@@ -226,7 +227,7 @@ finial by people:
   | 2 @wood grow -0.16 high 0.9 block
   | 1 @paint up { 0.6 grow -0.17 block, 0.3 across { ~ -, ~ thin 0.02 block } }
 gable_face: 3 across { ~ -, 0.7..1 up { 15% -, 0.8..1.2 attic_window, ~ - }, ~ - } | 2 across { ~ -, 1..1.6 up { ~ -, 1..1.6 emblem, ~ - }, ~ - } | 2 -
-attic_window: { out 0.05 frame_four trim 0.06 out 0.02 @glass block }
+attic_window: { out 0.05 frame_four trim 0.08 out 0.02 @glass block }
 dormer_face: trim 0.14 { out 0.03 @glass block out 0.05 @frame across { ~ -, 0.05 block, ~ - } }
 
 parapet by people:
@@ -243,7 +244,7 @@ pinnacles: bays 2.4 across { 0.3 up { 0.5 -, 0.3 @wall block, 0.25 grow -0.06 @t
 bay by building = 1.9..3
 storey_face: { marks timbers openings string_course }
 marks: ?stained ?ground high 1.2..1.35 out 0.006 @soil soft block | ?!stained -
-string_course by people: ?attic - | 2 - | 3 ?!attic top 0.16 out 0.11 @frame block | 2 ?!attic top 0.24..0.36 out 0.14 @trim moulding | 1 ?!attic ?rich top 0.3 { out 0.06 @trim block bays 0.45 wide 45% out 0.13 @trim block }
+string_course by people: ?attic - | 2 - | 3 ?!attic top 0.16 out 0.11 @frame block | 2 ?!attic top 0.24..0.36 out 0.14 @trim moulding | 1 ?!attic ?rich top 0.3 { out 0.06 @trim block bays 0.8 wide 45% out 0.13 @trim block }
 moulding by town:
     3 ?high>0.13 up { 35..60% deep { 45..75% moulding, ~ - }, ~ moulding }
   | 1 ?high>0.2 up { ~ moulding, ~ deep { 50..70% moulding, ~ - }, ~ moulding }
@@ -268,7 +269,7 @@ shutter_wide by building = 2* 0 | 2* 0.3..0.45
 window_row: 5 up { sill -, window_high across { ~ -, shutter_wide shutter, window_wide clear window, shutter_wide shutter, ~ - }, ~ - } | 1 ?wide>2.2 up { sill -, window_high across { ~ -, 0.55..0.7 clear window, 0.22 -, 0.55..0.7 clear window, ~ - }, ~ - } | 1 up { 1.1..1.4 -, 0.5..0.7 across { ~ -, 0.5..0.7 clear window, ~ - }, ~ - }
 hall_window: up { 1 -, 60..68% across { ~ -, 0.8..1.1 clear window, ~ - }, ~ - }
 window: { hole head glazing surround window_sill soot }
-glazing: in 0.2 { thin 0.03 @glass block thin 0.06 @frame bars }
+glazing: in 0.2 { thin 0.03 @glass block { ?back - | thin 0.06 @frame bars } }
 bars by building: 3 { across { ~ -, 0.045 block, ~ - } up { ~ -, 0.045 block, ~ - } } | 2 bays 0.32 across { ~ -, 0.04 block } | 1 rows 0.35 up { ~ -, 0.04 block } | 1 up { 60% -, 0.05 block, ~ across { ~ -, 0.05 block, ~ - } }
 head by people: 4 - | 3 top 50% of wide in thick @wall arch 2 2 | 2 top 85% of wide in thick @wall arch 1.5 1.15 | 2 top 22% of wide in thick @wall arch 2.4 1.6 | 1 top 45% in thick @wall arch 1 1 | 1 ?dry top 70% of wide in thick @wall arch 3.2 0.8
 window_sill: up { 0.03 -, ~ - } | -
@@ -281,19 +282,19 @@ surround by people:
   | 1 sill_stone
 lintel: across { 0 - } | up { 97% -, ~ grow 0.16 high 0.2..0.28 out 0.07 @frame block }
 sill_stone: grow 0.1 high 0.09 out 0.11 @frame block
-frame_four: @frame { high 0.09 block top 0.09 block ends 0.09 block }
+frame_four: @frame up { 0.09 block, ~ ends 0.09 block, 0.09 block }
 posts_beside: out 0.08 @trim ends 0.1 block
 arch_stones: top 50% of wide out 0.06 @trim ring 2 2
 shutter: ?wide<0.1 - | out 0.05 @paint soft { block rows 0.5 up { ~ -, 0.05 out 0.02 @wood soft block, ~ - } }
 soot: ?burnt grow 0.05 up { 92% -, ~ high 0.75 out 0.012 @soot soft block } | ?!burnt -
 
 oriel: clear up { 0.35..0.6 -, 1.7..1.95 across { ~ -, 1.1..1.7 out 0.5..0.75 oriel_box, ~ - }, ~ - }
-oriel_box: up { 0.14 grow -0.12 @frame block, 0.12 @frame block, ~ { grow -0.05 @wall block sides oriel_side }, 0.1 { grow 0.05 @frame block }, 0.02 +joined roof }
+oriel_box: up { 0.14 grow -0.12 @frame block, 0.12 @frame block, ~ { grow -0.05 @wall block flanks oriel_side }, 0.1 { grow 0.05 @frame block }, 0.02 +joined roof }
 oriel_side: { ends 0.1 out 0.02 @frame block trim 0.14 rows 0.9 out 0.015 @glass block across { ~ -, 0.05 out 0.03 @frame block, ~ - } }
 balcony: clear across { ~ -, 1.6..2.2 { across { ~ -, 0.8 up { 2.1 { hole door_leaf frame_door }, ~ - }, ~ - } balcony_shelf }, ~ - }
-balcony_shelf: { high 0.04 out 0.85 @frame block out 0.85 { sides balcony_rail } high 0.03 ends 0.14 out 0.7 - }
-balcony_rail: high 0.95 in 0.05 @frame { top 0.07 block railing }
-railing by people: 3 bays 0.28 across { ~ -, 0.045 grip block, ~ - } | 2 bays 0.9 { brace 1 0.03 brace -1 0.03 } | 1 up { ~ -, ~ grip block, ~ - } | 1 rows 0.3 up { ~ -, 0.05 grip block, ~ - }
+balcony_shelf: { high 0.04 out 0.85 @frame block out 0.85 { flanks balcony_rail } high 0.03 ends 0.14 out 0.7 - }
+balcony_rail: high 0.95 in 0.05 @frame up { ~ railing, 0.07 block }
+railing by people: 3 bays 0.36 across { ~ -, 0.05 grip block, ~ - } | 2 bays 0.9 { brace 1 0.03 brace -1 0.03 } | 1 up { ~ -, ~ grip block, ~ - } | 1 rows 0.3 up { ~ -, 0.05 grip block, ~ - }
 frame_door: out 0.05 frame_four
 niche: clear up { 0.9 -, 1.2..1.5 across { ~ -, 0.6..0.8 niche_box, ~ - }, ~ - }
 niche_box: { out 0.03 @soot soft block out 0.09 @trim { ends 0.09 block } sill_stone up { 90% -, ~ out 0.16 @trim block } wide 0.22 high 70% out 0.12 @trim up { 70% block, ~ grow -0.04 block } }
@@ -301,51 +302,51 @@ blind_arch: clear up { 0.2 -, 75% across { ~ -, 60..75% { out 0.07 @trim ends 0.
 panel_emblem: clear up { ~ -, 0.8..1.2 across { ~ -, 0.8..1.2 emblem, ~ - }, ~ - }
 
 # a people's sign: one square cut again and again in the same way, so that it is the same wherever they put it
-emblem: { out 0.03 @second soft block out 0.07 @paint soft motif }
+emblem: { out 0.03 @second soft block trim 6% out 0.07 @paint soft motif }
 motif by people:
     ?wide<0.16 block | ?high<0.1 block
   | 2 ?wide>0.16 ?high>0.1 across { ~ motif, ~ 0.6 -, ~ motif }
   | 2 ?wide>0.16 ?high>0.1 up { ~ motif, ~ 0.6 -, ~ motif }
   | 2 ?wide>0.16 ?high>0.1 up { ~ across { ~ motif, ~ -, ~ motif }, ~ across { ~ -, ~ motif, ~ - }, ~ across { ~ motif, ~ -, ~ motif } }
-  | 2 ?wide>0.16 ?high>0.1 { high 12% block top 12% block ends 12% block trim 28% motif }
+  | 2 ?wide>0.16 ?high>0.1 { up { 12% block, ~ ends 12% block, 12% block } trim 28% motif }
   | 1 ?wide>0.16 ?high>0.1 up { ~ across { ~ -, ~ motif, ~ - }, ~ across { ~ motif, ~ motif, ~ motif }, ~ across { ~ -, ~ motif, ~ - } }
 
 foot by people: 3 out 0.07 @trim block | 2 up { ~ out 0.12 @rubble block } | 1 -
 dress:
     { cornice } | 2 ?front ?!party { cornice pilasters } | 2 ?hall { cornice buttresses } | 2 ?stony { cornice buttresses } | 1 cornice
-cornice by people: ?!attic - | 3 ?attic top 0.2 out 0.13 @frame block | 3 ?attic top 0.28..0.45 out 0.16..0.24 @trim moulding | 2 ?attic top 0.3 { top 0.12 out 0.2 @frame block bays 0.55 wide 0.12 out 0.18 @frame block } | 1 ?attic -
+cornice by people: ?!attic - | 3 ?attic top 0.2 out 0.13 @frame block | 3 ?attic top 0.28..0.45 out 0.16..0.24 @trim moulding | 2 ?attic top 0.3 { top 0.12 out 0.2 @frame block bays 0.8 wide 0.16 out 0.18 @frame block } | 1 ?attic -
 pilasters: bays bay { ?!first across { 0.05 -, 0.22 clear pilaster, ~ - } | - }
-pilaster by people: { out 0.09 @trim block high 0.3 grow 0.04 out 0.12 @trim block top 0.25 grow 0.05 out 0.13 @trim block } | { out 0.1 @trim rows 0.8 { block } } | out 0.08 @paint block
+pilaster by people: up { 0.3 grow 0.04 out 0.12 @trim block, ~ out 0.09 @trim block, 0.25 grow 0.05 out 0.13 @trim block } | { out 0.1 @trim rows 0.8 { block } } | out 0.08 @paint block
 buttresses: bays bay { ?!first across { 0 -, 0.4 clear buttress, ~ - } | - }
 buttress: up { 45% out 0.6 @trim block, 25% out 0.42 @trim block, 15% out 0.25 @trim block, ~ - }
 corner by people:
-    4 rows 0.4 quoin | 2 - | 2 grow 0.06 { across { ~ -, 0.34 deep { ~ -, 0.34 @frame block } } } | 1 across { ~ -, 0.3 deep { ~ -, 0.3 grow 0.09 @trim rows 0.9 { block top 0.12 grow 0.04 block } } }
+    4 rows 0.6 quoin | 2 - | 2 grow 0.06 { across { ~ -, 0.34 deep { ~ -, 0.34 @frame block } } } | 1 across { ~ -, 0.3 deep { ~ -, 0.3 grow 0.09 @trim rows 0.9 up { ~ block, 0.12 grow 0.04 block } } }
 quoin: ?odd deep { ~ -, 0.28 grow 0.02..0.04 @trim block } | ?!odd across { ~ -, 0.28 grow 0.1..0.13 @trim block }
 
 doorway: { door_way door_leaf door_frame hood }
 door_way: up { 2.12 hole, 0..0.45 { hole in thick @wall arch 2 2 }, ~ - } | up { 2.15 hole, ~ - }
 door_leaf: in 1.15 deep { 0.8 across { 0.05 up { 2.05 @paint soft block, ~ - }, ~ - }, ~ - }
-door_frame by people: 3 high 2.3 grow 0.02 out 0.09 @frame { ends 0.12 block top 0.18 block } | 2 { high 2.45 grow 0.12 out 0.12 @trim { ends 0.18 block } up { 2.45 -, 0.3 grow 0.2 out 0.2 @trim moulding, ~ - } } | 2 ?rich { high 2.4 grow 0.15 out 0.14 @trim ends 0.2 { block high 0.2 grow 0.04 block top 0.16 grow 0.05 block } up { 2.4 -, 0.22 grow 0.28 out 0.24 @trim block, 0.3 grow 0.05 out 0.16 @trim block, 0.2 wide 60% out 0.14 @trim block, ~ - } }
+door_frame by people: 3 high 2.3 grow 0.02 out 0.09 @frame up { ~ ends 0.12 block, 0.18 block } | 2 { high 2.45 grow 0.12 out 0.12 @trim { ends 0.18 block } up { 2.45 -, 0.3 grow 0.2 out 0.2 @trim moulding, ~ - } } | 2 ?rich { high 2.4 grow 0.15 out 0.14 @trim ends 0.2 up { 0.2 grow 0.04 block, ~ block, 0.16 grow 0.05 block } up { 2.4 -, 0.22 grow 0.28 out 0.24 @trim block, 0.3 grow 0.05 out 0.16 @trim block, 0.2 wide 60% out 0.14 @trim block, ~ - } }
 hood: 3 - | 1 ?!hall up { 2.45 -, 0.03 grow 0.3 out 0.8 +joined roof, ~ - } | 1 up { 2.45 -, 0.4 wide 0.5 out 0.1 emblem, ~ - }
-inner_doorway: { up { 2.1 hole, ~ - } high 2.18 grow 0 mirrored out 0.03 @frame { ends 0.08 block top 0.1 block } }
+inner_doorway: { up { 2.1 hole, ~ - } high 2.18 grow 0 mirrored out 0.03 @frame up { ~ ends 0.08 block, 0.1 block } }
 
 colonnade by people:
     3 { top 0.2 @frame block bays post_gap across { 0.2 clear post, ~ - } across { ~ -, 0.2 clear post } }
-  | 3 { top 0.24 @trim block bays post_gap { across { 0.24 clear post, ~ up { ~ -, 50% of wide @trim arch 2 2, 0.24 - } } } across { ~ -, 0.24 clear post } }
+  | 3 { top 0.24 @trim block bays post_gap { across { 0.24 clear post, ~ clear up { ~ -, 50% of wide @trim arch 2 2, 0.24 - } } } across { ~ -, 0.24 clear post } }
   | 2 { top 0.2 @frame block bays post_gap { across { 0.18 clear post, ~ up { ~ -, 0.7 brace_pair, 0.2 - } } } across { ~ -, 0.18 clear post } }
 brace_pair: @frame { across { 0.6 brace -1 0.05, ~ -, 0.6 brace 1 0.05 } }
 post_gap by building = 1.9..2.8
-post by people: 2 @frame thin 0.18 block | 2 @trim up { 0.2 grow 0.05 block, ~ drum, 0.18 grow 0.05 block } | 1 @paint thin 0.16 { block top 0.15 grow 0.05 block } | 1 @trim up { 0.35 grow 0.04 block, ~ thin 0.2 block, 0.12 grow 0.03 block, 0.1 grow 0.07 block }
+post by people: 2 @frame thin 0.18 block | 2 @trim up { 0.2 grow 0.05 block, ~ drum, 0.18 grow 0.05 block } | 1 @paint thin 0.16 up { ~ block, 0.15 grow 0.05 block } | 1 @trim up { 0.35 grow 0.04 block, ~ thin 0.2 block, 0.12 grow 0.03 block, 0.1 grow 0.07 block }
 
 chimney by people:
-    3 { @wall block rows 0.7 top 0.16 grow 0.1 @trim grip block top 0.12 grow 0.08 @trim block }
-  | 2 { @brick grow -0.04 block rows 0.7 top 0.14 grow 0.06 @brick grip block top 0.3 up { ~ grow 0.05 block, ~ grow 0.1 block } }
-  | 2 { @rubble block rows 0.7 top 0.16 grow 0.1 @rubble grip block bays 0.4 top 0 out 0 - }
+    3 up { ~ { @wall block rows 0.7 up { ~ -, 0.16 grow 0.1 @trim grip block, 0.08 - } }, 0.12 grow 0.08 @trim block }
+  | 2 up { ~ { @brick grow -0.04 block rows 0.7 up { ~ -, 0.14 grow 0.06 @brick grip block, 0.08 - } }, 0.15 grow 0.05 @brick block, 0.15 grow 0.1 @brick block }
+  | 2 up { ~ { @rubble block rows 0.7 up { ~ -, 0.16 grow 0.1 @rubble grip block, 0.08 - } }, 0.1 grow 0.08 @stone block, 0.25 ends 0.12 @stone block, 0.08 grow 0.05 @stone block }
 yard_wall by people:
-    3 { high 1.7..2.1 @wall block up { 2 -, 0 - } high 0.1 @trim grow 0.05 block }
-  | 3 high 1..1.25 @rubble { block top 0.12 grow 0.05 @stone bays 0.7 tone 0.85..1.1 block }
-  | 2 high 1..1.2 thin 0.08 @wood { top 0.08 block up { 0.35 -, 0.07 block, ~ - } bays 0.32 wide 60% thin 0.04 grip block }
-  | 1 ?wooded high 1..1.4 thin 0.12 @wood bays 0.16 high 80..100% grip block
+    3 high 1.7..2.1 up { ~ @wall block, 0.1 grow 0.05 @trim block }
+  | 3 high 1..1.25 up { ~ @rubble block, 0.12 grow 0.05 @stone bays 0.7 tone 0.85..1.1 block }
+  | 2 high 1..1.2 thin 0.08 @wood { up { 0.35 -, 0.07 thin 0.1 block, ~ -, 0.08 thin 0.1 block, 0.05 - } bays 0.45 wide 60% thin 0.04 grip block }
+  | 1 ?wooded high 1..1.4 thin 0.12 @wood bays 0.28 high 85..100% grip block
 gate: { ends 0.18 @trim { high 2.1 block } up { 2.1 -, 0.16 grow 0.08 @frame block } gate_roof }
 gate_roof: 2 - | 1 up { 2.24 -, ~ - }
 yard_floor: ?garden - | bays 1.3 ranks 1.5 maybe 0.4 paver | ?court bays 1.1 ranks 1.1 paver
@@ -360,8 +361,8 @@ doorstep: 3 - | 3 ?home { by_wall 1.4 0.5 0.4 bench by_wall 0.4 0.7 0.4 pot } | 
 # ---------------------------------------------------------------- indoors
 
 paving by building: 3 @wood tone 0.7..1 block | 2 @stone tone 0.7 block | 1 @soil block | 1 @earthenware tone 0.8 block
-ceiling: maybe 0.85 bays 1.1..1.5 across { ~ -, 0.14 clear @wood tone 0.75 grip block, ~ - }
-rail by people: @wood { top 0.06 grip block bays 0.8 across { ~ -, 0.05 grip block, ~ - } } | @frame { top 0.06 grip block bays 0.25 across { ~ -, 0.035 soft block, ~ - } }
+ceiling: maybe 0.85 bays 1.4..1.9 across { ~ -, 0.14 clear @wood tone 0.75 grip block, ~ - }
+rail by people: @wood up { ~ bays 0.8 across { ~ -, 0.05 grip block, ~ - }, 0.06 grip block } | @frame up { ~ bays 0.4 across { ~ -, 0.045 soft block, ~ - }, 0.06 grip block }
 hearth:
     3 { up { 1.1 { across { 0.18 @trim block, ~ { deep { 0.12 @soot block, ~ - } fire }, 0.18 @trim block } }, 0.18 grow 0.04 @frame block, ~ @plaster tone 0.85 deep { 85% block, ~ - } } }
   | 2 { up { 1 { across { 0.22 @brick block, ~ { deep { 0.12 @soot block, ~ - } fire }, 0.22 @brick block } }, 0.3 @brick block, ~ @brick deep { 75% block, ~ - } } }
@@ -399,9 +400,9 @@ stool: @wood { top 0.05 soft drum corners 0.05 soft block }
 bed by building:
     { @wood up { 0.12 corners 0.09 block, 0.22 block, ~ - } up { 0.34 -, 0.14 trim 0.04 { @linen block }, ~ - } up { 0.38 -, 0.13 deep { 0.55 deep { 0.1 -, ~ up { 60% -, ~ trim 0.12 { @linen block } } }, ~ @cloth block } , ~ - } @wood deep { 0.06 block, ~ - } }
   | { @frame up { 0.3 block, 0.14 trim 0.04 { @linen block }, 0.1 deep { 0.5 -, ~ @cloth block }, ~ - } corners 0.08 { @frame block } }
-chest: @wood { high 75% block up { 75% -, ~ grow 0.02 block } bays 40% across { ~ -, 0.06 grow 0.015 @metal soft block, ~ - } }
+chest: @wood { up { 75% block, ~ grow 0.02 block } high 74% bays 40% across { ~ -, 0.06 grow 0.015 @metal soft block, ~ - } }
 shelf by building: @wood { ends 0.05 block rows 0.45 { high 0.04 grip block up { 0.04 -, ~ shelf_goods } } } | @wood { corners 0.06 block rows 0.5 { high 0.05 grip block up { 0.05 -, ~ shelf_goods } } }
-shelf_goods: ?full trim 0.05 bays 0.09..0.13 maybe 0.85 wide 85% high 55..90% book | ?!full trim 0.05 bays 0.2..0.3 maybe 0.7 wide 70% high 30..80% @earthenware tone 0.6..1.3 soft block | ?last -
+shelf_goods: ?full trim 0.05 bays 0.16..0.24 maybe 0.85 wide 85% high 55..90% book | ?!full trim 0.05 bays 0.2..0.3 maybe 0.7 wide 70% high 30..80% @earthenware tone 0.6..1.3 soft block | ?last -
 book: @cloth tone 0.4..1.3 block | @second tone 0.4..1.2 soft block | @straw tone 0.5..1.1 block | @paint tone 0.4 soft block
 lantern: up { 0.03 @metal soft block, ~ trim 0.02 { @lamp block }, 0.05 @metal soft block }
 hanging: by_wall 0.9..1.3 1.6 0.05 up { 0.5 -, ~ { @second soft block trim 0.12 out 0.01 @paint soft motif } }
@@ -414,14 +415,14 @@ barrel: { @wood drum up { 72% -, 0.06 grow -0.035 @metal soft askew 0.3 block, ~
 barrels: bays 0.7 deep { ~ -, 0.68 barrel, ~ - }
 crate: askew -0.2..0.2 @wood { grow -0.05 block sides { out 0.02 { ends 0.07 soft block top 0.07 soft block high 0.07 soft block } } }
 crates: up { ~ across { ~ grow -0.03 crate_box, ~ grow -0.03 crate_box }, ~ across { ~ 0.3..1 -, 0.5 grow -0.04 crate_box, ~ - } }
-crate_box: @wood { grow -0.03 block high 0.07 soft block top 0.07 soft block }
+crate_box: @wood up { 0.07 soft block, ~ grow -0.03 block, 0.07 soft block }
 sacks: @linen { askew -0.4..0.4 across { ~ grow -0.03 high 75% block, ~ grow -0.03 high 90% block } }
 wool: bays 0.3 high 60..100% @cloth tone 0.6..1.5 soft grow -0.03 block
 loom: @wood { ends 0.12 thin 0.12 block top 0.1 thin 0.12 block up { 0.45 thin 0.5 ends 0.1 block, 0.08 thin 0.5 block, ~ trim 0.14 thin 0.03 @cloth rows 0.22 tone 0.5..1.4 soft block, 0.1 - } }
 pen: @wood { deep { ~ ends 0.06 { block }, 0.08 - } high 0.3 trim 0.1 { @straw block } }
 pot: { high 60% grow -0.04 @earthenware drum up { 60% -, ~ grow -0.02 @leaf soft { block } } }
 garden_bed: { high 0.14 @soil block up { 0.14 -, ~ ranks 0.6 bays 0.55 maybe 0.85 askew 0..1.5 wide 0.26..0.42 thin 0.26..0.42 high 40..100% @leaf tone 0.6..1.4 block } }
-trellis: @wood { bays 0.5 across { 0.06 grip block, ~ - } rows 0.5 up { 0.05 grip block, ~ - } maybe 0.8 trim 0.15 bays 0.4 rows 0.4 maybe 0.5 @leaf tone 0.6..1.3 soft block }
+trellis: @wood { bays 0.5 across { 0.06 thin 0.05 grip block, ~ - } rows 0.5 up { ~ -, 0.05 thin 0.08 grip block, 0.1 - } maybe 0.8 trim 0.15 bays 0.4 rows 0.4 maybe 0.5 @leaf tone 0.6..1.3 soft block }
 heap: across { ~ up { 60..80% grow -0.04 crate_box, ~ - }, ~ up { 70% barrel, ~ - }, ~ up { 55% sacks, ~ - } } | across { ~ crates, 0.6 up { 60% sacks, ~ - } } | bays 0.66 up { 80% deep { ~ -, 0.62 barrel, ~ - }, ~ - }
 
 # ---------------------------------------------------------------- squares, and the country round about
@@ -433,7 +434,7 @@ well by town:
   | 2 { ring_wall corners 0.16 { @trim block } up { 82% -, 0.15 @trim block, 0.02 +little roof, ~ - } }
   | 1 { ring_wall across { ~ -, 0.18 thin 0.18 @wood block, ~ - } up { 80% -, 0.14 thin 0.14 @wood block, ~ - } }
 ring_wall: high 0.85 grow -0.35 { sides { in 0.3 @trim block } trim 0.25 deep { 0.25 -, ~ up { 0.45 -, 0.05 @water block, ~ - }, 0.25 - } }
-fountain: { high 0.6 { sides { in 0.3 @trim block top 0.1 out 0.05 @trim block } } up { 0.35 -, 0.06 grow -0.25 @water block, ~ - } up { 0.9 wide 0.7 thin 0.7 @trim block, 0.2 wide 1.8 thin 1.8 @trim block, 0.05 wide 1.5 thin 1.5 @water block, 0.6 wide 0.35 thin 0.35 @trim drum, 0.15 wide 0.9 thin 0.9 @trim block, 0.4 wide 0.2 thin 0.2 finial, ~ - } }
+fountain: { high 0.6 { sides { up { ~ in 0.3 @trim block, 0.1 in 0.3 out 0.05 @trim block } } } up { 0.35 -, 0.06 grow -0.25 @water block, ~ - } up { 0.9 wide 0.7 thin 0.7 @trim block, 0.2 wide 1.8 thin 1.8 @trim block, 0.05 wide 1.5 thin 1.5 @water block, 0.6 wide 0.35 thin 0.35 @trim drum, 0.15 wide 0.9 thin 0.9 @trim block, 0.4 wide 0.2 thin 0.2 finial, ~ - } }
 pillar: up { 0.35 @stone block, 0.3 grow -0.3 @stone block, 0.7 grow -0.6 { @trim block sides out 0.02 emblem }, 0.15 grow -0.5 @trim block, ~ grow -1 pillar_shaft, 0.3 grow -0.75 @trim block, 0.6 grow -1 finial }
 pillar_shaft by people: @trim drum | @trim rows 0.6 { ?odd grow -0.05 block | block } | @trim block
 market_hall: { high 0.18 @stone block up { 0.18 -, 2.7 { bays 2.1 ranks 2.2 across { 0.24 deep { 0.24 @trim block, ~ - }, ~ - } across { ~ -, 0.24 deep { 0.24 @trim block, ~ - } } }, 0.02 +hall roof, ~ - } }
@@ -456,12 +457,12 @@ shrine by building:
   | 2 { high 0.14 @stone block up { 0.14 -, ~ corners 0.5 @trim shrine_post, 0.02 +domed roof } }
 shrine_post by people: up { 0.2 grow 0.08 block, ~ block, 0.2 grow 0.08 block } | up { 0.15 grow 0.05 block, ~ drum, 0.12 grow 0.05 block, 0.12 grow 0.12 block } | rows 0.75 { ?odd grow 0.04 block | block }
 rampart_top: { deep { ~ -, 0.4 { high 0.35 @rubble block bays 1.8 across { ~ up { 0.35 -, 0.65 @rubble block, ~ - }, ~ 0.8 - } } } }
-gate_post: { @rubble block top 0.25 grow 0.12 @trim block up { ~ -, 0.02 finial } }
+gate_post: up { ~ @rubble block, 0.25 grow 0.12 @trim block, 0.35 grow -0.25 @rubble block, 0.15 grow -0.15 @trim block }
 
 great_work = 3* ?!shore terraces | 3* ?!shore theatre | 3* ?!shore arches | 2* ?!shore keep | 2* ?!shore signal_tower | ?shore lighthouse
 terraces: { @wall ziggurat }
 tier_high by town = 2.4..3.1
-ziggurat: ?wide<11 crown | 1 ?wide>11 up { tier_high { block top 0.28 grow 0.12 @trim grip block bays 5 { ?!first across { 0 -, 0.7 out 0.35 grip block, ~ - } | - } wide 3.2 out 2.2 @trim flight }, ~ grow -2.35 ziggurat }
+ziggurat: ?wide<11 crown | 1 ?wide>11 up { tier_high { up { ~ block, 0.28 grow 0.12 @trim grip block } bays 5 { ?!first across { 0 -, 0.7 out 0.35 grip block, ~ - } | - } wide 3.2 out 2.2 @trim flight }, ~ grow -2.35 ziggurat }
 crown: { up { 3.2 { corners 0.6 { @trim shrine_post } wide 0.5 thin 0.5 high 0.05 prize }, 0.02 +hall +domed roof } }
 theatre: { deep { 9 high 4.2 @stone flight, ~ across { 9 rightward high 4.2 @stone flight, ~ bays 1.6 ranks 1.7 maybe 0.7 paver, 9 leftward high 4.2 @stone flight }, 7 stage } }
 stage: deep { ~ wide 16 up { 1.1 @stone block, ~ { deep { 0.7 high 4.6 bays 2.6 { across { 0.6 @trim shrine_post, ~ - } maybe 0.7 up { ~ -, 0.5 @trim block } }, ~ - } wide 0.5 thin 0.5 high 0.05 prize } }, 1.2 wide 4 high 1.1 @stone flight }

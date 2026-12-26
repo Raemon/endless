@@ -57,7 +57,7 @@ pub fn town(b: &mut B, w: &mut World, p: &mut Place) {
     // its main street follows the roads, or it turns to its water
     let q = match shore { Some((q, _)) if st.trade == Trade::Harbour => q, _ => { let along: i32 = roads(w, p.i, p.j).map(|r| (r.1 * r.1 - r.0 * r.0).signum()).sum(); if along == 0 { p.quarter } else if along > 0 { p.quarter / 2 * 2 } else { p.quarter / 2 * 2 + 1 } } };
     b.as_folk(&st.founders); let mut pen = b.m.pen(); if shore.is_some() { pen = b.m.tagged(pen, &["shore"]); } let mut l = lay(&mut b.m, "town", rad, q, pen);
-    let years = st.age().max(1.); let want = ((9. + years * 0.035) * if st.had(Event::Boom) { 1.35 } else { 1. }).clamp(10., 26.) as usize;
+    let years = st.age().max(1.); let want = ((9. + years * 0.035) * if st.had(Event::Boom) { 1.35 } else { 1. }).clamp(10., 23.) as usize;
     // the hall takes the biggest of the plots that look on the square
     let on_square = |lot: &Lot| l.ways.iter().any(|(r, _, k)| *k == "square" && meets(&strip(lot.face, line(&lot.r, lot.face), run(&lot.r, lot.face).0, run(&lot.r, lot.face).1, 0., 0.5), r, -0.05)); let area = |r: &Rect| (r[2] - r[0]) * (r[3] - r[1]);
     let hall = (0..l.lots.len()).filter(|i| on_square(&l.lots[*i])).max_by(|a, b| area(&l.lots[*a].r).total_cmp(&area(&l.lots[*b].r))).unwrap_or(0); if !l.lots.is_empty() { let h = l.lots.remove(hall); l.lots.insert(0, h); }
@@ -77,7 +77,7 @@ fn raise(b: &mut B, p: &mut Place, i: usize, lot: &Lot) {
     let bricked = !hall && hit(Event::Plague, 0.28, 4);
     let ruin = match st.fate { Fate::Living => if g.yes(0.05) && !hall { 0.5 } else { 0. }, Fate::Fading => if g.yes(0.35) && !hall { g.r(0.15, 0.6) } else { 0. }, Fate::Empty => g.r(0.05, 0.6), Fate::Fallen => g.r(0.45, 0.95) }; let ruin = if !hall && hit(Event::Quake, 0.2, 5) { ruin.max(0.4) } else { ruin };
     let state = State { ruin, bricked, burnt, stained: st.had(Event::Flood) && lot.out < 0.75, robbed: hit(Event::Siege, 0.45, 2), raised: hit(Event::Boom, 0.5, 3), lived: p.lived && ruin == 0. && !bricked };
-    b.as_folk(low); let pen = b.m.pen(); let u = if hall { "hall" } else { b.m.word("use", pen) }; let mut tags = vec![u]; if heirs { tags.push("heirs"); } if hall { tags.push("main"); }
+    b.as_folk(low); let pen = b.m.pen(); let u = if hall { "hall" } else { b.m.word("use", pen) }; let mut tags = vec![u]; if heirs { tags.push("heirs"); }
     let done = b.build(&Job { plot: lot.r, face: lot.face, rule: if hall { "hall" } else { "house" }, tags: &tags, low, high, state, party: lot.party, seed: hash(seed, i as i32, 1, 10) });
     if state.lived { doorstep(b, lot, done.door, &tags); }
 }
@@ -113,7 +113,7 @@ fn rampart(b: &mut B, w: &mut World, p: &mut Place, l: &Layout, rad: f32) {
     let breach = p.g.n(runs.len());
     for (k, (q, l0, lo, hi)) in runs.into_iter().enumerate() {
         // the parts of this stretch that somebody walks through
-        let n = ((hi - lo) / 0.5) as usize; let open: Vec<bool> = (0..=n).map(|i| { let u = lo + (hi - lo) * i as f32 / n as f32; let r = strip(q, l0, u - 0.3, u + 0.3, -2., 1.); let m = centre(&r); w.path(p.s.x + m[0] as f64, p.s.z + m[1] as f64) < 1.9 || l.ways.iter().any(|(s, _, word)| *word != "square" && meets(s, &strip(q, l0, u - 0.1, u + 0.1, -9., 1.), -0.05) && { let (x, y) = run(s, q); y - x < 9. && u > x && u < y }) }).collect();
+        let n = ((hi - lo) / 0.5) as usize; let open: Vec<bool> = (0..=n).map(|i| { let u = lo + (hi - lo) * i as f32 / n as f32; let r = strip(q, l0, u - 0.3, u + 0.3, -2., 1.); let m = centre(&r); w.path(p.s.x + m[0] as f64, p.s.z + m[1] as f64) < 1.9 || l.ways.iter().any(|(s, _, word)| *word == "street" && meets(s, &strip(q, l0, u - 0.1, u + 0.1, -9., 1.), -0.05) && { let (x, y) = run(s, q); y - x < 9. && u > x && u < y }) }).collect();
         let mut from = None; let mut spans = vec![]; for i in 0..=n + 1 { let on = open.get(i).copied(); if on == Some(false) && from.is_none() { from = Some(i); } if on != Some(false) { if let Some(f) = from.take() { let u = |i: usize| lo + (hi - lo) * i as f32 / n as f32; spans.push((u(f), u(i - 1), f == 0, i == n + 1)); } } }
         for (u0, u1, first, last) in spans {
             let (u0, u1) = (if first { lo } else { u0 }, if last { hi } else { u1 }); if u1 - u0 < 1.2 { continue; }

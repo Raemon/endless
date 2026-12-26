@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 pub type Rect = [f32; 4];
 pub type Spot = [f32; 2];
 /// Half as wide as somebody walking, and a little over.
-const BODY: f32 = 0.31;
+const BODY: f32 = 0.35;
 
 pub fn meets(a: &Rect, b: &Rect, gap: f32) -> bool { a[0] < b[2] + gap && a[2] > b[0] - gap && a[1] < b[3] + gap && a[3] > b[1] - gap }
 /// What is left of some rectangles when another is cut out.
@@ -49,11 +49,18 @@ impl Ground {
     pub fn path(&self, a: Spot, b: Spot) -> Option<Vec<Spot>> {
         let (i, j) = (self.near(a)?, self.near(b)?); let back = self.flood(j); if back[i] == u32::MAX { return None; }
         let mut all = vec![i]; while *all.last().unwrap() != j { all.push(back[*all.last().unwrap()] as usize); }
+        let mut all: Vec<Spot> = all.into_iter().map(|k| self.spot(k)).collect(); all.insert(0, a); all.push(b);
         let mut v = vec![a]; let mut at = 0;
-        while at < all.len() - 1 { let mut to = all.len() - 1; while to > at + 1 && !self.straight(all[at], all[to]) { to -= 1; } v.push(self.spot(all[to])); at = to; }
-        v.push(b); Some(v)
+        while at < all.len() - 1 { let mut to = all.len() - 1; while to > at + 1 && !self.straight(all[at], all[to]) { to -= 1; } v.push(all[to]); at = to; }
+        Some(v)
     }
-    fn straight(&self, a: usize, b: usize) -> bool { let (p, q) = (self.spot(a), self.spot(b)); let n = ((p[0] - q[0]).hypot(p[1] - q[1]) / 0.08).ceil() as usize; (0..=n).all(|i| { let t = i as f32 / n.max(1) as f32; !self.shut[self.cell([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t])] }) }
+    /// Whether a body can go from one spot straight to another.
+    fn straight(&self, p: Spot, q: Spot) -> bool {
+        let far = |s: Spot, t: &Rect| (t[0] - s[0]).max(s[0] - t[2]).max(t[1] - s[1]).max(s[1] - t[3]);
+        let n = ((p[0] - q[0]).hypot(p[1] - q[1]) / 0.06).ceil().max(1.) as usize; let way = |i: usize| { let t = i as f32 / n as f32; [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t] };
+        // it keeps clear of things, but never by more than it does where it starts and stops
+        self.taken.iter().all(|t| { let least = far(p, t).min(far(q, t)).min(0.31) - 0.01; (0..=n).all(|i| far(way(i), t) >= least) })
+    }
 
     /// A place for something so wide, high and deep, and takes it.
     pub fn find(&mut self, how: &str, [w, h, d]: [f32; 3], g: &mut Rng) -> Option<Space> {

@@ -10,13 +10,13 @@ Questions asked while building, and what was decided. If you disagree with an an
 
 **The climber only understands boxes that face north, south, east or west. Is that acceptable?** Yes, for anything you hold. Buildings turn by quarter turns, and rock is jointed square, as real sandstone and granite often are. Small loose things may lie at any angle.
 
-**Why does a building exist?** A town is founded where something is worth having: a river, a seam of stone, a harbour, a crossing. Its trade follows from that, its buildings from the trade, and its satellites (farm, mill, quarry, beacon, graves) serve it. Then its years are played out: fire, flood, siege, new rulers, abandonment. Each event changes the buildings, and the people and inscriptions describe those same events. (`people.rs`, `sites.rs`)
+**Why does a building exist?** A town is founded where something is worth having: a river, a seam of stone, a harbour, a crossing. Its trade follows from that, its buildings from the trade, and its satellites (farm, mill, quarry, beacon, graves) serve it. Then its years are played out: fire, flood, siege, new rulers, abandonment. Each event changes the buildings, and nothing but the buildings tells you of it. (`people.rs`, `town.rs`)
 
 **What is allowed to be strange?** Two things, each with rules. Each world has one vanished people, the Makers, with one material and one geometry; their relics and tools are the only "magic". And living things may be unearthly as the world's strangeness rises. There are no jokes standing in fields.
 
 **What should a rolled world change?** Things you notice from the first hill: relief, cliffs, warmth, wet, sea, how many people, how old, how strange. All are in the address, so a world can be shared. (`laws.rs`)
 
-**Do puzzles belong?** Each is a working part of its place: a mill's sluices, a barrow's wheels or inscription, an observatory's mirrors. The last three come from a generator that makes candidates at random and solves them by search. Wheels are scored on how often the right move looks wrong, mirrors on how few settings work, and the best of many is kept. An inscription must have exactly one answer. None blocks a road. (`puzzle.rs`)
+**Do puzzles belong?** Each is a working part of its place: a mill's sluices, a barrow's wheels, an observatory's mirrors. The last two come from a generator that makes candidates at random and solves them by search. Wheels are scored on how often the right move looks wrong, mirrors on how few settings work, and the best of many is kept. None blocks a road. (`puzzle.rs`)
 
 **How can it look rich and stay quick?** A plain wall is one block whose stones are drawn by the shader; only stones that stand out are real. All blocks share one small mesh. Far away the small ones are not drawn and the rest lose their bevels.
 
@@ -29,3 +29,36 @@ Questions asked while building, and what was decided. If you disagree with an an
 - *Do not litter.* What is allocated every frame comes back as a pause every second or so. Search and sort a few times a second, not sixty.
 
 `tests/frames.py` walks through a town, runs across country and travels, and says how long each frame kept the thread and what the worst ones were doing. Run it before and after. (`land.js`, `shape.js`, `climber/src/endless/ground.ts`)
+
+## How everything people build is made
+
+**Why a grammar?** So that a town, a house, a window and the moulding over it are all made the same way, and can all be changed in the same place: `gen/src/world.grammar`. A rule is given a box of space, cuts it up, and hands the parts to other rules, until a part is one block. The file explains its own language at the top. A slip in it is reported with its line and what was probably meant, and `cargo test` checks it.
+
+```
+window_row: up { sill -, window_high across { ~ -, window_wide clear window, ~ - }, ~ - }
+pitch by town = 0.5..1.25 | 1* ?cold 1.0..1.5
+```
+
+**How can a people have a style, without a list of styles?** By habit. Every choice in the file has weights and every number has a range. The world bends all of them a little, from its seed. Each of its four peoples bends them again, hard; then the town, then the building. So a people has its own way with every rule, down to rules nobody has written yet. What is left over is settled piece by piece, which is why no two things are the same. `by people`, `by town` or `by building` after a rule's name settles it once for the whole of that: use it for what should match, such as a town's windows. How hard each level bends is in the four `level` lines.
+
+**How do I change…**
+
+| to change | edit |
+| --- | --- |
+| how different peoples are from each other, or houses in one town | the `level` lines |
+| street plans | `town` and `quarter`. `street`, `lane`, `square`, `plot`, `green` and `quay` are the pieces |
+| what kinds of house there are | `house_plan`. `body` is a part under one roof, `open_body` a porch, `yard` and `court` are open; tags such as `+wing` tell later rules what it is |
+| rooms, storeys | `inside`, `floors`, `storey` |
+| roofs | `main_roof`. A roof is a curve: each `leg` has a slope and a share of the way to the middle; `lift` breaks it to start again higher; `hip` is 0 for gables, 1 for none |
+| fronts | `opening` for what a bay can hold, `dress` for what runs the whole height, `head`, `surround`, `bars` for windows |
+| a people's emblem | `motif`, which is one square cut again and again in the same way |
+| what is in a room | `furnish`, then the room's own rule. `by_wall 1.2 1.9 0.35 shelf` finds a place for a shelf that size |
+| what things are made of | `walling`, `covering`, and the colour ranges after them |
+
+To add a kind of building, add a way to `house_plan`, and draw it with `cargo run --release --example look -- a.ppm Town 1,2,3 1`. To add a word that draws something new, add it to `VOCABULARY` and `Maker::word_` in `grow.rs`.
+
+**What is not in the grammar?** What has to be worked out rather than chosen. Which walls two rooms share, where a door can go, stairs that fit and leave headroom, and a place for a table that blocks nobody (`plan.rs`, `room.rs`): each is tried and checked, and thought out again if it shuts anything in. And what the years did: fire, siege stones, bricked-up doors (`town.rs`, `house.rs`).
+
+**How is a wall climbable?** About one stone to each square metre stands out far enough to hold, spread evenly. Those stones, and all that dresses a front, are for hands only, and never catch somebody falling. (`Kit::wall`)
+
+**How does the page know what a thing is?** Each block carries the number of its name, and the place's JSON lists the names as `pieces`: the rules that led to it, as `house/wing/roof/ridge`.

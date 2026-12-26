@@ -51,6 +51,45 @@ fn pieces_do_not_overlap() {
     for (k, (_, _, f)) in all.iter().enumerate() { let mut m = Maker::new(k as u32, f.habit.clone(), f.look.clone()); let pen = m.pen(); let l = lay(&mut m, "town", 43., k % 4, pen); let rects: Vec<_> = l.lots.iter().map(|l| l.r).chain(l.greens.iter().map(|g| g.0)).chain(l.ways.iter().map(|w| w.0)).collect(); assert_eq!(overlaps(&rects), 0); assert!(l.lots.len() >= 8, "only {} plots", l.lots.len()); assert!(l.ways.iter().any(|w| w.2 == "square")); }
 }
 
+/// Walks along some spots as a body with only its legs would: a box 0.56 wide and 1.75 high that steps up 0.42. Gives where it was stopped, and by what.
+fn walk(m: &Maker, way: &[[f32; 3]]) -> Result<(), String> {
+    let solid: Vec<_> = m.k.b.iter().filter(|b| (b.solid == 1 || b.solid == 3) && b.axis == 0).collect(); let mut at = way[0]; let r = 0.28;
+    for to in &way[1..] { let n = ((to[0] - at[0]).hypot(to[2] - at[2]) / 0.05).ceil().max(1.) as usize; let from = at;
+        for i in 1..=n { let t = i as f32 / n as f32; let (x, z) = (from[0] + (to[0] - from[0]) * t, from[2] + (to[2] - from[2]) * t); let near = |e: f32| solid.iter().filter(move |b| (b.p[0] - x).abs() < b.h[0] + e && (b.p[2] - z).abs() < b.h[2] + e);
+            let floor = near(r - 0.02).map(|b| b.p[1] + b.h[1]).filter(|y| *y < at[1] + 0.42).fold(-0.02, f32::max); let y = floor.max(at[1] - 0.25);
+            if let Some(b) = near(r - 0.02).find(|b| b.p[1] + b.h[1] > y + 0.43 && b.p[1] - b.h[1] < y + 1.75) { return Err(format!("at {x:.1} {y:.1} {z:.1} by {} {:.2?} {:.2?}", m.names.list[b.name()], b.p, b.h)); }
+            at = [x, y, z]; } }
+    let end = way.last().unwrap(); if (at[1] - end[1]).abs() > 0.3 { return Err(format!("came out at {:.1}, not {:.1}", at[1], end[1])); } Ok(())
+}
+
+#[test]
+fn every_way_is_clear() {
+    let all = folks(6); let (mut n, mut stuck) = (0, vec![]);
+    for k in 0..400 { let (_, _, f) = &all[k as usize % all.len()]; let mut m = Maker::new(k, f.habit.clone(), f.look.clone()); let b = raise(&mut m, f, ["house", "house", "hall", "farmhouse", "barn", "beacon", "keep"][k as usize % 7], if k % 7 == 6 { (30., 30.) } else if k % 7 == 5 { (5.6, 5.6) } else { size(k) }, k);
+        for w in &b.ways { n += 1; if let Err(e) = walk(&m, w) { stuck.push(format!("building {k}, {:.1?} to {:.1?}: {e}", w[0], w.last().unwrap())); } } }
+    println!("{} of {n} ways are blocked", stuck.len()); for s in stuck.iter().take(30) { println!("  {s}"); } assert!(stuck.len() * 200 < n);
+}
+
+/// Pairs of blocks with faces in the same plane, looking the same way and lying over one another: they would flicker.
+fn flickers(m: &Maker) -> Vec<(String, f32)> {
+    let mut by: BTreeMap<(usize, bool, i32), Vec<usize>> = BTreeMap::new(); let b = &m.k.b; let mut out = vec![];
+    for (i, q) in b.iter().enumerate() { if q.axis != 0 || q.ang != 0. { continue; } for ax in 0..3 { for up in [false, true] { let f = q.p[ax] + if up { q.h[ax] } else { -q.h[ax] }; by.entry((ax, up, (f * 1000.).round() as i32)).or_default().push(i); } } }
+    for ((ax, up, f), v) in by { let plane = f as f32 / 1000.; if ax == 1 && !up && plane < 0.06 { continue; } for (k, i) in v.iter().enumerate() { for j in &v[k + 1..] { let (p, q) = (&b[*i], &b[*j]); if p.c == q.c && p.mat == q.mat || p.name() == q.name() && p.mat == q.mat { continue; }
+        let o = [1, 2].map(|e| { let a = (ax + e) % 3; let (lo, hi) = ((p.p[a] - p.h[a]).max(q.p[a] - q.h[a]), (p.p[a] + p.h[a]).min(q.p[a] + q.h[a])); (a, lo, hi) }); let area = (o[0].2 - o[0].1).max(0.) * (o[1].2 - o[1].1).max(0.); if area < 0.02 { continue; }
+        // hidden, if something covers the middle of where they meet
+        let mut c = [0f32; 3]; c[ax] = plane + if up { 0.004 } else { -0.004 }; for (a, lo, hi) in o { c[a] = (lo + hi) / 2.; } if b.iter().any(|z| (0..3).all(|a| (c[a] - z.p[a]).abs() < z.h[a])) { continue; }
+        let mut n = [m.names.list[p.name()].as_str(), m.names.list[q.name()].as_str()].map(|n| n.rsplit('/').take(2).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("/")); n.sort(); out.push((n.join(" on "), area)); } } }
+    out
+}
+
+#[test]
+fn nothing_flickers() {
+    let all = folks(6); let mut by: BTreeMap<String, (usize, f32)> = BTreeMap::new(); let n = 160;
+    for k in 0..n { let (_, _, f) = &all[k as usize % all.len()]; let mut m = Maker::new(k, f.habit.clone(), f.look.clone()); raise(&mut m, f, ["house", "house", "hall", "farmhouse", "barn"][k as usize % 5], size(k), k); for (name, area) in flickers(&m) { let e = by.entry(name).or_default(); e.0 += 1; e.1 += area; } }
+    let mut v: Vec<_> = by.into_iter().collect(); v.sort_by(|a, b| b.1 .1.total_cmp(&a.1 .1)); let sum: f32 = v.iter().map(|v| v.1 .1).sum(); println!("{:.2} square metres to a building", sum / n as f32); for (name, (n, a)) in v.iter().take(40) { println!("  {n:4} {a:7.2} {name}"); }
+    assert!(sum / (n as f32) < 1.5);
+}
+
 #[test]
 fn every_room_can_be_walked_to() {
     let all = folks(5); let (mut rooms, mut ways, mut worst, mut storeys) = (0, 0, vec![], 0);

@@ -12,7 +12,7 @@ pub enum Place { Outside, Yard(usize), Porch(usize), Room { body: usize, cell: u
 /// A way through a wall that runs along side `q` of something: its middle and half its width, along x or z, and a spot to stand on each side.
 #[derive(Clone, Copy)]
 pub struct Door { pub a: usize, pub b: usize, pub body: Option<usize>, pub cell: Option<usize>, pub q: usize, pub line: f32, pub u: f32, pub half: f32, pub f: usize, pub pa: Spot, pub pb: Spot }
-pub struct Stair { pub from: usize, pub to: usize, pub f: usize, /** each tread: where, and how high */ pub treads: Vec<(Rect, f32)>, pub holes: Vec<Rect>, pub foot: Spot, pub exit: Spot, /** the way up, with how high each turn is */ pub turns: Vec<[f32; 3]>, pub clear: [Rect; 2] }
+pub struct Stair { pub from: usize, pub to: usize, pub f: usize, /** each tread: where, and how high */ pub treads: Vec<(Rect, f32)>, pub holes: Vec<Rect>, pub foot: Spot, pub exit: Spot, /** the way up, with how high each turn is */ pub turns: Vec<[f32; 3]>, pub clear: [Rect; 3] }
 /// A stretch of one side of a body on one floor: from where to where, the body beyond it, and whether the wall there is this one's.
 #[derive(Clone, Copy)]
 pub struct Stretch { pub lo: f32, pub hi: f32, pub to: Option<usize>, pub mine: bool }
@@ -112,9 +112,9 @@ impl Plan {
         let half = d.half; if hi - lo < 2. * half + 0.1 { return false; }
         for i in 0..9 {
             let u = if i == 0 && d.a != 0 { (lo + hi) / 2. } else { m.k.g.r(lo + half + 0.04, hi - half - 0.04) };
-            let clear = strip(d.q, d.line, u - half - 0.05, u + half + 0.05, -thick - 0.75, 0.75);
+            let clear = strip(d.q, d.line, u - half - 0.18, u + half + 0.18, -thick - 0.75, 0.75);
             if !self.is_free(d.f, &clear) || (d.f == 0 && !self.is_free(0, &strip(d.q, d.line, u - half, u + half, 0., self.y[0] * 1.5))) { continue; }
-            self.doors.push(Door { u, pa: spot(d.q, d.line, u, -thick - 0.5), pb: spot(d.q, d.line, u, 0.5), ..d });
+            self.doors.push(Door { u, pa: spot(d.q, d.line, u, -thick - 0.5), pb: spot(d.q, d.line, u, if self.high(d.b) < self.y[0] - 0.2 && d.f == 0 { 0.5 + self.y[0] } else { 0.5 }), ..d });
             if ![d.a, d.b].iter().all(|i| self.ground(*i).map_or(true, |g| g.is_open())) { self.doors.pop(); continue; }
             self.busy[d.f].push(clear); return true;
         }
@@ -124,18 +124,18 @@ impl Plan {
     fn way_in(&mut self, m: &mut Maker, b: usize, f: usize, sides: &[usize]) -> bool {
         for &q in sides {
             if self.party[q] { continue; }
-            let r = self.rect(self.places[b]); let l = line(&r, q); let (mut lo, mut hi) = run(&r, q); let body = match self.places[b] { Place::Room { body, cell, .. } => { let i = self.inner(body, cell, 0); (lo, hi) = run(&i, q); if (line(&self.bodies[body].r, q) - l).abs() > 0.02 { continue; } Some(body) } _ => None };
+            let r = self.rect(self.places[b]); let l = line(&r, q); let (mut lo, mut hi) = run(&r, q); let body = match self.places[b] { Place::Room { body, cell, .. } => { let i = self.inner(body, cell, 0); (lo, hi) = run(&i, q); if (line(&self.bodies[body].r, q) - l).abs() > 0.02 { continue; } Some(body) } _ => { lo += 0.35; hi -= 0.35; None } };
             // nothing of the building's own may stand in front
             let front = strip(q, l, lo, hi, 0.05, 1.3); let mut free = vec![front]; for o in self.bodies.iter().map(|b| &b.r).chain(self.yards.iter().map(|y| &y.r)) { free = crate::room::cut(free, &strip(q, l, run(o, q).0, run(o, q).1, 0., if meets(&front, o, 0.) { 2. } else { -1. })); }
             free.sort_by(|a, b| (run(b, q).1 - run(b, q).0).total_cmp(&(run(a, q).1 - run(a, q).0)));
-            let Some(best) = free.iter().find(|s| meets(s, &strip(q, l, lo, hi, 1.2, 1.3), 0.)) else { continue }; let (lo, hi) = run(best, q); let half = if body.is_none() { 0.75 } else { DOOR };
+            let Some(best) = free.iter().find(|s| meets(s, &strip(q, l, lo, hi, 1.2, 1.3), 0.)) else { continue }; let (lo, hi) = run(best, q); let half = if body.is_none() { 0.8 } else { DOOR };
             if self.place_door(m, Door { a: b, b: 0, body, cell: None, q, line: l, u: 0., half, f, pa: [0.; 2], pb: [0.; 2] }, lo, hi, if body.is_some() { self.thick } else { 0.3 }) { let d = self.doors.last_mut().unwrap(); d.pb = spot(q, l, d.u, 1.1 + self.y[0]); return true; }
         }
         false
     }
     /// Between a yard and a porch there is no wall to go through.
     #[allow(clippy::too_many_arguments)]
-    fn gap(&mut self, m: &mut Maker, a: usize, b: usize, q: usize, lo: f32, hi: f32, f: usize) -> bool { let l = line(&self.rect(self.places[a]), q); self.place_door(m, Door { a, b, body: None, cell: None, q, line: l, u: 0., half: 0.6, f, pa: [0.; 2], pb: [0.; 2] }, lo, hi, 0.) }
+    fn gap(&mut self, m: &mut Maker, a: usize, b: usize, q: usize, lo: f32, hi: f32, f: usize) -> bool { let l = line(&self.rect(self.places[a]), q); self.place_door(m, Door { a, b, body: None, cell: None, q, line: l, u: 0., half: 0.8, f, pa: [0.; 2], pb: [0.; 2] }, lo + 0.35, hi - 0.35, 0.) }
 
     /// Joins every place on a floor to those already reached, wherever there is a wall between them to open. Gives those left out.
     fn spread(&mut self, m: &mut Maker, f: usize, reached: &mut Vec<usize>) -> Vec<usize> {
@@ -184,7 +184,7 @@ impl Plan {
             let size = |i: usize| { let r = self.rect(self.places[i]); (r[2] - r[0]) * (r[3] - r[1]) }; let Some(&to) = up.iter().min_by(|a, b| size(**a).total_cmp(&size(**b))) else { return }; tried.push(to);
             let Some(from) = below(to).filter(|b| reached.contains(b)) else { continue };
             if let Some(s) = self.stair(m, from, to, f) {
-                self.busy[f].extend(s.treads.iter().map(|t| t.0)); self.busy[f].push(s.clear[0]); self.busy[f + 1].extend(&s.holes); self.busy[f + 1].push(s.clear[1]);
+                self.busy[f].extend(s.treads.iter().map(|t| t.0)); self.busy[f].push(s.clear[0]); self.busy[f + 1].extend(&s.holes); self.busy[f + 1].extend(&s.clear[1..]);
                 self.stairs.push(s); reached.push(to); self.spread(m, f + 1, reached); tried.retain(|t| *t == to);
             }
         }
@@ -198,9 +198,11 @@ impl Plan {
     pub fn high(&self, i: usize) -> f32 { match self.places[i] { Place::Room { f, .. } => self.y[f], Place::Porch(_) => self.y[0], _ => 0. } }
     /// The floor of a place, with the stairs in it and what its doors keep open.
     pub fn ground(&self, i: usize) -> Option<Ground> {
-        let r = match self.places[i] { Place::Outside => return None, Place::Room { body, cell, f } => self.inner(body, cell, f), p => self.rect(p) }; let mut g = Ground::new(r, self.high(i), self.face, 0.2);
+        let r = match self.places[i] { Place::Outside => return None, Place::Room { body, cell, f } => self.inner(body, cell, f), p => { let mut r = self.rect(p); for q in 0..4 { let (l, (a, b)) = (line(&r, q), run(&r, q)); if self.bodies.iter().any(|o| !o.open && o.r != r && meets(&strip(q, l, a, b, 0., 0.1), &o.r, -0.02)) { continue; } match q { 0 => r[3] -= 0.3, 1 => r[2] -= 0.3, 2 => r[1] += 0.3, _ => r[0] += 0.3 } } r } }; let mut g = Ground::new(r, self.high(i), self.face, 0.2);
         for d in &self.doors { if d.a == i { g.ways.push(d.pa); } else if d.b == i { g.ways.push(d.pb); } else { continue; } g.open.push(strip(d.q, d.line, d.u - 0.6, d.u + 0.6, -1.15, 0.95)); }
-        for s in &self.stairs { if s.from == i { for t in &s.treads { g.take(t.0); } g.ways.push(s.foot); g.open.push(s.clear[0]); } if s.to == i { for h in &s.holes { g.take(*h); } g.ways.push(s.exit); g.open.push(s.clear[1]); } }
+        // the posts of its gates
+        for d in &self.doors { if d.a == i && d.body.is_none() { for u in [d.u - d.half + 0.09, d.u + d.half - 0.09] { let r = strip(d.q, d.line, u - 0.09, u + 0.09, -0.36, 0.); g.take(r); } } }
+        for s in &self.stairs { if s.from == i { for t in &s.treads { g.take(t.0); } g.ways.push(s.foot); g.open.push(s.clear[0]); } if s.to == i { for h in &s.holes { g.take(*h); } g.ways.push(s.exit); g.open.extend(&s.clear[1..]); } }
         Some(g)
     }
     fn stair(&self, m: &mut Maker, from: usize, to: usize, f: usize) -> Option<Stair> {
@@ -208,7 +210,7 @@ impl Plan {
         let rise = self.y[f + 1] - self.y[f]; let mut best: Option<(usize, Stair)> = None;
         for i in 0..24 {
             let start = 0.72 + if i < 8 { 0. } else { m.k.g.r(0., 1.8) }; let Some(s) = winding(room, rise, i % 4, i / 4 % 2 == 0, start) else { continue };
-            let ok = s.treads.iter().all(|t| self.is_free(f, &t.0)) && s.holes.iter().all(|h| self.is_free(f + 1, h)) && self.is_free(f + 1, &s.clear[1]) && !self.busy[f].iter().any(|b| meets(b, &s.clear[0], -0.3));
+            let ok = s.treads.iter().all(|t| self.is_free(f, &t.0)) && s.holes.iter().all(|h| self.is_free(f + 1, h)) && self.is_free(f + 1, &s.clear[1]) && self.is_free(f + 1, &s.clear[2]) && !self.busy[f].iter().any(|b| meets(b, &s.clear[0], -0.3));
             if ok && best.as_ref().map_or(true, |b| s.turns.len() < b.0) && self.takes(from, to, &s) { best = Some((s.turns.len(), Stair { from, to, f, ..s })); }
         }
         best.map(|b| b.1)
@@ -219,7 +221,7 @@ impl Plan {
 fn winding(r: Rect, rise: f32, corner: usize, right: bool, start: f32) -> Option<Stair> {
     const WIDE: f32 = 0.86; const TREAD: f32 = 0.27;
     let n = (rise / 0.205).ceil() as usize; let each = rise / n as f32; let (mut treads, mut turns, mut legs): (Vec<(Rect, f32)>, Vec<[f32; 3]>, Vec<usize>) = (vec![], vec![], vec![]);
-    let side = |leg: usize| if right { (corner + 4 - leg % 4) % 4 } else { (corner + leg) % 4 }; // which wall
+    let side = |leg: usize| if right { (corner + leg) % 4 } else { (corner + 4 - leg % 4) % 4 }; // which wall
     let len = |leg: usize| { let (a, b) = run(&r, side(leg)); b - a };
     // along a wall, `t` from the corner the climber comes from, `v` out from the wall into the room
     let place = |leg: usize, t0: f32, t1: f32, v0: f32, v1: f32| -> Rect { let q = side(leg); let (a, b) = run(&r, q); let forward = (q == 0 || q == 3) == right; let (u0, u1) = if forward { (a + t0, a + t1) } else { (b - t1, b - t0) }; strip(q, line(&r, q), u0, u1, -v1, -v0) };
@@ -236,7 +238,7 @@ fn winding(r: Rect, rise: f32, corner: usize, right: bool, start: f32) -> Option
     let ahead = len(leg) - t; let deep = if side(leg) % 2 == 0 { r[3] - r[1] } else { r[2] - r[0] };
     let exit = if ahead > 0.85 { place(leg, t + 0.1, t + 0.8, 0., WIDE) } else if deep > WIDE + 0.8 { place(leg, t - 0.62, t + 0.06, WIDE, WIDE + 0.8) } else { return None };
     let last = mid(treads.last().unwrap().0); turns.push([last[0], rise, last[1]]);
-    let mut holes: Vec<Rect> = vec![]; for l in 0..=leg { let under: Vec<&Rect> = treads.iter().zip(&legs).filter(|(t, g)| **g == l && t.1 > rise - 2.4 && t.1 < rise - 0.01).map(|(t, _)| &t.0).collect(); if under.is_empty() { continue; } let h = under.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]); holes.push(h); }
-    let e = mid(exit); if holes.iter().any(|h| meets(h, &exit, -0.03)) || treads.iter().any(|t| meets(&t.0, &below, -0.03)) { return None; }
-    Some(Stair { from: 0, to: 0, f: 0, treads, holes, foot, exit: e, turns, clear: [below, exit] })
+    let mut holes: Vec<Rect> = vec![]; for l in 0..=leg { let under: Vec<&Rect> = treads.iter().zip(&legs).filter(|(t, g)| **g == l && t.1 > rise - 2.7 && t.1 < rise - 0.01).map(|(t, _)| &t.0).collect(); if under.is_empty() { continue; } let h = under.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]); holes.push(h); }
+    let e = mid(exit); let beyond = place(leg, t, (t + 0.36).min(len(leg)), 0., WIDE); if holes.iter().any(|h| meets(h, &exit, -0.03)) || treads.iter().any(|t| meets(&t.0, &below, -0.03)) { return None; }
+    Some(Stair { from: 0, to: 0, f: 0, treads, holes, foot, exit: e, turns, clear: [below, exit, beyond] })
 }

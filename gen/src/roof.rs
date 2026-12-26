@@ -3,7 +3,7 @@
 use crate::grow::{Call, Maker, Pen, Space};
 use crate::kit::*;
 use crate::mesh::mul;
-use crate::noise::{mix, noise};
+use crate::noise::mix;
 use crate::people::*;
 
 /// What the roof meets on a side: nothing, a wall it stops against, or another roof as high, which it runs into.
@@ -55,7 +55,7 @@ pub fn cover(m: &mut Maker, pen: Pen, shape: &Shape, at: Site) -> f32 {
 }
 
 fn terrace(m: &mut Maker, pen: Pen, at: &Site) -> f32 {
-    for q in 0..4 { if at.edges[q] == Edge::Free { let s = Space::over(at.r, at.y, 1.1, q); m.grow("parapet", s.part(0., 0., s.d - 0.3, s.w, 1.1, 0.3), pen); } }
+    for q in 0..4 { if at.edges[q] == Edge::Free { let s = Space::over(at.r, at.y, 1.1, q); let e = |k: usize| if q % 2 == 1 && at.edges[(q + k) % 4] == Edge::Free { 0.3 } else { 0. }; let (l, r) = (e(3), e(1)); m.grow("parapet", s.part(l, 0., s.d - 0.3, s.w - l - r, 1.1, 0.3), pen); } }
     at.y
 }
 
@@ -78,7 +78,7 @@ fn domes(m: &mut Maker, pen: Pen, shape: &Shape, at: &Site) -> f32 {
 /// Readies the kit with what the roof is covered in.
 fn covering(m: &mut Maker, pen: Pen, wall: bool, x: f32, z: f32) -> bool {
     let k = m.k.g.r(0.87, 1.1) * pen.tone; let (mat, c) = if wall { (m.look.wall, m.look.wallc) } else { (m.look.roofm, m.look.roofc) }; m.k.of(mat, mul(c, k)); m.k.name = pen.path as usize;
-    m.decay.ruin <= 0. || (noise(m.decay.seed ^ 3, x as f64 * 0.4, z as f64 * 0.4) > -0.05 && m.decay.stands(x, z) > m.decay.tall) && m.decay.ruin < 0.75
+    m.decay.ruin <= 0. || m.decay.stands(x, z) > m.decay.tall
 }
 
 /// One row of tiles or stones over the wall `p`, from u0 to u1 along it and s0 to s1 in from it, rising from y0 to y1.
@@ -143,7 +143,7 @@ fn shed(m: &mut Maker, pen: Pen, shape: &Shape, at: Site) -> f32 {
     let (right, left) = (over(1), over(3)); let top = legs.iter().map(|l| l.y1).fold(0., f32::max);
     plane(m, pen, shape, &legs, &at, q, &|_| (-left, s.w + right));
     for (k, low_left) in [(1, true), (3, false)] { gable(m, pen, shape, &legs, &at, (q + k) % 4, s.d, s.d, Some(low_left)); }
-    if at.edges[(q + 2) % 4] == Edge::Free && top > 0.2 { covering(m, pen, true, 0., 0.); m.k.span(s.at(0., 0., 0.), s.at(s.w, top - 0.02, 0.25)); }
+    if at.edges[(q + 2) % 4] == Edge::Free && top > 0.2 { covering(m, pen, true, 0., 0.); m.k.span(s.at(0.3, 0., 0.004), s.at(s.w - 0.3, top - 0.02, 0.25)); }
     at.y + top
 }
 

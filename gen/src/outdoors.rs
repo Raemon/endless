@@ -57,8 +57,8 @@ pub fn quarry(b: &mut B, p: &mut Place) { // a face cut back in benches, with th
 
 pub fn beacon(b: &mut B, p: &mut Place) {
     let f = &p.st.founders; b.as_folk(f); let state = State { ruin: p.gone * 0.7, lived: false, ..Default::default() };
-    let done = b.build(&Job { plot: [-2.8, -2.8, 2.8, 2.8], face: 0, rule: "beacon", tags: &["main"], low: f, high: f, state, party: [false; 4], seed: p.s.seed });
-    if p.gone < 0.3 { let pen = b.m.pen(); b.grow("brazier", Space::over([-0.6, -0.6, 0.6, 0.6], done.top, 0.6, 0), pen); if p.lived { b.flame([0., done.top + 0.55, 0.], 1.5); } }
+    let done = b.build(&Job { plot: [-2.8, -2.8, 2.8, 2.8], face: 0, rule: "beacon", tags: &[], low: f, high: f, state, party: [false; 4], seed: p.s.seed });
+    if p.gone < 0.3 { let pen = b.m.pen(); b.grow("brazier", Space::over([-0.6, -0.6, 0.6, 0.6], done.deck, 0.6, 0), pen); if p.lived { b.flame([0., done.deck + 0.55, 0.], 1.5); } }
     if (p.i, p.j) != (0, 0) { return; }
     let pen = b.m.pen(); let pen = b.m.tagged(pen, &["lived"]); b.grow("table", Space::over([5.4, 0.6, 6.6, 1.4], 0., 0.76, 0), pen);
     b.gift_on_plinth([-6., 0., 1.], 0, p.pale, p.acc); b.person(5., 5., PI); b.hot("rest", [6., 0.9, 1.], 3., "Rest here", "");

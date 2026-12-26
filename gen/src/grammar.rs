@@ -23,7 +23,7 @@ pub struct Num { pub amount: Amount, pub part: Whole }
 
 enum Cond { Tag(Tags, bool), Measure(usize, bool, f32) }
 enum Body { Terms(Vec<Term>), Value(Num), Name(String, Tags) }
-struct Alt { weight: f32, conds: Vec<Cond>, body: Body, key: u32 }
+struct Alt { weight: f32, /** with a condition and no weight: whenever it fits, it is taken */ must: bool, conds: Vec<Cond>, body: Body, key: u32 }
 struct Rule { name: String, line: usize, by: Option<usize>, alts: Vec<usize>, valued: bool }
 struct Level { name: String, bend: f32, leave: f32 }
 
@@ -198,7 +198,7 @@ impl Reader<'_> {
         if from == self.i { return self.wrong("there is nothing between two '|'. Write '-' for nothing"); }
         // known by what it says, so that adding another beside it changes no other choice
         let key = self.t[after..self.i].iter().fold(text_hash(&self.rule), |h, t| h.rotate_left(5) ^ text_hash(&t.text));
-        self.g.alts.push(Alt { weight, conds, body, key });
+        self.g.alts.push(Alt { weight, must: !weighed && !conds.is_empty(), conds, body, key });
         Ok(self.g.alts.len() - 1)
     }
 }
@@ -284,7 +284,8 @@ impl Habit {
         let r = &self.g.rules[rule]; let level = r.by.unwrap_or(usize::MAX).min(self.levels.len() - 1); let w = &self.levels[level].weights;
         let fits = |a: &Alt| a.conds.iter().all(|c| match *c { Cond::Tag(t, want) => (tags & t != 0) == want, Cond::Measure(m, more, x) => (size[m] > x) == more });
         let mut own; let g = if r.by.is_some() { own = Rng::new(hash(self.levels[level].seed, rule as i32, deep as i32, 602) ^ text_hash(&r.name)); &mut own } else { g };
-        let all = r.alts.iter().copied().filter(|i| fits(&self.g.alts[*i])); let sum: f32 = all.clone().map(|i| w[i]).sum();
+        let must = r.alts.iter().any(|i| self.g.alts[*i].must && fits(&self.g.alts[*i]));
+        let all = r.alts.iter().copied().filter(|i| self.g.alts[*i].must == must && fits(&self.g.alts[*i])); let sum: f32 = all.clone().map(|i| w[i]).sum();
         let mut t = g.f() * sum; let mut last = None;
         for i in all { if w[i] > 0. { last = Some(i); t -= w[i]; if t <= 0. { break; } } }
         last

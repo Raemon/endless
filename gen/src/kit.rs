@@ -6,6 +6,7 @@ use crate::people::*;
 
 #[derive(Clone, Copy)]
 pub struct Block { pub p: V3, pub h: V3, pub mat: usize, pub c: V3, pub glow: f32, pub axis: usize, pub ang: f32, pub solid: usize, /** which faces the sky cannot reach: 0 none, 1 all, 2 those toward +, 3 those toward - of its thin side; and 4 times the number of its name */ pub room: usize }
+impl Block { /** the number of its name */ pub fn name(&self) -> usize { self.room / 4 } }
 /// Solid all through; only to hands and feet, so it never catches a body; solid with nothing to hold; not solid.
 pub const BODY: usize = 1; pub const HAND: usize = 2; pub const SMOOTH: usize = 3; pub const AIR: usize = 0;
 
@@ -56,7 +57,7 @@ impl Kit {
             for h in inside.iter().copied().map(Some).chain([None]) { let top = h.map_or(y1, |h| h.y0); if top - y > 0.02 { self.panel(&at, a, b, y, top, t, cw, ch, wear); } if let Some(h) = h { if h.blocked { let (c, m) = (self.c, self.mat); self.of(RUBBLE, mul(c, 0.8)).span(at(a, h.y0, -t * 0.8), at(b, h.y1, t * 0.6)); self.of(m, c); } y = h.y1; } } }
         self.room = was;
         // stones that have worked out, or were left out for a scaffold: one to each square metre of wall, so an arm's reach of it always has something to hold
-        if s.proud <= 0. { return; } let patch = mix(1.08, 0.88, smooth(0.05, 0.3, s.proud)); let (lo, hi) = (y0 + 0.3, y1 - 0.1); let (nu, ny) = (((u1 - u0) / patch).ceil(), ((hi - lo) / patch).ceil().max(0.));
+        if s.proud <= 0. { return; } let patch = mix(1.12, 0.95, smooth(0.05, 0.3, s.proud)); let (lo, hi) = (y0 + 0.3, y1 - 0.1); let (nu, ny) = (((u1 - u0) / patch).ceil(), ((hi - lo) / patch).ceil().max(0.));
         for i in 0..(nu * ny) as usize { let (pu, py) = (i as f32 % nu, (i as f32 / nu).floor());
             // another place in the same patch, if an opening is in the way of the first
             let spot = (0..4).find_map(|_| { let row = (mix(lo, hi, (py + self.g.f()) / ny) / ch).floor(); let k = (mix(u0, u1, (pu + self.g.f()) / nu) / cw).floor(); let (a, b) = ((k + 0.5 * (row.rem_euclid(2.))) * cw, (k + 1. + 0.5 * (row.rem_euclid(2.))) * cw); let (a, b) = (a.max(u0), b.min(u1)); let y = row * ch;
