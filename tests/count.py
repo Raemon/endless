@@ -1,6 +1,7 @@
-"""Counts draws, triangles and memory in a town and four places in the country, looking eight ways from each. python3 count.py"""
+"""Counts draws, triangles and memory in a town and four places in the country, looking eight ways from each. python3 count.py [preset]"""
 from browser import *
 t=T(7,480,300,init="window.gl={on:true};for(const k of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced'])WebGL2RenderingContext.prototype[k]=function(){}"); t.go(); t.ev("walk.limb.die=()=>{}")
+if len(sys.argv)>1: t.ev("walk.choosePreset('%s')"%sys.argv[1])
 town="""let s=null;for(let r=0;r<20&&!s;r++)for(let i=-r;i<=r&&!s;i++)for(let j=-r;j<=r&&!s;j++)if(Math.max(Math.abs(i),Math.abs(j))===r&&Gen.kind(i,j)===2){const q=(await Gen.ask('site',i,j)).json;if(q.alive)s=q}"""
 def at(name,dx,dz):
     t.g.evaluate("async([dx,dz])=>{"+town+"await walk.travel(s.x+dx,s.z+dz)}",[dx,dz]); t.load(25)

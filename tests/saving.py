@@ -6,7 +6,7 @@ was=t.ev("[walk.me.x,walk.me.z]"); READY="document.getElementById('go')&&!docume
 def again(): t.g.wait_for_function(READY,timeout=90000,polling=200); t.g.wait_for_timeout(300)
 t.g.reload(); again(); at=t.ev("[walk.me.x,walk.me.z]"); assert math.dist(was,at)<5 and t.ev("walk.bag.items.join()+' '+walk.bag.worn.waist")=='3 1'; print('came back:',t.ev("document.getElementById('go').textContent"),t.ev("document.getElementById('wname').textContent"),t.ev("location.hash"))
 t.ev("document.getElementById('new').click()"); t.g.wait_for_timeout(500); name=t.ev("document.getElementById('wname').textContent"); t.ev("(()=>{const e=document.getElementById('law7');e.value=95;e.dispatchEvent(new Event('input'))})()"); t.g.wait_for_timeout(500)
-print('rolled:',name,'|',t.ev("document.getElementById('wsay').textContent"),'|',t.ev("document.getElementById('go').textContent"))
+print('rolled:',name,'|',t.ev("document.getElementById('go').textContent"))
 with t.g.expect_navigation(): t.ev("document.getElementById('go').click()")
 again(); print('went there:',t.ev("document.getElementById('wname').textContent")==name,t.ev("location.hash"),'carrying',t.ev("walk.bag.items.length"))
 

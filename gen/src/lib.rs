@@ -165,8 +165,9 @@ fn crags(w: &mut World, ps: &[Point], (x0, z0, step, n): (f64, f64, f64, usize),
     s.txt += "]}";
 }
 
-/// One plant or loose stone: vertices as grow::Green lays them out in buffer 0, corners in index buffer 0, its thickness to bump into in buffer 1.
-#[no_mangle] pub extern "C" fn species(i: i32, j: i32, slot: usize, one: usize) { let s = st(); let r = s.w.region(i, j); let m = flora::individual(&r, slot, one); s.f[0] = m.v; s.idx[0] = m.i; s.f[1] = vec![flora::radius(&r, slot)]; }
+/// One plant or loose stone: vertices as grow::Green lays them out in buffer 0, corners in index buffer 0, its thickness to bump into and how far up it is bare in buffer 1,
+/// and what it is called. `share` is how much of its leaves to make.
+#[no_mangle] pub extern "C" fn species(i: i32, j: i32, slot: usize, one: usize, share: f32) { let s = st(); let r = s.w.region(i, j); let m = flora::individual(&r, slot, one, share); s.f[0] = m.v; s.idx[0] = m.i; s.f[1] = vec![flora::radius(&r, slot), flora::bare(&r, slot)]; s.txt = flora::called(&r, slot, one); }
 /// The leaves and flowers of a kind, drawn as spray::bake says, from size `first` down.
 #[no_mangle] pub extern "C" fn leaves(i: i32, j: i32, slot: usize, kin: usize, first: usize) { let s = st(); let r = s.w.region(i, j); s.b = spray::bake(&flora::species(&r, slot, kin).drawing, 512, first); }
 /// A round stone, about its middle.

@@ -1,25 +1,34 @@
 // The stage: renderer, light rig, and the country itself, streamed in ever larger squares out to the horizon.
 const $ = i => document.getElementById(i), { sin, cos, abs, min, max, hypot, PI, floor, round, atan2, exp, random, sqrt, ceil } = Math;
 const clamp = (x, a, b) => min(b, max(a, x)), mix = (a, b, t) => a + (b - a) * t, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const cap = s => s[0].toUpperCase() + s.slice(1), pick = a => a[floor(random() * a.length)], angTo = (a, b) => atan2(sin(b - a), cos(b - a)), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, touch = matchMedia('(pointer:coarse)').matches;
-const CH = 96, CELL = 210, LEVELS = touch ? 6 : 7;
+const pick = a => a[floor(random() * a.length)], angTo = (a, b) => atan2(sin(b - a), cos(b - a)), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const CH = 96, CELL = 210;
 document.body.classList.toggle('touch', touch);
 
 const cv = $('view'), R = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' });
-let ratio = min(devicePixelRatio || 1, touch ? 1 : 1.35);
 R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.info.autoReset = false;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, .07, 9000);
 cam.rotation.order = 'YXZ'; scene.add(cam);
-const SPAN = [26, 105, 620], lamps = SPAN.map((r, i) => { const l = new THREE.DirectionalLight(0xffffff, 1); l.castShadow = true; l.shadow.mapSize.set(2048, 2048); l.shadow.autoUpdate = false; Object.assign(l.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: i === 2 ? 3000 : 900 }); scene.add(l, l.target); return l; });
+const span = [0, 0, 0], lamps = span.map((_, i) => { const l = new THREE.DirectionalLight(0xffffff, 1); l.castShadow = true; l.shadow.autoUpdate = false; Object.assign(l.shadow.camera, { near: 1, far: i === 2 ? 3000 : 900 }); scene.add(l, l.target); return l; });
+function shades() {
+  const n = min([1024, 2048, 4096, 4096][Q.shadow], R.capabilities.maxTextureSize); U.uTexel.value = 1 / n; U.uSoft.value = Q.shadow > 2 ? 2 : 1;
+  lamps.forEach((l, i) => { const r = span[i] = [26, 105, 620][i] * Q.shade, s = l.shadow; Object.assign(s.camera, { left: -r, right: r, top: r, bottom: -r }).updateProjectionMatrix(); if (s.mapSize.x !== n) { s.mapSize.set(n, n); s.map?.dispose(); s.map = null; } l.due = s.needsUpdate = true; });
+}
+shades();
 /* Which of the three shadow maps a thing is drawn into. Unless told, all of them; the widest shows nothing smaller than a tree. */
 const SEEN = 32, castsIn = (o, ...maps) => { o.layers.mask = maps.reduce((m, i) => m | 2 << i, SEEN); return o; }; cam.layers.mask = 1 | SEEN;
 { const draw = R.shadowMap.render; R.shadowMap.render = (lights, sc, c) => { const was = c.layers.mask; for (const l of lights) if (l.shadow.needsUpdate) { c.layers.mask = 1 | 2 << lamps.indexOf(l); draw.call(R.shadowMap, [l], sc, c); } c.layers.mask = was; }; }
 /** For what never moves within its parent: three.js need not work out its place again every frame. */
 const still = o => { o.updateMatrix(); o.matrixAutoUpdate = false; return o; };
 scene.add(sky, Air.o);
-const grass = [makeGrass(touch ? 18000 : 76000, 32, .5, .012, 0), makeGrass(touch ? 16000 : 80000, 88, .56, .026, 11), makeGrass(touch ? 10000 : 60000, 184, .62, .06, 34)]; scene.add(...grass);
-const size = () => { const w = innerWidth, h = innerHeight; R.setPixelRatio(ratio); R.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 74 : 58; cam.updateProjectionMatrix(); Film.size(w * ratio, h * ratio); const px = h * ratio * .5 / Math.tan(cam.fov * PI / 360); Air.u.uPx.value = px; puffMat.uniforms.px.value = px; };
-addEventListener('resize', size); size();
+const PLOTS = [[76000, 32, 0], [80000, 88, 11], [60000, 184, 34]], grass = [makeGrass(.5, .012), makeGrass(.56, .026), makeGrass(.62, .06)]; scene.add(...grass); // blades, metres across, and the hole for the ring inside
+let PN = 96; // the grass's map of the ground is this many cells across, two metres each
+const mow = () => { const d = Q.meadow; PLOTS.forEach(([n, L, hole], i) => grass[i].mow(round(n * Q.grass * d * d), L * d, hole * d)); PN = d > 1 ? 2 * ceil(d * 46 + 2) : 96; }; mow();
+/** As sharp as asked for, short of what would fill a graphics card. */
+const size = () => { const w = innerWidth, h = innerHeight, ratio = min(Q.scale * (devicePixelRatio || 1), sqrt((touch ? 6e6 : 17e6) / (w * h)), R.capabilities.maxTextureSize / max(w, h)); R.setPixelRatio(ratio); R.setSize(w, h, false); cam.aspect = w / h; cam.fov = Q.fov + (w < h ? 16 : 0); cam.updateProjectionMatrix(); Film.size(w * ratio, h * ratio); const px = h * ratio * .5 / Math.tan(cam.fov * PI / 360); Air.u.uPx.value = px; puffMat.uniforms.px.value = px; };
+addEventListener('resize', () => due.add(redraw)); size();
+/** How far the eye can see: past the last squares. */
+const horizon = () => { cam.far = 9000 * 2 ** max(-1, Q.view - 7); cam.updateProjectionMatrix(); }; horizon();
 
 /* ---- Where things are. Positions are absolute doubles; the scene is drawn relative to a moving origin so far away is as crisp as near. ---- */
 const org = { x: 0, z: 0 }, placed = new Set(), slid = new Matrix4();
@@ -32,7 +41,7 @@ const wrapTo = (v, n) => ((v % n) + n) % n;
 function rebase(x, z, walked) {
   const wasX = org.x, wasZ = org.z; org.x = round(x / 96) * 96; org.z = round(z / 96) * 96; const dx = wasX - org.x, dz = wasZ - org.z;
   for (const o of placed) { o.position.set(o.userData.a[0] - org.x, o.position.y, o.userData.a[1] - org.z); if (!o.matrixAutoUpdate) o.updateMatrix(); }
-  U.uOrg.value.set(wrapTo(org.x, 3072 * 44), wrapTo(org.z, 3072 * 44)); if (patchAt) U.uPatch.value.set(patchAt.x - org.x, patchAt.z - org.z, 2, PN); for (const v of groves.values()) v.due = true;
+  U.uOrg.value.set(wrapTo(org.x, 3072 * 44), wrapTo(org.z, 3072 * 44)); if (patchAt) U.uPatch.value.set(patchAt.x - org.x, patchAt.z - org.z, 2, patchAt.n); for (const v of groves.values()) v.due = true;
   lamps.forEach(l => { if (!walked) l.due = true; l.shadow.matrix.multiply(slid.makeTranslation(-dx, 0, -dz)); }); // the shadows already drawn are still right, only somewhere else
 }
 
@@ -40,10 +49,10 @@ function rebase(x, z, walked) {
 const nodes = new Map(), kinds = new Map(); let epoch = 0, inflight = 0, trunks = [], trunkAt = '', trunkDue = false;
 const nid = (l, x, z) => l + ':' + x + ':' + z, side = l => CH * 2 ** l;
 const away = (l, x, z) => { const s = side(l), dx = max(x * s - me.x, 0, me.x - (x + 1) * s), dz = max(z * s - me.z, 0, me.z - (z + 1) * s); return hypot(dx, dz); };
-const splits = (l, x, z) => l > 0 && away(l, x, z) < side(l) * (l === 1 ? .6 : 1.1);
+const splits = (l, x, z) => l > 0 && away(l, x, z) < side(l) * (l === 1 ? .6 * Q.trees : 1.1 * Q.land); // the closest squares have real trees in them
 let want = [];
 function survey() {
-  want = []; const seen = new Set(), T = LEVELS - 1, s = side(T), cx = floor(me.x / s), cz = floor(me.z / s), roots = [];
+  want = []; const seen = new Set(), T = Q.view - 1, s = side(T), cx = floor(me.x / s), cz = floor(me.z / s), roots = [];
   const visit = (l, x, z) => { const k = nid(l, x, z); seen.add(k); const n = nodes.get(k); if (!n) want.push({ l, x, z, k, p: away(l, x, z) / side(l) - l * .9 + (l === 0 && away(0, x, z) < 40 ? -9 : 0) }); if (splits(l, x, z)) for (let q = 0; q < 4; q++) visit(l - 1, x * 2 + (q & 1), z * 2 + (q >> 1)); };
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { roots.push([cx + i, cz + j]); visit(T, cx + i, cz + j); }
   want.sort((a, b) => a.p - b.p);
@@ -65,10 +74,14 @@ async function load({ l, x, z, k }) {
   const grp = new THREE.Group(), m = new THREE.Mesh(g, M.land); m.receiveShadow = l < 4; m.castShadow = l < 4; grp.add(still(m));
   if (r.pool) { const w = new THREE.BufferGeometry(), b = new THREE.InterleavedBuffer(r.water, 6); w.setAttribute('position', new THREE.InterleavedBufferAttribute(b, 3, 0)); w.setAttribute('aD', new THREE.InterleavedBufferAttribute(b, 3, 3)); w.setIndex(new THREE.BufferAttribute(r.widx, 1)); w.boundingSphere = ballOf(r.pool); const q = new THREE.Mesh(w, waterMat); q.renderOrder = 2; grp.add(still(q)); }
   n.blocks = r.blocks.map(blockMesh); for (const b of n.blocks) { b.mesh.castShadow = l === 0; b.rock = true; grp.add(still(b.mesh)); }
-  n.stands = r.stands; grp.visible = false; still(put(grp, x * s, 0, z * s)); n.g = grp; lies[l].set(lieAt(x, z), { x: x * s, z: z * s, step: s / 48, h: r.pos, lie: r.lie }); surveyT = 0; plant(n); if (l === 0) trunkDue = true;
+  n.stands = r.stands; grp.visible = false; still(put(grp, x * s, 0, z * s)); n.g = grp; lies[l].set(lieAt(x, z), { x: x * s, z: z * s, step: s / 48, h: r.pos, lie: r.lie, mat: r.mat }); surveyT = 0; plant(n); if (l === 0) trunkDue = true;
 }
 /* Plants belong to the square they stand on: real trees up close, their portraits beyond. */
-function kindOf(i, j, slot, one) { const k = `${i},${j},${slot},${one}`; let s = kinds.get(k); if (!s) { kinds.set(k, s = { uses: 0, near: 0, k, i, j, slot, kin: slot < 3 ? 0 : one >> 1 }); s.ready = Gen.ask('species', i, j, slot, one).then(r => { s.geo = leafGeom(r); s.mean = r.mean; s.r = r.radius; s.top = r.hi[1]; return s; }); } return s; }
+function kindOf(i, j, slot, one) { const k = `${i},${j},${slot},${one}`; let s = kinds.get(k); if (!s) { kinds.set(k, s = { uses: 0, near: 0, k, i, j, slot, one, kin: slot < 3 ? 0 : one >> 1 }); s.ready = grown(s); } return s; }
+/** Grows it with as much leaf as is asked for now. Its picture, if it has one, stays: it is the same plant. */
+async function grown(s) { const share = s.share = leafShare(), r = await Gen.ask('species', s.i, s.j, s.slot, s.one, share); if (s.share !== share) return s.ready; const old = s.geo; s.geo = leafGeom(r); s.mean = r.mean; s.r = r.radius; s.bare = r.bare; s.called = r.called; s.top = r.hi[1]; if (old) { for (const v of groves.values()) if (v.s === s && v.im) { uproot(v); v.im = null; v.room = 0; v.due = true; } old.dispose(); } return s; }
+/** The setting for trees has changed: those in sight are grown again, and stand as they were until they have been. */
+function regrow() { surveyT = 0; const share = leafShare(); for (const s of kinds.values()) if (s.slot < 5 && s.share !== share) s.ready = grown(s); }
 async function plant(n) {
   for (const d of n.stands) {
     const s = d.kind = kindOf(d.i, d.j, d.slot, d.one), near = !n.l; s.uses++; n.uses.push(s); let leaf = null;
@@ -114,16 +127,16 @@ function gatherTrunks() {
   for (const n of nodes.values()) { if (n.l || !n.g || away(0, n.x, n.z) > 40) continue; const ox = n.x * CH, oz = n.z * CH; for (const { spots: p, slot, kind: s } of n.stands) { if (!p) continue; if (!s?.geo) { trunkDue = true; continue; } const rock = slot === 5; for (let q = 0; q < p.length; q += 4) { const x = ox + p[q], y = p[q + 1], z = oz + p[q + 2], size = p[q + 3]; if (abs(x - me.x) > 60 || abs(z - me.z) > 60 || (rock && size < .5)) continue; trunks.push(x, z, rock ? .82 * size : (s.r + .08) * size, y + (rock ? .62 * size : 9), y - (rock ? 1 : 0)); } } }
 }
 
-const PN = 96; let patchAt = null, patchBusy = false;
+let patchAt = null, patchBusy = false;
 async function patch() {
-  const x = floor(me.x / 2) * 2 - PN, z = floor(me.z / 2) * 2 - PN; if (patchBusy || (patchAt && hypot(patchAt.x - x, patchAt.z - z) < 9)) return;
-  patchBusy = true; const e = epoch, r = await Gen.ask('patch', x, z, 2, PN); patchBusy = false; if (e !== epoch) return;
-  for (const [u, a] of [[U.uPatchA, r.a], [U.uPatchB, r.b]]) { const t = u.value ||= new THREE.DataTexture(a, PN, PN, THREE.RGBAFormat, THREE.FloatType); t.image.data = a; t.needsUpdate = true; }
-  patchAt = { x, z }; U.uPatch.value.set(x - org.x, z - org.z, 2, PN);
+  const n = PN, x = floor(me.x / 2) * 2 - n, z = floor(me.z / 2) * 2 - n; if (patchBusy || (patchAt?.n === n && hypot(patchAt.x - x, patchAt.z - z) < 9)) return;
+  patchBusy = true; const e = epoch, r = await Gen.ask('patch', x, z, 2, n); patchBusy = false; if (e !== epoch) return;
+  for (const [u, a] of [[U.uPatchA, r.a], [U.uPatchB, r.b]]) { if (u.value?.image.width !== n) { u.value?.dispose(); u.value = new THREE.DataTexture(a, n, n, THREE.RGBAFormat, THREE.FloatType); } const t = u.value; t.image.data = a; t.needsUpdate = true; }
+  patchAt = { x, z, n }; U.uPatch.value.set(x - org.x, z - org.z, 2, n);
 }
 /* ---- What the ground is like. The squares already here know: the generator filled them in when it built them. Asking it again on this thread is for where there
    is no square yet, and is slow: it may have to found a town first. ---- */
-const lies = Array.from({ length: LEVELS }, () => new Map()), lieAt = (x, z) => x * 67108864 + z; let here = null;
+const lies = Array.from({ length: KNOBS.view[2] }, () => new Map()), lieAt = (x, z) => x * 67108864 + z; let here = null;
 /** The finest square over a spot, from level `from` to level `to`. */
 const lieOf = (x, z, from, to) => { if (here && !from && x >= here.x && z >= here.z && x < here.x + CH && z < here.z + CH) return here; for (let l = from; l <= to; l++) { const s = side(l), q = lies[l].get(lieAt(floor(x / s), floor(z / s))); if (q) { if (!l) here = q; return q; } } return null; };
 /** Height within a square, on the very triangles that are drawn. */
@@ -132,10 +145,13 @@ const hc = new Map(); const hp = (x, z) => { const k = x * 4194304 + z; let h = 
 /** Height of the ground as it is drawn close by. */
 function groundH(x, z) { const t = lieOf(x, z, 0, 0); if (t) return heightIn(t, x, z); const a = floor(x / 2) * 2, b = floor(z / 2) * 2, u = (x - a) / 2, v = (z - b) / 2, p = hp(a + 2, b), q = hp(a, b + 2); if (u + v < 1) { const o = hp(a, b); return o + u * (p - o) + v * (q - o); } const o = hp(a + 2, b + 2); return o + (1 - u) * (q - o) + (1 - v) * (p - o); }
 /** The same from however far: as fine as what has been loaded there. */
-const farH = (x, z) => { const t = lieOf(x, z, 0, LEVELS - 1); return t ? heightIn(t, x, z) : Gen.rough(x, z); };
+const farH = (x, z) => { const t = lieOf(x, z, 0, Q.view - 1); return t ? heightIn(t, x, z) : Gen.rough(x, z); };
 /** Where the water's surface is, or -999 on dry land. */
 function waterH(x, z) {
-  const t = lieOf(x, z, 0, 2); if (!t) return Gen.water(x, z); const w = t.lie, a = min(47, floor((x - t.x) / t.step)), b = min(47, floor((z - t.z) / t.step)), u = (x - t.x) / t.step - a, v = (z - t.z) / t.step - b, i = (a * 49 + b) * 6, A = w[i], B = w[i + 6], C = w[i + 294], D = w[i + 300], top = max(A, B, C, D);
+  const t = lieOf(x, z, 0, 2); return t ? waterIn(t, x, z) : Gen.water(x, z);
+}
+function waterIn(t, x, z) {
+  const w = t.lie, a = min(47, floor((x - t.x) / t.step)), b = min(47, floor((z - t.z) / t.step)), u = (x - t.x) / t.step - a, v = (z - t.z) / t.step - b, i = (a * 49 + b) * 6, A = w[i], B = w[i + 6], C = w[i + 294], D = w[i + 300], top = max(A, B, C, D);
   if (top < -900) return -999; let sum = 0, all = 0; const add = (l, k) => { if (l > top - 2 && (l !== 0 || top === 0)) { sum += l * k; all += k; } }; add(A, (1 - u) * (1 - v)); add(B, (1 - u) * v); add(C, u * (1 - v)); add(D, u * v); const l = all > 1e-6 ? sum / all : top; // a corner on dry land says 0, the sea's level
   return heightIn(t, x, z) < l ? l : -999;
 }
@@ -157,7 +173,7 @@ let settleT = 0; const SOLID = 34, SOFT = 60;
 /** Chooses how much of each square of blocks to draw, and which are close enough to matter to a body. */
 function settle(now) {
   if (!now && time < settleT) return; settleT = time + .2; let budget = now ? 999 : 1; const lamps_ = [];
-  const each = (b, shown) => { const d = reach(b); if (shown) { const k = d < (b.rock ? 26 : 38) ? 0 : 1; b.mesh.geometry = b.geo[k]; b.geo[k].instanceCount = b.rock || d < 60 ? b.all : d < 210 ? max(b.some, 1) : max(b.few, 1); if (!b.rock) b.mesh.castShadow = d < 420; }
+  const each = (b, shown) => { const d = reach(b); if (shown) { const far = Q.build, k = d < (b.rock ? 26 : 38) * far ? 0 : 1; b.mesh.geometry = b.geo[k]; b.geo[k].instanceCount = b.rock || d < 60 * far ? b.all : d < 210 * far ? max(b.some, 1) : max(b.few, 1); if (!b.rock) b.mesh.castShadow = d < 420 * far; }
     if (!b.boxes && d < SOLID) { if (budget-- > 0) harden(b); else settleT = time + .03; } else if (b.boxes && d > SOFT) { ground.take(b.boxes); b.boxes = null; } };
   for (const n of nodes.values()) if (n.l === 0) for (const b of n.blocks) each(b, n.g?.visible);
   for (const s of sites.values()) { if (!s.blocks) continue; for (const b of s.blocks) each(b, true); const near = hypot(s.x - me.x, s.z - me.z) < s.r + 30; if (near) for (const l of s.lights) { const d = hypot(l[0] - me.x, l[1] - me.y, l[2] - me.z); if (d < 26 && !l.off) lamps_.push([d, l]); }
@@ -180,7 +196,7 @@ function siteStream() {
 async function loadSite(i, j, k) {
   siteBusy++; const e = epoch, s = { i, j, wait: true, x: i * CELL, z: j * CELL }; sites.set(k, s); const r = await Gen.ask('site', i, j); siteBusy--; siteT = 0;
   if (e !== epoch || sites.get(k) !== s) return;
-  Object.assign(s, r.json, { wait: false, done: opened.has(k), sent: opened.has(k + 'sent') || job?.from === k, key: k, t: 0 });
+  Object.assign(s, r.json, { wait: false, done: opened.has(k), sent: opened.has(k + 'sent') || job?.from === k, key: k, t: 0, hots: r.json.hots.filter(h => h.act in VERB) });
   const grp = put(new THREE.Group(), s.x, s.y, s.z); s.grp = grp; s.named = {};
   for (const [i, p] of s.parts.entries()) { const g = madeGeom(r.parts[i]); let mat = ['run', 'legs', 'spring', 'vault', 'dial'].includes(p.n) ? M.wall : M.thing;
     if (p.n === 'stream') { const n = g.attributes.position.count, d = new Float32Array(n * 3); for (let q = 0; q < n; q++) { d[q * 3] = .7; d[q * 3 + 1] = sin(p.ry); d[q * 3 + 2] = cos(p.ry); } g.setAttribute('aD', new THREE.BufferAttribute(d, 3)); mat = waterMat; }
@@ -191,14 +207,14 @@ async function loadSite(i, j, k) {
   const o = []; for (const q of s.solids) { const [x, z, a, y0, y1] = q; for (const [i, j] of [[a * .95, a * .38], [a * .72, a * .72], [a * .38, a * .95]]) o.push(s.x + x - i, s.y + y0, s.z + z - j, s.x + x + i, s.y + y1, s.z + z + j, 1); } s.sol = new Float64Array(o);
   s.lights = []; const L = (x, y, z, c, r, k) => s.lights.push([s.x + x, s.y + y, s.z + z, c, r, k]); for (const [x, y, z, ...c] of r.panes) L(x, y + .15, z, c, 8, 1.5); for (const m of s.named.flame || []) L(m.position.x, m.position.y + .7, m.position.z, [1, .42, .12], 13, 3.4); if (s.maker) L(0, 3, 0, s.maker, 12, 1.1);
   s.doorAt = s.door && [s.x + s.door[0], s.y + s.door[1], s.z + s.door[2], s.x + s.door[3], s.y + s.door[4], s.z + s.door[5]];
-  s.people = []; for (const [x, z, ry, sd, lines] of s.folk) somebody(s.i, s.j, sd).then(g => { if (!s.grp) return; const m = new THREE.Mesh(g, M.thing); castsIn(m, 0, 1).castShadow = m.receiveShadow = true; m.position.set(x, 0, z); m.rotation.y = ry; grp.add(m); s.people.push({ m, ry }); const h = { act: 'talk', label: 'Talk', r: 3.4, d: lines, site: s, x: s.x + x, y: s.y + 1.3, z: s.z + z, p: [x, 1.3, z] }; s.hots.push(h); });
+  s.people = []; for (const [x, z, ry, sd] of s.folk) somebody(s.i, s.j, sd).then(g => { if (!s.grp) return; const m = new THREE.Mesh(g, M.thing); castsIn(m, 0, 1).castShadow = m.receiveShadow = true; m.position.set(x, 0, z); m.rotation.y = ry; grp.add(m); s.people.push({ m, ry }); });
   setup(s); if (s.sent) s.named.parcel?.forEach(m => { m.visible = false; });
 }
 function killSite(s) { s.blocks?.forEach(b => { b.mesh.removeFromParent(); softly(b); }); if (s.stone) ground.take(s.stone); if (s.doorBox) ground.take(s.doorBox); s.stone = s.doorBox = s.blocks = null; s.grp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); drop(s.grp); s.grp = null; }
 function setup(s) {
   const n = s.named;
   if (s.kind === 'Geyser') { s.jets = s.vents.map(v => { const m = plume(26, 1.2, 0xffffff); m.position.set(v[0], 0, v[1]); s.grp.add(m); return m; }); }
-  s.stacks = s.smokes.slice(0, 5).map(q => { const m = plume(12, .35, 0x8f8b86); m.position.set(...q); s.grp.add(m); return m; }); if (s.lock) startLock(s); if (s.light) startLight(s); if (s.words) startWords(s); if (s.works) startWorks(s);
+  s.stacks = s.smokes.slice(0, 5).map(q => { const m = plume(12, .35, 0x8f8b86); m.position.set(...q); s.grp.add(m); return m; }); if (s.lock) startLock(s); if (s.light) startLight(s); if (s.works) startWorks(s);
   if (n.flame) { s.smoke = plume(16, .5, 0x9a9690); s.smoke.position.set(n.flame[0].position.x, n.flame[0].position.y + .8, n.flame[0].position.z); s.grp.add(s.smoke); }
   if (s.done) finishLook(s);
 }

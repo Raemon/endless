@@ -2,7 +2,7 @@
 // It runs in the workers: gen.js hands them the source of `shaping`, so nothing in here can see the page, THREE, or anything outside it.
 const shaping = () => {
   /** What a block's packed number says; `sites::pack` in the generator writes it. */
-  const GLASS = 9, kindOf = k => ({ mat: k % 32, axis: Math.floor(k % 128 / 32), solid: Math.floor(k % 512 / 128) });
+  const GLASS = 9, kindOf = k => ({ mat: k % 32, axis: Math.floor(k % 128 / 32), solid: Math.floor(k % 512 / 128), piece: Math.floor(k / 2048) });
   /** A sphere round points that lie `step` numbers apart: middle xyz, radius. */
   const ball = (a, step) => {
     const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < a.length; i += step) for (let k = 0; k < 3; k++) { const v = a[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
@@ -63,8 +63,6 @@ const shaping = () => {
   };
   /** Panes of glass with a light behind them: where, and what colour. */
   const panes = b => { const o = []; for (let i = 0; i < b.length; i += 12) if (b[i + 11] >= 1 && kindOf(b[i + 7]).mat === GLASS) o.push([b[i], b[i + 1], b[i + 2], b[i + 8], b[i + 9], b[i + 10]]); return o; };
-  /** The specimen of a parcel that looks like what it is said to be: tools::parcel makes a box, a chest, a jar, a sack, a basket or a roll. */
-  const wrapped = (what, form) => { const k = [/parcel|letter|crate/, /box|tin/, /jar/, /sack/, /basket/, /bundle/].findIndex(r => r.test(what.split(' of ')[0])); return form - form % 6 + (k < 0 ? form % 6 : k); };
-  return { wrapped, ball, creased, plant, stands, squares, panes, kindOf };
+  return { ball, creased, plant, stands, squares, panes, kindOf };
 };
-const { kindOf: kindOfBlock, wrapped } = shaping();
+const kindOfBlock = shaping().kindOf;

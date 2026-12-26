@@ -16,7 +16,7 @@ const Gen = (() => {
         return { pos, nor: floats(1), water, idx: ints(0), widx: ints(1), mat: raw(), lie: floats(5), ball: shape.ball(pos, 3), pool: water.length ? shape.ball(water, 6) : null, stands: shape.stands(floats(3), lod, x * size, z * size), blocks: shape.squares(blocks, lod ? 96 : 32, [x * size, 0, z * size]) };
       },
       patch: (x, z, step, n) => (g.patch(x, z, step, n), { a: floats(0), b: floats(1) }),
-      species: (i, j, slot, one) => (g.species(i, j, slot, one), { ...shape.plant(floats(0), ints(0)), radius: floats(1)[0] }),
+      species: (i, j, slot, one, share) => { g.species(i, j, slot, one, share); const [radius, bare] = floats(1); return { ...shape.plant(floats(0), ints(0)), radius, bare, called: text().split('|') }; },
       leaves: (i, j, slot, kin, first) => (g.leaves(i, j, slot, kin, first), { px: raw() }),
       cobble: (i, j, seed) => (g.cobble(i, j, seed), { mesh: shape.creased(floats(0), .8) }),
       texture: k => (g.texture(k), { px: raw() }),
@@ -24,8 +24,7 @@ const Gen = (() => {
       site: (i, j) => {
         g.site(i, j); const json = JSON.parse(text()), mesh = floats(0), blocks = floats(1);
         for (const h of json.hots) if (h.act === 'errand') { g.errand(h.i ?? i, h.j ?? j, h.sd ?? json.seed, h.turn || 0); h.e = JSON.parse(text()); }
-        const e = json.hots.find(h => h.act === 'errand')?.e, parcel = e && (g.gift(8, shape.wrapped(e.what, json.seed % 99991), i, j), floats(0));
-        return { json, parts: json.parts.map(p => shape.creased(p.n === 'parcel' && parcel || mesh.subarray(p.o * 7, (p.o + p.c) * 7))), blocks: shape.squares(blocks, 24, [json.x, json.y, json.z]), panes: shape.panes(blocks) };
+        return { json, parts: json.parts.map(p => shape.creased(mesh.subarray(p.o * 7, (p.o + p.c) * 7))), blocks: shape.squares(blocks, 24, [json.x, json.y, json.z]), panes: shape.panes(blocks) };
       },
       errand: (i, j, seed, turn) => (g.errand(i, j, seed, turn), { errand: JSON.parse(text()) }),
       creature: (kind, seed, i, j) => (g.creature(kind, seed, i, j), { parts: four().map(p => shape.creased(p)) }),
@@ -43,7 +42,7 @@ const Gen = (() => {
   const bytes = Uint8Array.from(atob(GENERATOR_WASM), c => c.charCodeAt(0));
   const api = {}, waiting = new Map();
   let crew = [], local, next = 0;
-  /** What a world would be like: its name, a line about it, and its laws. Any law given as less than 0 is left to the seed. */
+  /** What a world would be like: its name and its laws. Any law given as less than 0 is left to the seed. */
   api.peek = async (seed, laws) => { const w = await (api.spare ||= wrap(bytes)); w.g.init(seed, ...laws); w.g.world(); return JSON.parse(w.text()); };
   api.start = async (seed, laws) => {
     const here = await wrap(bytes), g = here.g;
@@ -51,7 +50,6 @@ const Gen = (() => {
     api.height = g.height; api.water = g.water; api.rough = g.rough; api.kind = g.site_kind;
     api.spot = (x, z) => { g.spot(x, z); const f = new Float32Array(g.memory.buffer, g.fptr(1), 10); return { h: f[0], level: f[1], bank: f[2], fx: f[3], fz: f[4], temp: f[5], woods: f[6], slope: f[7], dx: f[8], dz: f[9] }; };
     api.mood = (x, z) => { g.mood(x, z); return JSON.parse(here.text()); };
-    api.errand = (i, j, s, turn) => { g.errand(i, j, s, turn); return JSON.parse(here.text()); };
     const body = `const shaping=${shaping},wrap=${wrap};let w;onmessage=async e=>{const{id,op,args,bytes}=e.data;if(bytes)w=await wrap(bytes);
       const r=w.run[op](...args);const t=new Set(),find=v=>{if(ArrayBuffer.isView(v))t.add(v.buffer);else if(v&&typeof v==='object')for(const q of Object.values(v))find(q)};find(r);postMessage({id,r},[...t])}`;
     local = here.run; // used if workers can't start

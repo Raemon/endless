@@ -24,6 +24,8 @@ const sheets = (() => {
    every limb is swung about where it joins the stem, made longer or shorter, let droop, or lost; the whole leans, and is of its own colour. ---- */
 const TELL = /* glsl */`vec2 leaning(vec3 o){ return (fract(o.x*vec2(57.,91.))-.5)*.13+vec2(.82,.57)*o.z*.2; }
 vec3 tinge(vec3 c,vec3 o){ float r=o.x; return c*(.76+.46*r)*mix(vec3(.93,1.,1.06),vec3(1.12,1.,.84),clamp(fract(r*7.)*.75+(o.y-.5)*.5,0.,1.)); }`;
+/** The same for those who ask where it is: how far a plant leans for each metre up. */
+const leanOf = (r, wind) => [((r * 57 % 1) - .5) * .13 + .82 * wind * .2, ((r * 91 % 1) - .5) * .13 + .57 * wind * .2];
 const GROWN = /* glsl */`attribute vec4 aC,aD,aP,own; ${TELL}
 vec3 grown(vec3 p,inout vec3 n){ if(aP.w<.01) return p; vec3 b=aP.xyz*128.,d=p-b; vec4 h=fract(sin((aP.w+own.x*3.)*vec4(127.1,311.7,74.7,269.5))*4375.85); float a=(h.x-.5)*1.4,c=cos(a),s=sin(a); d.xz=mat2(c,s,-s,c)*d.xz; n.xz=mat2(c,s,-s,c)*n.xz; d*=h.w<.02+.1*own.y*own.y?0.:mix(.82,1.18,h.y); d.y+=(h.z-.5)*.36*length(d.xz); return b+d; }`;
 /** Wind moves a plant as one gust front crossing the country, then flutters its leaves. */
@@ -54,8 +56,10 @@ M.leafShadow = new THREE.ShaderMaterial({ side: 2, uniforms: U, vertexShader: `$
 
 /** A plant as `plant` in shape.js packs it. */
 function leafGeom(q) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(q.pos, 3)); [['normal', q.nor, 4], ['uv', q.uv, 2], ['aC', q.leaf, 4], ['aD', q.other, 4], ['aP', q.limb, 4]].forEach(([n, a, c]) => g.setAttribute(n, new THREE.BufferAttribute(a, c, true))); g.setIndex(new THREE.BufferAttribute(q.idx, 1)); g.boundingBox = new THREE.Box3(new Vector3(...q.lo), new Vector3(...q.hi)); g.boundingSphere = ballOf(q.ball); g.userData.few = q.few; return g; }
-/** In all but the closest shadow map, half the leaves do. */
-const thinShadow = (im, few) => { im.onBeforeShadow = (r, o, c, eye, g) => { if (few && eye.right > SPAN[0]) g.setDrawRange(0, few); }; im.onAfterShadow = (r, o, c, eye, g) => { g.setDrawRange(0, Infinity); }; };
+/** What share of a plant's leaves is made, by the setting for trees. Fewer are larger, so each plant keeps its shape. */
+const leafShare = () => Q.trees < .8 ? .3 : Q.trees < 1 ? .38 : Q.trees < 1.25 ? .72 : 1;
+/** In all but the closest shadow map, half the leaves do; at the lowest setting, in none. */
+const thinShadow = (im, few) => { im.onBeforeShadow = (r, o, c, eye, g) => { if (few && (Q.shadow < 1 || eye.right > span[0])) g.setDrawRange(0, few); }; im.onAfterShadow = (r, o, c, eye, g) => { g.setDrawRange(0, Infinity); }; };
 
 /* ---- Far trees are photographs of the near ones, turned to face you. Every picture is a layer of one album, so that trees of every kind can be drawn at once:
    `at` is where one stands and how tall, `pic` its layer and the picture's half width, height and foot in metres, `own` as for the near ones but for its breadth. ---- */

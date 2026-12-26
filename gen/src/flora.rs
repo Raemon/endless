@@ -120,22 +120,36 @@ fn dress(r: &Region, s: Stock, tip: Tip, h: &Habit, odd: f32, slot: usize) -> Dr
 }
 
 /// One plant of a kind: the species' numbers, each bent a little for good.
-pub fn individual(r: &Region, slot: usize, one: usize) -> Green {
+pub fn individual(r: &Region, slot: usize, one: usize, share: f32) -> Green {
     if slot > 4 { return crate::rocks::boulder(r, one); }
     let (kin, me) = if slot < 3 { (0, one) } else { (one / EACH % KINS, one % EACH) }; let s = species(r, slot, kin); let own = Habit::new(s.habit.seed()).bend(me as u32, 1.);
     let mut p = s.plan.each(|k, x| x * (1. + 0.22 * (own.f(k) - 0.5))); p.stems = s.plan.stems; p.sweep = s.plan.sweep; p.bend = s.plan.bend * own.r("bend", 0.1, 1.9); p.lead = p.lead.min(1.); p.clear = p.clear.min(0.85); if s.dress.tip == Tip::Frond || s.stock == Spire { p.lead = s.plan.lead; }
     if s.stock == Fallen { return fallen(&s, p, own.seed()); }
-    Growth::new(p, &s.dress, own.seed()).grow()
+    Growth::new(p, &s.dress, own.seed(), share).grow()
 }
 /// A trunk that came down, and what is left of its limbs; or what it broke from.
 fn fallen(s: &Species, p: Plan, seed: u32) -> Green {
     let mut g = Rng::new(seed); let mut m = Green { c: s.dress.bark, d: s.dress.leaf, k: 0., ..Default::default() }; let r = p.tall * p.girth; let n = 7;
-    if g.yes(0.35) { let h = r * g.r(1.6, 4.); m.tube(&[[0., -0.4, 0.], [0., h * 0.3, 0.], [g.r(-0.1, 0.1), h, g.r(-0.1, 0.1)]], &[r * 1.7, r * 1.15, r], 9, 0.); m.c = mul(hex(0xa88a60), 0.9); m.turned([0., h, 0.], [0., 1., 0.], &[(r, 0.), (r * 0.7, -0.05), (r * 0.4, 0.12 * h), (0., 0.03)], 9, 0.); return m; }
+    if g.yes(STUMPS) { let h = r * g.r(1.6, 4.); m.tube(&[[0., -0.4, 0.], [0., h * 0.3, 0.], [g.r(-0.1, 0.1), h, g.r(-0.1, 0.1)]], &[r * 1.7, r * 1.15, r], 9, 0.); m.c = mul(hex(0xa88a60), 0.9); m.turned([0., h, 0.], [0., 1., 0.], &[(r, 0.), (r * 0.7, -0.05), (r * 0.4, 0.12 * h), (0., 0.03)], 9, 0.); return m; }
     let pts: Vec<V3> = (0..=n).map(|k| { let t = k as f32 / n as f32; [(t - 0.5) * p.tall, r * 0.55 + 0.05 * p.tall * p.bend * (t * 3.1).sin(), 0.12 * p.tall * p.wind * (t * 5.).sin()] }).collect(); let w: Vec<f32> = (0..=n).map(|k| r * mix(1.15, p.taper, k as f32 / n as f32)).collect(); m.tube(&pts, &w, 9, 0.);
     for (e, w, s) in [(pts[0], w[0], -1f32), (pts[n], w[n], 1.)] { m.c = mul(hex(0xa88a60), 0.75); m.turned(e, [s, 0., 0.], &[(w, 0.), (w * 0.72, -0.04), (w * 0.3, -0.12), (0., -0.14)], 9, 0.); }
     m.c = s.dress.bark; for _ in 0..p.limbs as usize { let k = 1 + g.n(n - 1); let a = g.r(0.3, 2.8); let l = r * g.r(1.5, 6.); let d = norm([g.r(0.2, 0.8), a.sin(), a.cos()]); let q = add(pts[k], mul(d, l)); let e = add(q, mul(any(&mut g), l * 0.35)); m.tube(&[pts[k], q, e], &[w[k] * 0.4, w[k] * 0.2, 0.01], 5, 0.); }
     m
 }
+
+const STUMPS: f32 = 0.35;
+/// What it is called, for the label: what the stem is of and what it is, the same for the crown, and the kind.
+pub fn called(r: &Region, slot: usize, one: usize) -> String {
+    if slot > 4 { return "stone|boulder|stone|boulder|".into(); } let (kin, me) = if slot < 3 { (0, one) } else { (one / EACH % KINS, one % EACH) }; let s = species(r, slot, kin);
+    if s.stock == Fallen { let own = Habit::new(s.habit.seed()).bend(me as u32, 1.); let k = if Rng::new(own.seed()).yes(STUMPS) { "wood|stump" } else { "wood|fallen trunk" }; return format!("{k}|{k}|"); }
+    let kind = match s.stock { Spire => "fir", Pine => "pine", Column => "cypress", Round => "broadleaf", Vase => "elm", Slender => "birch", Weeping => "willow", Layered => "cedar", Umbrella => "acacia", Giant => "forest giant", Palm => "palm", TreeFern => "tree fern", Gnarled => "olive", Candelabra => "cactus", Dragon => "dragon tree", Bottle => "bottle tree", Stilt => "mangrove", Cane => "cane", Snag => "dead tree",
+        Bush => "bush", Thorn => "thorn bush", Brake => "bracken", Rosette => "agave", Heath => "heath", Reed => "reeds", Cushion => "cushion plant", Broom => "broom", Fallen => "", Meadow => "meadow plant", Tussock => "tussock", Spikes => "spiked flowers", Ferns => "fern", Heads => "flowers", Broadleaf => "broad leaves", Caps => "mushroom" };
+    let stem = if s.stock == Candelabra { "flesh|stem" } else if s.stock == Caps { "flesh|stalk" } else if slot < 3 { "bark|trunk" } else { "stem|" };
+    let crown = match s.dress.tip { Tip::Cap => "flesh|cap", Tip::Frond => "leaves|frond", Tip::Lantern => "leaves|lantern", Tip::Nothing if s.stock == Candelabra => "flesh|arm", Tip::Nothing => "wood|branch", Tip::Clump => "leaves|", Tip::Spray => if slot < 3 { "leaves|crown" } else { "leaves|" } };
+    format!("{stem}|{crown}|{}{kind}", if s.odd > 0. { "strange " } else { "" })
+}
+/// How high up its stem a plant is bare, 0 to 1.
+pub fn bare(r: &Region, slot: usize) -> f32 { if slot > 2 { return 0.; } let s = species(r, slot, 0); if s.dress.tip == Tip::Frond && s.plan.limbs < 0.5 { 0.75 } else { s.plan.clear } }
 
 /// How thick the trunk is at the height of a shoulder, to walk into.
 pub fn radius(r: &Region, slot: usize) -> f32 { if slot > 2 { return 0.55; } let s = species(r, slot, 0); let p = s.plan; (p.tall * p.girth * (1. + 0.5 * p.swell.max(0.)) * if p.stems > 1.5 { 1. + p.stems.sqrt() } else { 1. }).clamp(0.08, 1.4) }
@@ -146,11 +160,11 @@ mod tests {
     use crate::world::World;
     #[test] fn all_different_and_within_budget() {
         let mut w = World::rolled(5, &[-1., -1., -1., -1., -1., -1., -1., 0.8]); let (mut most, mut sum, mut n) = ((0, String::new()), 0, 0); let mut seen = std::collections::HashSet::new(); let mut stocks = std::collections::BTreeMap::new();
-        for i in -7..7 { for j in -7..7 { let r = w.region(i, j); for slot in 0..5 { for one in 0..if slot < 3 { 2 } else { KINS * EACH } { let m = individual(&r, slot, one); let s = species(&r, slot, if slot < 3 { 0 } else { one / EACH });
+        for i in -7..7 { for j in -7..7 { let r = w.region(i, j); for slot in 0..5 { for one in 0..if slot < 3 { 2 } else { KINS * EACH } { let m = individual(&r, slot, one, 0.72); let s = species(&r, slot, if slot < 3 { 0 } else { one / EACH });
             assert!(m.v.iter().all(|x| x.is_finite()) && m.tris() > 0 && m.i.iter().all(|k| *k < m.count()), "{:?} {:?}", s.stock, s.plan);
             if slot < 3 { sum += m.tris(); n += 1; } if m.tris() > most.0 { most = (m.tris(), format!("{:?} {} {:?}", s.stock, s.odd, s.plan)); } *stocks.entry(format!("{:?}", s.stock)).or_insert(0) += 1;
             let key: Vec<i32> = m.v.iter().step_by(7).take(400).map(|x| (x * 200.) as i32).collect(); assert!(seen.insert(key), "two alike: {:?} in {i},{j}", s.stock); } } } }
-        println!("{} plants, trees of {} triangles on average, most {most:?}\n{stocks:?}", seen.len(), sum / n); assert!(most.0 < 5200 && sum / n < 1700);
+        println!("{} plants, trees of {} triangles on average, most {most:?}\n{stocks:?}", seen.len(), sum / n); assert!(most.0 < 4200 && sum / n < 1700);
     }
     /// Species of one region are more alike than those of two, and pictures are not blank or full.
     #[test] fn regions_differ() {

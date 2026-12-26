@@ -38,7 +38,6 @@ class S(T):
         s.g.evaluate("async a=>{while(walk.away())await new Promise(r=>setTimeout(r,50));await walk.travel(a[0],a[1]);walk.day=a[3];walk.place(a[0],a[5]??Gen.height(a[0],a[1])+.2,a[1]);walk.me.yaw=a[2];walk.me.pitch=a[4]}",[x,z,yaw,day,pitch,y]); s.load(load); s.step(3,.02)
     def bare(s): s.ev("document.getElementById('hud').style.display='none'")
     def snap(s,name=None,up=0,pitch=None,yaw=None,w=960,h=560):
-        s.ev("document.getElementById('place').textContent='';")
         s.g.evaluate("([up,p,y])=>{if(p!==null)walk.me.pitch=p;if(y!==null)walk.me.yaw=y;walk.tick(.001);walk.settle(true);const c=walk.cam;c.position.y+=up;c.updateMatrixWorld();walk.draw();walk.draw()}",[up,pitch,yaw]); f=name or 's.png'; s.g.screenshot(path=f,timeout=120000)
         if s.ims is None: s.ims=[]
         s.ims.append(Image.open(f).convert('RGB').resize((w,h)))

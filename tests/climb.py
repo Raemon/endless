@@ -14,9 +14,9 @@ t.ev(HELP)
 r=t.g.evaluate("""async()=>{const s=[...walk.sites.values()].find(s=>s.kind==='Beacon'),l=walk.limb,m=walk.me,o={};
  walk.place(s.x+1.9,s.y+.02,s.z+3.4);walk.settle(true);await H.run(20);const y0=m.y;const a=await H.up(0,45,s.y+30);o.tower={climbed:(a.best-y0).toFixed(2),...a};
  // fall thirty metres
- walk.place(s.x,s.y+30,s.z+7);await H.run(30);o.falling=l.mode;await H.run(300,()=>l.mode==='dead');o.fell=l.mode;walk.rest.name='the beacon';return o}""")
+ walk.place(s.x,s.y+30,s.z+7);await H.run(30);o.falling=l.mode;await H.run(300,()=>l.mode==='dead');o.fell=l.mode;return o}""")
 print(r); assert float(r['tower']['climbed'])>1.5 and r['fell']=='dead'
-t.g.evaluate("async()=>{for(let i=0;i<900&&(walk.limb.mode==='dead'||walk.away()||i<30);i++){walk.tick(.03);await new Promise(r=>setTimeout(r,20))}}"); print('after the fall:',t.ev("walk.limb.mode"),'|',t.ev("document.getElementById('text').textContent"))
+t.g.evaluate("async()=>{for(let i=0;i<900&&(walk.limb.mode==='dead'||walk.away()||i<30);i++){walk.tick(.03);await new Promise(r=>setTimeout(r,20))}}"); print('after the fall:',t.ev("walk.limb.mode"))
 r=t.g.evaluate("""async()=>{ // a real face with firm ground at its foot: found by feeling for one near steep places
  const l=walk.limb,m=walk.me,G=walk.ground;const tried=[];let f=null;const x0=m.x,z0=m.z;
  for(let a=0;a<6.28&&!f&&tried.length<7;a+=.4)for(let d=40;d<1600;d+=8){const x=x0+Math.cos(a)*d,z=z0+Math.sin(a)*d,q=Gen.spot(x,z);if(!(q.slope>1.6&&q.h>q.level+6)||tried.some(p=>Math.hypot(p[0]-x,p[1]-z)<60))continue;tried.push([x,z]);
