@@ -18,7 +18,7 @@
 #   by_wall 1 2 0.5 a             finds a place in a room for something so wide, high and deep. Also in_corner, in_middle, anywhere.
 #   soft a   grip a               not solid; only for hands.
 #   @wood  +low                   made of; tagged. Both hold for the rest of the { } they stand in.
-#   block drum brace arch ring flight roof hole    what is drawn in the end.
+#   block drum brace arch ring flight roof hole    what is drawn in the end. `stain` is a block that leaves windows and doors free.
 
 # How far each level bends every choice in this file, and what part of every range it keeps. Those below bend what is left.
 level world 0.9 0.8
@@ -243,7 +243,7 @@ pinnacles: bays 2.4 across { 0.3 up { 0.5 -, 0.3 @wall block, 0.25 grow -0.06 @t
 
 bay by building = 1.9..3
 storey_face: { marks timbers openings string_course }
-marks: ?stained ?ground high 1.2..1.35 out 0.006 @soil soft block | ?!stained -
+marks: ?stained ?ground high 1.2..1.35 out 0.006 @soil soft stain | ?!stained -
 string_course by people: ?attic - | 2 - | 3 ?!attic top 0.16 out 0.11 @frame block | 2 ?!attic top 0.24..0.36 out 0.14 @trim moulding | 1 ?!attic ?rich top 0.3 { out 0.06 @trim block bays 0.8 wide 45% out 0.13 @trim block }
 moulding by town:
     3 ?high>0.13 up { 35..60% deep { 45..75% moulding, ~ - }, ~ moulding }

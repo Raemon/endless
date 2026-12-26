@@ -19,7 +19,7 @@ fn holding(b: &mut B, p: &mut Place, rule: &str, rad: f32, state: State) {
     for (i, lot) in l.lots.iter().enumerate() {
         let barn = lot.pen.tags & b.m.g.tag("barn") != 0; let (rule, tags): (&str, &[&str]) = if barn { ("barn", &["byre", "barn"]) } else { ("farmhouse", &["home", "farm"]) };
         let ruin = if state.ruin > 0. { (state.ruin + p.g.r(-0.2, 0.2)).clamp(0.05, 0.95) } else { 0. };
-        b.build(&Job { plot: lot.r, face: lot.face, rule, tags, low: f, high: f, state: State { ruin, ..state }, party: [false; 4], seed: p.s.seed ^ (i as u32 * 77 + 5) });
+        b.build(&Job { plot: lot.r, face: lot.face, rule, tags, low: f, high: f, state: State { ruin, ..state }, party: [false; 4], closed: [false; 4], seed: p.s.seed ^ (i as u32 * 77 + 5) });
     }
     b.as_folk(f); let pen = b.m.pen(); let with = |tags| Pen { tags: pen.tags | tags, ..pen };
     for (r, own) in &l.greens { fill(b, "green_things", *r, p.quarter, 3., with(own.tags)); }
@@ -51,13 +51,13 @@ pub fn quarry(b: &mut B, p: &mut Place) { // a face cut back in benches, with th
     let f = &p.st.founders; b.as_folk(f); let g = &mut p.g; let c = lerp(p.rock, [0.6; 3], 0.15); for i in 0..9 { for j in 0..4 { let x = -13. + i as f32 * 3. + g.r(-0.3, 0.3); let z = -14. + j as f32 * 2.6; let h = (7.5 - j as f32 * 2.1 - ((i as f32 - 4.) * 0.25).abs() + g.r(-0.7, 0.7)).max(0.); if h < 0.4 { continue; } let mut y = -1.; while y < h { let d = g.r(0.6, 1.15); let e = if g.yes(0.35) { g.r(0.05, 0.1) } else { 0. }; b.m.k.of(CARVED, mul(c, g.r(0.8, 1.05))).stand(x, y, z, 1.6 + e, d, 1.4 + e); y += d; } } }
     for i in 0..5 { let (x, z) = (-4. + i as f32 * 2.1, 2. + g.r(-0.6, 0.6)); b.m.k.of(CARVED, mul(c, g.r(0.9, 1.1))).stand(x, -0.05, z, 0.7, 0.75, 0.42).turn(0, g.r(-0.08, 0.08)); if i % 2 == 0 { b.m.k.of(CARVED, c).stand(x, 0.7, z, 0.6, 0.6, 0.4); } }
     let w = f.look.wood; for (x, z) in [(7., 1.), (10., 1.), (8.5, 4.)] { b.m.k.of(WOOD, w).beam([x, -0.2, z], [8.5, 6.2, z + (2. - z) * 0.4], 0.1); } b.m.k.of(WOOD, w).stand(8.5, -0.3, 2., 0.16, 7., 0.16).how(HAND).beam([8.5, 6.4, 2.], [3.6, 6.4, 2.], 0.1); b.m.k.of(CLOTH, [0.4, 0.33, 0.2]).how(AIR).stand(3.8, 1.9, 2., 0.02, 4.5, 0.02); b.m.k.of(CARVED, c).stand(3.8, 1.2, 2., 0.5, 0.7, 0.35);
-    b.build(&Job { plot: [-13.4, 4.4, -6.6, 11.2], face: 1, rule: "farmhouse", tags: &["smithy"], low: f, high: f, state: State { ruin: if p.lived { 0. } else { 0.4 }, lived: p.lived, ..Default::default() }, party: [false; 4], seed: p.s.seed });
+    b.build(&Job { plot: [-13.4, 4.4, -6.6, 11.2], face: 1, rule: "farmhouse", tags: &["smithy"], low: f, high: f, state: State { ruin: if p.lived { 0. } else { 0.4 }, lived: p.lived, ..Default::default() }, party: [false; 4], closed: [false; 4], seed: p.s.seed });
     if p.lived { b.person(1., 4.4, 1.); }
 }
 
 pub fn beacon(b: &mut B, p: &mut Place) {
     let f = &p.st.founders; b.as_folk(f); let state = State { ruin: p.gone * 0.7, lived: false, ..Default::default() };
-    let done = b.build(&Job { plot: [-2.8, -2.8, 2.8, 2.8], face: 0, rule: "beacon", tags: &[], low: f, high: f, state, party: [false; 4], seed: p.s.seed });
+    let done = b.build(&Job { plot: [-2.8, -2.8, 2.8, 2.8], face: 0, rule: "beacon", tags: &[], low: f, high: f, state, party: [false; 4], closed: [false; 4], seed: p.s.seed });
     if p.gone < 0.3 { let pen = b.m.pen(); b.grow("brazier", Space::over([-0.6, -0.6, 0.6, 0.6], done.deck, 0.6, 0), pen); if p.lived { b.flame([0., done.deck + 0.55, 0.], 1.5); } }
     if (p.i, p.j) != (0, 0) { return; }
     let pen = b.m.pen(); let pen = b.m.tagged(pen, &["lived"]); b.grow("table", Space::over([5.4, 0.6, 6.6, 1.4], 0., 0.76, 0), pen);

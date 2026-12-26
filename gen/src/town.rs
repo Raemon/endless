@@ -5,11 +5,11 @@ use crate::mesh::mul;
 use crate::noise::{hash, noise};
 use crate::people::*;
 use crate::plan::{border, line, run, strip};
-use crate::room::{cut, meets, Ground, Rect};
+use crate::room::{meets, Ground, Rect};
 use crate::sites::{Place, B};
 use crate::world::World;
 
-pub struct Lot { pub r: Rect, pub face: usize, pub party: [bool; 4], pub pen: Pen, /** 0 in the middle, 1 at the edge */ pub out: f32 }
+pub struct Lot { pub r: Rect, pub face: usize, pub party: [bool; 4], pub closed: [bool; 4], pub pen: Pen, /** 0 in the middle, 1 at the edge */ pub out: f32 }
 /// What the rules made of a piece of ground.
 #[derive(Default)]
 pub struct Layout { pub lots: Vec<Lot>, pub ways: Vec<(Rect, Pen, &'static str)>, pub greens: Vec<(Rect, Pen)> }
@@ -43,7 +43,8 @@ pub fn lay(m: &mut Maker, rule: &str, rad: f32, q: usize, pen: Pen) -> Layout {
         let mut best = (0f32, 0); for k in 0..4 { let (a, b) = run(&r, k); let mut along = 0f32; for (w, _, word) in &l.ways { let s = strip(k, line(&r, k), a, b, 0., 0.8); if !meets(&s, w, -0.05) { continue; } let (c, d) = run(w, k); along = along.max((b.min(d) - a.max(c)) / (b - a) * match *word { "square" | "quay" => 2.4, "street" => 1.5, _ => 1. }); } if along > best.0 + 0.01 { best = (along, k); } }
         if best.0 < 0.4 { l.greens.push((r, pen)); continue; }
         let mut party = [false; 4]; for o in &rects { if let Some((k, a, b)) = border(&r, o) { if b - a > 1. { party[k] = true; } } } party[best.1] = false;
-        let mid = [(r[0] + r[2]) / 2., (r[1] + r[3]) / 2.]; l.lots.push(Lot { r, face: best.1, party, pen, out: mid[0].hypot(mid[1]) / rad });
+        let closed = [0, 1, 2, 3].map(|k| { let (a, b) = run(&r, k); let s = strip(k, line(&r, k), a, b, 0., 2.2); k != best.1 && rects.iter().any(|o| *o != r && meets(&s, o, -0.02)) });
+        let mid = [(r[0] + r[2]) / 2., (r[1] + r[3]) / 2.]; l.lots.push(Lot { r, face: best.1, party, closed, pen, out: mid[0].hypot(mid[1]) / rad });
     }
     l.lots.sort_by(|a, b| a.out.total_cmp(&b.out)); l
 }
@@ -83,13 +84,13 @@ fn raise(b: &mut B, p: &mut Place, i: usize, lot: &Lot) {
     let ruin = match st.fate { Fate::Living => if g.yes(0.05) && !hall { 0.5 } else { 0. }, Fate::Fading => if g.yes(0.35) && !hall { g.r(0.15, 0.6) } else { 0. }, Fate::Empty => g.r(0.05, 0.6), Fate::Fallen => g.r(0.45, 0.95) }; let ruin = if !hall && hit(Event::Quake, 0.2, 5) { ruin.max(0.4) } else { ruin };
     let state = State { ruin, bricked, burnt, stained: st.had(Event::Flood) && lot.out < 0.75, robbed: hit(Event::Siege, 0.45, 2), raised: hit(Event::Boom, 0.5, 3), lived: p.lived && ruin == 0. && !bricked };
     b.as_folk(low); let pen = b.m.pen(); let u = if hall { "hall" } else { b.m.word("use", pen) }; let mut tags = vec![u]; if heirs { tags.push("heirs"); }
-    let done = b.build(&Job { plot: lot.r, face: lot.face, rule: if hall { "hall" } else { "house" }, tags: &tags, low, high, state, party: lot.party, seed: hash(seed, i as i32, 1, 10) });
-    if state.lived { doorstep(b, lot, done.door, &tags); }
+    let done = b.build(&Job { plot: lot.r, face: lot.face, rule: if hall { "hall" } else { "house" }, tags: &tags, low, high, state, party: lot.party, closed: lot.closed, seed: hash(seed, i as i32, 1, 10) });
+    if state.lived { doorstep(b, lot, &done.doors, &tags); }
 }
 /// What stands about in front of a house, clear of its door.
-fn doorstep(b: &mut B, lot: &Lot, door: Option<[f32; 2]>, tags: &[&str]) {
+fn doorstep(b: &mut B, lot: &Lot, doors: &[[f32; 2]], tags: &[&str]) {
     let (lo, hi) = run(&lot.r, lot.face); let s = strip(lot.face, line(&lot.r, lot.face), lo + 0.3, hi - 0.3, 0.1, 1.1); let mut g = Ground::new(s, 0., lot.face, 0.25);
-    if let Some(d) = door { let u = if lot.face % 2 == 0 { d[0] } else { d[1] }; g.open.push(strip(lot.face, line(&lot.r, lot.face), u - 0.95, u + 0.95, -1., 3.)); }
+    for d in doors { let u = if lot.face % 2 == 0 { d[0] } else { d[1] }; g.open.push(strip(lot.face, line(&lot.r, lot.face), u - 0.95, u + 0.95, -1., 3.)); }
     let pen = b.m.pen(); let pen = b.m.tagged(pen, tags); b.m.ground = Some(g); b.grow("doorstep", Space::over(s, 0., 2.4, lot.face), pen); b.m.ground = None;
 }
 
@@ -133,5 +134,3 @@ fn rampart(b: &mut B, w: &mut World, p: &mut Place, l: &Layout, rad: f32) {
 
 /// Whether a plan is sound: nothing on top of anything else. For the tests.
 pub fn overlaps(rects: &[Rect]) -> usize { let mut n = 0; for (i, a) in rects.iter().enumerate() { for b in &rects[i + 1..] { if meets(a, b, -0.02) { n += 1; } } } n }
-/// What is left of a rectangle outside others, in square metres.
-pub fn bare(r: Rect, others: &[Rect]) -> f32 { let mut v = vec![r]; for o in others { v = cut(v, o); } v.iter().map(|q| (q[2] - q[0]) * (q[3] - q[1])).sum() }

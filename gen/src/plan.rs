@@ -17,7 +17,7 @@ pub struct Stair { pub from: usize, pub to: usize, pub f: usize, /** each tread:
 #[derive(Clone, Copy)]
 pub struct Stretch { pub lo: f32, pub hi: f32, pub to: Option<usize>, pub mine: bool }
 
-pub struct Plan { pub bodies: Vec<Body>, pub yards: Vec<Yard>, pub y: Vec<f32>, pub thick: f32, pub places: Vec<Place>, pub doors: Vec<Door>, pub stairs: Vec<Stair>, /** for each floor, what doors and stairs may not cover */ pub busy: Vec<Vec<Rect>>, reached: Vec<usize>, face: usize, party: [bool; 4] }
+pub struct Plan { pub bodies: Vec<Body>, pub yards: Vec<Yard>, pub y: Vec<f32>, pub thick: f32, pub places: Vec<Place>, pub doors: Vec<Door>, pub stairs: Vec<Stair>, /** for each floor, what doors and stairs may not cover */ pub busy: Vec<Vec<Rect>>, reached: Vec<usize>, face: usize, closed: [bool; 4] }
 
 pub const PARTITION: f32 = 0.2;
 const DOOR: f32 = 0.52;
@@ -36,9 +36,9 @@ pub fn border(a: &Rect, b: &Rect) -> Option<(usize, f32, f32)> {
 
 impl Plan {
     /// Asks the rules what stands where in a plot.
-    pub fn new(m: &mut Maker, rule: &str, plot: Rect, face: usize, party: [bool; 4], pen: Pen) -> Plan {
+    pub fn new(m: &mut Maker, rule: &str, plot: Rect, face: usize, closed: [bool; 4], pen: Pen) -> Plan {
         let calls = m.asks(rule, Space::over(plot, 0., 12., face), pen);
-        let (mut bodies, mut yards) = (vec![], vec![]);
+        let (mut bodies, mut yards) = (vec![], vec![]); let raise = m.number("raise", pen).max(0.12);
         let main = m.g.tag("main"); let mut calls = calls; calls.sort_by_key(|c| c.pen.tags & main == 0);
         for c in &calls {
             let r = c.at.rect(); let least = (r[2] - r[0]).min(r[3] - r[1]);
@@ -52,14 +52,14 @@ impl Plan {
                     bodies.push(Body { r, floors, pen, lookout, open: false, cells: if cells.is_empty() { vec![r] } else { cells }, shape, rank: (usize::MAX - floors, bodies.len()) });
                 }
                 "open_body" if least > 0.9 => { let shape = Shape::read(&m.asks("roofing", c.at, c.pen)); bodies.push(Body { r, floors: 1, pen: c.pen, open: true, lookout: false, cells: vec![r], shape, rank: (usize::MAX, bodies.len()) }); }
-                "yard" | "court" | "open_body" | "body" if least > 1.3 => yards.push(Yard { r, pen: c.pen }),
+                "yard" | "court" | "open_body" | "body" if least > 1.2 + raise => yards.push(Yard { r, pen: c.pen }),
                 _ => {}
             }
         }
-        let thick = m.number("thick", pen); let mut y = vec![m.number("raise", pen).max(0.12)]; let tall = bodies.iter().map(|b| b.floors).max().unwrap_or(1);
+        let thick = m.number("thick", pen); let mut y = vec![raise]; let tall = bodies.iter().map(|b| b.floors).max().unwrap_or(1);
         for f in 0..tall { let p = m.tagged(pen, &[if f == 0 { "ground" } else { "upper" }]); y.push(y[f] + m.number("storey", p).max(2.45)); }
         
-        let mut p = Plan { bodies, yards, y, thick, places: vec![Place::Outside], doors: vec![], stairs: vec![], busy: vec![], reached: vec![], face, party };
+        let mut p = Plan { bodies, yards, y, thick, places: vec![Place::Outside], doors: vec![], stairs: vec![], busy: vec![], reached: vec![], face, closed };
         // now and then a stair or a door shuts a room in, and it is thought out again
         for _ in 0..7 { p.places.truncate(1); p.doors.clear(); p.stairs.clear(); p.busy = vec![vec![]; tall + 1]; if p.join(m) { break; } }
         p.settle(); p
@@ -123,7 +123,7 @@ impl Plan {
     /// A door from out of doors, on the first of some sides that has a free stretch.
     fn way_in(&mut self, m: &mut Maker, b: usize, f: usize, sides: &[usize]) -> bool {
         for &q in sides {
-            if self.party[q] { continue; }
+            if self.closed[q] { continue; }
             let r = self.rect(self.places[b]); let l = line(&r, q); let (mut lo, mut hi) = run(&r, q); let body = match self.places[b] { Place::Room { body, cell, .. } => { let i = self.inner(body, cell, 0); (lo, hi) = run(&i, q); if (line(&self.bodies[body].r, q) - l).abs() > 0.02 { continue; } Some(body) } _ => { lo += 0.35; hi -= 0.35; None } };
             // nothing of the building's own may stand in front
             let front = strip(q, l, lo, hi, 0.05, 1.3); let mut free = vec![front]; for o in self.bodies.iter().map(|b| &b.r).chain(self.yards.iter().map(|y| &y.r)) { free = crate::room::cut(free, &strip(q, l, run(o, q).0, run(o, q).1, 0., if meets(&front, o, 0.) { 2. } else { -1. })); }
@@ -199,7 +199,7 @@ impl Plan {
     /// The floor of a place, with the stairs in it and what its doors keep open.
     pub fn ground(&self, i: usize) -> Option<Ground> {
         let r = match self.places[i] { Place::Outside => return None, Place::Room { body, cell, f } => self.inner(body, cell, f), p => { let mut r = self.rect(p); for q in 0..4 { let (l, (a, b)) = (line(&r, q), run(&r, q)); if self.bodies.iter().any(|o| !o.open && o.r != r && meets(&strip(q, l, a, b, 0., 0.1), &o.r, -0.02)) { continue; } match q { 0 => r[3] -= 0.3, 1 => r[2] -= 0.3, 2 => r[1] += 0.3, _ => r[0] += 0.3 } } r } }; let mut g = Ground::new(r, self.high(i), self.face, 0.2);
-        for d in &self.doors { if d.a == i { g.ways.push(d.pa); } else if d.b == i { g.ways.push(d.pb); } else { continue; } g.open.push(strip(d.q, d.line, d.u - 0.6, d.u + 0.6, -1.15, 0.95)); }
+        for d in &self.doors { if d.a == i { g.ways.push(d.pa); } else if d.b == i { g.ways.push(d.pb); } else { continue; } g.open.push(strip(d.q, d.line, d.u - 0.6, d.u + 0.6, -1.15, 0.95 + if d.f == 0 { self.y[0] } else { 0. })); }
         // the posts of its gates
         for d in &self.doors { if d.a == i && d.body.is_none() { for u in [d.u - d.half + 0.09, d.u + d.half - 0.09] { let r = strip(d.q, d.line, u - 0.09, u + 0.09, -0.36, 0.); g.take(r); } } }
         for s in &self.stairs { if s.from == i { for t in &s.treads { g.take(t.0); } g.ways.push(s.foot); g.open.push(s.clear[0]); } if s.to == i { for h in &s.holes { g.take(*h); } g.ways.push(s.exit); g.open.extend(&s.clear[1..]); } }

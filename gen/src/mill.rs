@@ -36,5 +36,5 @@ pub fn mill(b: &mut B, p: &mut Place) {
 
     // the miller's house stands to one side
     let c = turned([12.6, -11.6], quarter); let half = 4.2; let folk = &st.founders; let state = State { ruin: p.gone, stained: true, lived: p.lived, ..Default::default() };
-    b.build(&Job { plot: [c[0] - half, c[1] - half, c[0] + half, c[1] + half], face: quarter, rule: "millhouse", tags: &["store", "milling"], low: folk, high: folk, state, party: [false; 4], seed: p.s.seed ^ 3 });
+    b.build(&Job { plot: [c[0] - half, c[1] - half, c[0] + half, c[1] + half], face: quarter, rule: "millhouse", tags: &["store", "milling"], low: folk, high: folk, state, party: [false; 4], closed: [false; 4], seed: p.s.seed ^ 3 });
 }

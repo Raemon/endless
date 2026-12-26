@@ -12,10 +12,10 @@ use std::f32::consts::TAU;
 /// What the years have done to a building.
 #[derive(Clone, Copy, Default)]
 pub struct State { pub ruin: f32, pub bricked: bool, pub stained: bool, pub burnt: bool, pub robbed: bool, pub raised: bool, pub lived: bool }
-pub struct Job<'a> { pub plot: Rect, /** the side its way in is on: 0 +z, 1 +x, 2 -z, 3 -x */ pub face: usize, pub rule: &'a str, pub tags: &'a [&'a str], pub low: &'a Folk, pub high: &'a Folk, pub state: State, /** sides built up against a neighbour */ pub party: [bool; 4], pub seed: u32 }
+pub struct Job<'a> { pub plot: Rect, /** the side its way in is on: 0 +z, 1 +x, 2 -z, 3 -x */ pub face: usize, pub rule: &'a str, pub tags: &'a [&'a str], pub low: &'a Folk, pub high: &'a Folk, pub state: State, /** sides built up against a neighbour */ pub party: [bool; 4], /** sides with no room to come out on */ pub closed: [bool; 4], pub seed: u32 }
 /// What a building leaves for others to use. A way is a walk from one room into the next, as places to stand.
 #[derive(Default)]
-pub struct Built { pub door: Option<Spot>, pub ways: Vec<Vec<V3>>, pub rooms: usize, pub smokes: Vec<V3>, pub top: f32, /** how high the roof of the main part is */ pub deck: f32, pub calls: Vec<Call>, pub bodies: Vec<Rect> }
+pub struct Built { /** where one stands to come in, at each door */ pub doors: Vec<Spot>, pub ways: Vec<Vec<V3>>, pub rooms: usize, pub smokes: Vec<V3>, pub top: f32, /** how high the roof of the main part is */ pub deck: f32, pub calls: Vec<Call>, pub bodies: Vec<Rect> }
 
 struct Hearth { body: usize, cell: usize, q: usize, u: f32, line: f32 }
 
@@ -27,7 +27,7 @@ pub fn build(m: &mut Maker, job: &Job) -> Built {
     for (on, t) in [(s.burnt, "burnt"), (s.robbed, "robbed"), (s.stained, "stained"), (s.bricked, "bricked"), (s.raised, "raised")] { if on { tags.push(t); } }
     let mut pen = m.pen(); pen.tags &= !m.g.tag("lived"); if s.lived { tags.push("lived"); } pen = m.tagged(pen, &tags); m.habit.tags = pen.tags;
     let rule = m.g.name(m.g.rule(job.rule)); let pen = m.named(pen, rule);
-    let plan = Plan::new(m, job.rule, job.plot, job.face, job.party, pen);
+    let plan = Plan::new(m, job.rule, job.plot, job.face, job.closed, pen);
     let top = *plan.y.last().unwrap(); let [x0, z0, x1, z1] = job.plot;
     m.decay = Decay { ruin: s.ruin, seed: m.k.g.u(), mid: [(x0 + x1) / 2., (z0 + z1) / 2.], half: [(x1 - x0) / 2., (z1 - z0) / 2.], turn: m.k.g.r(0., TAU), tall: top };
     let mut h = House { plan, job, pen, out: Built { top, ..Default::default() }, looks: [low, high], habits, hearth: None, windows: vec![] };
@@ -87,10 +87,17 @@ impl House<'_> {
             let at = self.face(b, q, s.lo, s.hi, y0, y1); let side = (q + 4 - self.job.face) % 4; let place = [["front", "side", "back", "side"][side], if f == 0 { "ground" } else { "upper" }];
             let mut p = m.tagged(pen, &place); if f + 1 == self.plan.bodies[b].floors { p = m.tagged(p, &["attic"]); } if self.is_party(b, q) { p = m.tagged(p, &["party"]); }
             p.solid = HAND; let n = m.calls.len(); m.grow("storey_face", at, p); let r = at.right(); let k = if z { r[1] } else { r[0] };
-            for c in m.take(n) { if c.word != "hole" { m.calls.push(c); continue; } let a = if z { c.at.o[2] } else { c.at.o[0] }; let e = a + k * c.at.w; let (a, e) = (a.min(e).max(lo + 0.08), a.max(e).min(hi - 0.08)); if e - a > 0.1 { self.windows.push((f, strip(q, line(&self.plan.bodies[b].r, q), a - 0.1, e + 0.1, -t - 0.2, 0.), c.at.o[1] - y0 - 0.05)); holes.push(hole(a, e, c.at.o[1].max(y0 + 0.02), (c.at.o[1] + c.at.h).min(y1 - 0.12), bricked && f == 0)); } }
+            let mut stains = vec![]; for c in m.take(n) { if c.word == "stain" { stains.push(c); continue; } if c.word != "hole" { m.calls.push(c); continue; } let a = if z { c.at.o[2] } else { c.at.o[0] }; let e = a + k * c.at.w; let (a, e) = (a.min(e).max(lo + 0.08), a.max(e).min(hi - 0.08)); if e - a > 0.1 { self.windows.push((f, strip(q, line(&self.plan.bodies[b].r, q), a - 0.1, e + 0.1, -t - 0.2, 0.), c.at.o[1] - y0 - 0.05)); holes.push(hole(a, e, c.at.o[1].max(y0 + 0.02), (c.at.o[1] + c.at.h).min(y1 - 0.12), bricked && f == 0)); } }
+            for c in stains { self.stain(m, &c, &holes, if z { 2 } else { 0 }); }
         }
         m.keep.truncate(kept); let decay = m.decay; let p = m.named(pen, "wall"); m.k.name = p.path as usize; m.k.room = if s.to.is_some() { 1 } else { 0 };
         let mut look = m.look.clone(); if s.to.is_some() || self.is_party(b, q) { look.proud = 0.; } m.k.wall(z, v, lo, hi, y0, y1, t, &look, &holes, out, &|x, z| decay.stands(x, z)); m.k.room = 0;
+    }
+    /// Covers a space on a wall but for the openings in it. `axis` is the one the wall runs along.
+    fn stain(&self, m: &mut Maker, c: &Call, holes: &[Hole], axis: usize) {
+        let from = c.at.o[axis]; let way = c.at.right()[axis / 2]; let mut parts = vec![[0., 0., c.at.w, c.at.h]];
+        for h in holes { let (a, b) = ((h.u0 - from) * way, (h.u1 - from) * way); parts = cut(parts, &[a.min(b), h.y0 - c.at.o[1], a.max(b), h.y1 - c.at.o[1]]); }
+        for p in parts { m.block(c.at.part(p[0], p[1], 0., p[2] - p[0], p[3] - p[1], c.at.d), c.pen); }
     }
     fn partitions(&mut self, m: &mut Maker, b: usize, f: usize) {
         let cells = self.plan.bodies[b].cells.clone(); let (y0, y1) = (self.plan.y[f], self.plan.y[f + 1]); let pen = m.tagged(self.body_pen(b), &["indoors"]); let decay = m.decay; let mut look = m.look.clone(); if look.wall != WOOD { look.wall = PLASTER; } look.proud = 0.; look.wallc = lerp(look.wallc, [0.5, 0.45, 0.38], 0.4);
@@ -249,7 +256,7 @@ impl House<'_> {
         for &i in &order[1..] {
             let (a, how) = from[i].unwrap(); let y = |i: usize| self.plan.high(i); let mut way: Vec<V3> = vec![];
             let mut walk = |to: Spot| { if a == 0 { return true; } match grounds[a].as_ref().and_then(|g| g.path(arrive(a), to)) { Some(p) => { way.extend(p.iter().map(|p| [p[0], y(a), p[1]])); true } None => false } };
-            let ok = match how { Ok(d) => { let d = &self.plan.doors[d]; let (near, far) = if d.a == a { (d.pa, d.pb) } else { (d.pb, d.pa) }; let ok = walk(near); if ok { way.push([near[0], y(a), near[1]]); way.push([far[0], y(i), far[1]]); } if a == 0 { self.out.door = Some(near); } ok }
+            let ok = match how { Ok(d) => { let d = &self.plan.doors[d]; let (near, far) = if d.a == a { (d.pa, d.pb) } else { (d.pb, d.pa) }; let ok = walk(near); if ok { way.push([near[0], y(a), near[1]]); way.push([far[0], y(i), far[1]]); } if a == 0 { self.out.doors.push(near); } ok }
                 Err(s) => { let s = &self.plan.stairs[s]; let ok = walk(s.foot); if ok { way.push([s.foot[0], y(a), s.foot[1]]); way.extend(s.turns.iter().map(|t| [t[0], t[1] + y(a), t[2]])); way.push([s.exit[0], y(i), s.exit[1]]); } ok } };
             if ok { self.out.ways.push(way); }
         }

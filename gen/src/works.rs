@@ -21,7 +21,7 @@ pub fn great(b: &mut B, w: &mut World, p: &mut Place) {
     let kind = b.m.word("great_work", pen);
     if ["keep", "signal_tower", "lighthouse"].contains(&kind) {
         let state = State { ruin, lived: false, ..Default::default() }; let half = match kind { "keep" => 15., "lighthouse" => 5., _ => 4.4 };
-        let done = b.build(&Job { plot: [-half, -half, half, half], face: p.quarter, rule: kind, tags: &[], low: f, high: f, state, party: [false; 4], seed: p.s.seed });
+        let done = b.build(&Job { plot: [-half, -half, half, half], face: p.quarter, rule: kind, tags: &[], low: f, high: f, state, party: [false; 4], closed: [false; 4], seed: p.s.seed });
         if kind == "lighthouse" {
             let pen = b.m.pen(); b.grow("lamp_house", Space::over([-1.9, -1.9, 1.9, 1.9], done.deck, 4.2, p.quarter), pen);
             if p.lived { b.part("lamp", [0., done.deck + 2., 0.], 0., |m| { m.glow(hex(0xfff0b8), 1.).blob(0.7, 0.9, 0.7, 12, 0., 1); }); }

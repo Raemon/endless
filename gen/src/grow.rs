@@ -17,8 +17,8 @@ pub const VOCABULARY: Vocabulary = Vocabulary {
         ("by_wall", Use::Op(3)), ("in_corner", Use::Op(3)), ("in_middle", Use::Op(3)), ("anywhere", Use::Op(3)),
         // drawing
         ("block", Use::Word(0)), ("drum", Use::Word(0)), ("brace", Use::Word(2)), ("arch", Use::Word(2)), ("ring", Use::Word(2)), ("flight", Use::Word(0)), ("roof", Use::Word(0)),
-        // an opening in a wall
-        ("hole", Use::Word(0)),
+        // an opening in a wall, and what covers the wall but not its openings
+        ("hole", Use::Word(0)), ("stain", Use::Word(0)),
         // the parts of a roof
         ("leg", Use::Word(2)), ("lift", Use::Word(1)), ("eave", Use::Word(1)), ("hip", Use::Word(1)), ("tiles", Use::Word(1)), ("steps", Use::Word(0)), ("shed", Use::Word(0)), ("dome", Use::Word(0)), ("terrace", Use::Word(0)), ("gable_steps", Use::Word(1)), ("dormers", Use::Word(1)),
         // the parts of a building's plan
@@ -221,7 +221,7 @@ impl Maker {
         let m = at.middle(); if self.decay.ruin > 0. && at.o[1] + at.h * 0.6 > self.decay.stands(m[0], m[2]) { return false; }
         let (mat, c, glow, how) = self.look.paint(pen.paint, pen.tags & self.g.tag("lived") != 0);
         let shade = pen.tone * self.k.g.r(0.94, 1.06);
-        self.k.of(mat, mul(c, shade)).lit(glow).how(if how == BODY { pen.solid } else { how }); self.k.name = pen.path as usize; true
+        self.k.of(mat, mul(c, shade)).lit(glow).how(if how == BODY || pen.solid == AIR { pen.solid } else { how }); self.k.name = pen.path as usize; true
     }
     pub fn block(&mut self, at: Space, pen: Pen) {
         if at.w < 0.004 || at.h < 0.004 || at.d.abs() < 0.004 || !self.brush(at, pen) { return; }

@@ -254,7 +254,6 @@ impl Grammar {
     /// The bit for a tag; none if the file never asks about it.
     pub fn tag(&self, name: &str) -> Tags { self.tags.get(name).copied().unwrap_or(0) }
     pub fn rule(&self, name: &str) -> usize { *self.names.get(name).unwrap_or_else(|| panic!("world.grammar has no rule '{name}'")) }
-    pub fn has(&self, name: &str) -> bool { self.names.contains_key(name) }
     pub fn name(&self, rule: usize) -> &str { &self.rules[rule].name }
     pub fn size(&self) -> (usize, usize) { (self.rules.len(), self.alts.len()) }
 }

@@ -27,7 +27,7 @@ def eyes(view,r,s,n):
     ways=[w for w in s['ways'] if len(w)>=6]
     if view=='street': # out of doors, before somebody's front door, looking across the street or along it
         firsts=[w for w in ways if w[1]<.05 and len(w)==6] or [[0,0,0,1,0,0]]; w=firsts[len(firsts)*(n+1)//4%len(firsts)]; dx,dz=w[0]-w[3],w[2]-w[5]; l=math.hypot(dx,dz) or 1
-        x,z=w[0]+dx/l*2.2,w[2]+dz/l*2.2; return [x,1.65,z],[x-dx/l*3+dz/l*6,3.4,z-dz/l*3-dx/l*6]
+        x,z=w[0]+dx/l*.6,w[2]+dz/l*.6; return [x,1.65,z],[x+dx/l*1.5+dz/l*8,3.2,z+dz/l*1.5-dx/l*8]
     def across(w): return math.hypot(w[3]-w[0],w[5]-w[2])
     rooms=sorted((w for w in ways if w[1]>.05 and abs(w[4]-w[1])<.1),key=across)[-12:] or ways; w=rooms[(n*5+3)%len(rooms)]; x,y,z=w[:3] # from the longest walks across a room, looking along one
     return [x,y+1.6,z],[w[3],y+1.1,w[5]]

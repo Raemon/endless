@@ -32,7 +32,7 @@ impl Shot {
 /// Two rows of houses by one people, the first at the front.
 fn street(world: &mut World, people: usize) -> Vec<f32> {
     let d = (0..400).map(|k| (k % 20 - 10, k / 20 - 10)).map(|(i, j)| world.domain(i * 5, j * 5)).find(|d| d.story.people == people).unwrap(); let f = &d.story.founders; let mut m = Maker::new(1, f.habit.clone(), f.look.clone());
-    for k in 0..10 { let (c, r) = ((k % 5) as f32 * 13.5 - 27., (k / 5) as f32 * -17. + 4.); let rule = if k == 7 { "hall" } else { "house" }; let state = State { lived: true, burnt: k == 3, raised: k == 8, ..Default::default() }; house::build(&mut m, &Job { plot: [c - 5., r - 6., c + 5., r + 6.], face: 0, rule, tags: &["home"], low: f, high: f, state, party: [false; 4], seed: hash(9, k, people as i32, 1) }); }
+    for k in 0..10 { let (c, r) = ((k % 5) as f32 * 13.5 - 27., (k / 5) as f32 * -17. + 4.); let rule = if k == 7 { "hall" } else { "house" }; let state = State { lived: true, burnt: k == 3, raised: k == 8, ..Default::default() }; house::build(&mut m, &Job { plot: [c - 5., r - 6., c + 5., r + 6.], face: 0, rule, tags: &["home"], low: f, high: f, state, party: [false; 4], closed: [false; 4], seed: hash(9, k, people as i32, 1) }); }
     let mut v = vec![]; sites::pack(&mut m.k.b, &mut v); v
 }
 

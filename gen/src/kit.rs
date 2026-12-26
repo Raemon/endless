@@ -17,15 +17,6 @@ pub struct Kit { pub b: Vec<Block>, pub c: V3, pub mat: usize, pub glow: f32, pu
 /// Something cut through a wall, from u0 to u1 along it and y0 to y1 up.
 #[derive(Clone, Copy)]
 pub struct Hole { pub u0: f32, pub u1: f32, pub y0: f32, pub y1: f32, pub blocked: bool }
-/// One wall of a box: which way it runs, from where to where, the line its middle stands on, and which way is out.
-#[derive(Clone, Copy)]
-pub struct Side { pub z: bool, pub u0: f32, pub u1: f32, pub v: f32, pub out: f32 }
-impl Side {
-    /// Walls of thickness `t` inside a rectangle; sides are +x, -x, +z, -z.
-    pub fn of([x0, z0, x1, z1]: [f32; 4], t: f32, side: usize) -> Side { let h = t / 2.; match side { 0 => Side { z: true, u0: z0, u1: z1, v: x1 - h, out: 1. }, 1 => Side { z: true, u0: z0, u1: z1, v: x0 + h, out: -1. }, 2 => Side { z: false, u0: x0 + t, u1: x1 - t, v: z1 - h, out: 1. }, _ => Side { z: false, u0: x0 + t, u1: x1 - t, v: z0 + h, out: -1. } } }
-    /// Along it, up it, and out from its middle.
-    pub fn at(&self, u: f32, y: f32, o: f32) -> V3 { if self.z { [self.v + o, y, u] } else { [u, y, self.v + o] } }
-}
 /// How far a wall still stands at a place, for ruins; f32::MAX where it is whole.
 pub type Wear<'a> = &'a dyn Fn(f32, f32) -> f32;
 
@@ -71,6 +62,5 @@ impl Kit {
         for i in 0..=n { let top = if i == n { f32::MIN } else { let q = at(a + (i as f32 + 0.5) * w, 0., 0.); let k = wear(q[0], q[2]); if k >= y1 { y1 } else { (k / ch).round() * ch } };
             if let Some((from, h)) = run { if (h - top).abs() < 0.01 { continue; } if h - y0 > 0.05 { self.span(at(from, y0, -t), at(a + i as f32 * w, h, t)); } } run = Some((a + i as f32 * w, top)); }
     }
-    pub fn ladder(&mut self, x: f32, y: f32, z: f32, h: f32, along_x: bool, c: V3) { for e in [-0.24f32, 0.24] { let (a, b) = if along_x { (e, 0.) } else { (0., e) }; self.of(WOOD, c).how(HAND).stand(x + a, y, z + b, 0.03, h, 0.03); } let n = (h / 0.3) as i32; for i in 1..=n { let yy = y + i as f32 * 0.3; if along_x { self.span([x - 0.24, yy - 0.02, z - 0.025], [x + 0.24, yy + 0.02, z + 0.025]); } else { self.span([x - 0.025, yy - 0.02, z - 0.24], [x + 0.025, yy + 0.02, z + 0.24]); } } self.how(BODY); }
     pub fn fallen(&mut self, x: f32, z: f32, r: f32, n: usize, mat: usize, c: V3) { for _ in 0..n { let (a, d) = (self.g.r(0., 6.283), r * self.g.f().sqrt()); let q = self.g.r(0.12, 0.34); let k = mul(c, self.g.r(0.78, 1.08)); let (ax, an) = (self.g.n(3), self.g.r(-0.6, 0.6)); self.of(mat, k).how(if q > 0.24 { SMOOTH } else { AIR }).stand(x + a.cos() * d, -0.06, z + a.sin() * d, q, q * 1.2, q * 0.75).turn(ax, an); } }
 }
