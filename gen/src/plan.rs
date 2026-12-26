@@ -11,13 +11,19 @@ pub struct Yard { pub r: Rect, pub pen: Pen }
 pub enum Place { Outside, Yard(usize), Porch(usize), Room { body: usize, cell: usize, f: usize } }
 /// A way through a wall that runs along side `q` of something: its middle and half its width, along x or z, and a spot to stand on each side.
 #[derive(Clone, Copy)]
-pub struct Door { pub a: usize, pub b: usize, pub body: Option<usize>, pub cell: Option<usize>, pub q: usize, pub line: f32, pub u: f32, pub half: f32, pub f: usize, pub pa: Spot, pub pb: Spot }
+pub struct Door { pub a: usize, pub b: usize, pub body: Option<usize>, pub cell: Option<usize>, pub q: usize, pub line: f32, pub u: f32, pub half: f32, pub f: usize, pub pa: Spot, pub pb: Spot, /** shut until the building's first secret is done, or its second */ pub gate: Option<usize> }
 pub struct Stair { pub from: usize, pub to: usize, pub f: usize, /** each tread: where, and how high */ pub treads: Vec<(Rect, f32)>, pub holes: Vec<Rect>, pub foot: Spot, pub exit: Spot, /** the way up, with how high each turn is */ pub turns: Vec<[f32; 3]>, pub clear: [Rect; 3] }
+/// Part of a building that is shut off.
+#[derive(Clone)]
+pub struct Seal { pub door: usize, /** where one stands before the door */ pub from: usize, /** every place that can only be come to through it, the nearest first */ pub behind: Vec<usize>, /** the one furthest in */ pub far: usize, /** another door, that opens from inside */ pub back: Option<usize> }
+/// What a plan must allow for: something shut off, and whether there is room out of doors to work at opening it.
+#[derive(Clone, Copy)]
+pub struct Hide { pub bench: bool, pub back: bool }
 /// A stretch of one side of a body on one floor: from where to where, the body beyond it, and whether the wall there is this one's.
 #[derive(Clone, Copy)]
 pub struct Stretch { pub lo: f32, pub hi: f32, pub to: Option<usize>, pub mine: bool }
 
-pub struct Plan { pub bodies: Vec<Body>, pub yards: Vec<Yard>, pub y: Vec<f32>, pub thick: f32, pub places: Vec<Place>, pub doors: Vec<Door>, pub stairs: Vec<Stair>, /** for each floor, what doors and stairs may not cover */ pub busy: Vec<Vec<Rect>>, reached: Vec<usize>, face: usize, closed: [bool; 4] }
+pub struct Plan { pub bodies: Vec<Body>, pub yards: Vec<Yard>, pub y: Vec<f32>, pub thick: f32, pub places: Vec<Place>, pub doors: Vec<Door>, pub stairs: Vec<Stair>, /** for each floor, what doors and stairs may not cover */ pub busy: Vec<Vec<Rect>>, reached: Vec<usize>, face: usize, closed: [bool; 4], /** no more doors than it takes */ tight: bool, pub seal: Option<Seal> }
 
 pub const PARTITION: f32 = 0.2;
 const DOOR: f32 = 0.52;
@@ -36,7 +42,7 @@ pub fn border(a: &Rect, b: &Rect) -> Option<(usize, f32, f32)> {
 
 impl Plan {
     /// Asks the rules what stands where in a plot.
-    pub fn new(m: &mut Maker, rule: &str, plot: Rect, face: usize, closed: [bool; 4], pen: Pen) -> Plan {
+    pub fn new(m: &mut Maker, rule: &str, plot: Rect, face: usize, closed: [bool; 4], hide: Option<Hide>, pen: Pen) -> Plan {
         let calls = m.asks(rule, Space::over(plot, 0., 12., face), pen);
         let (mut bodies, mut yards) = (vec![], vec![]); let raise = m.number("raise", pen).max(0.12);
         let main = m.g.tag("main"); let mut calls = calls; calls.sort_by_key(|c| c.pen.tags & main == 0);
@@ -59,10 +65,10 @@ impl Plan {
         let thick = m.number("thick", pen); let mut y = vec![raise]; let tall = bodies.iter().map(|b| b.floors).max().unwrap_or(1);
         for f in 0..tall { let p = m.tagged(pen, &[if f == 0 { "ground" } else { "upper" }]); y.push(y[f] + m.number("storey", p).max(2.45)); }
         
-        let mut p = Plan { bodies, yards, y, thick, places: vec![Place::Outside], doors: vec![], stairs: vec![], busy: vec![], reached: vec![], face, closed };
+        let mut p = Plan { bodies, yards, y, thick, places: vec![Place::Outside], doors: vec![], stairs: vec![], busy: vec![], reached: vec![], face, closed, tight: hide.is_some(), seal: None };
         // now and then a stair or a door shuts a room in, and it is thought out again
         for _ in 0..7 { p.places.truncate(1); p.doors.clear(); p.stairs.clear(); p.busy = vec![vec![]; tall + 1]; if p.join(m) { break; } }
-        p.settle(); p
+        p.settle(); if let Some(h) = hide { p.shut(m, h); } p.back_door(m, pen); p
     }
 
     fn rect(&self, p: Place) -> Rect { match p { Place::Outside => [0.; 4], Place::Yard(i) => self.yards[i].r, Place::Porch(i) => self.bodies[i].r, Place::Room { body, cell, .. } => self.bodies[body].cells[cell] } }
@@ -105,7 +111,7 @@ impl Plan {
         let Place::Room { body, cell, .. } = pa else { return false };
         let same = matches!(pb, Place::Room { body: o, .. } if o == body); let thick = if same { PARTITION } else { self.thick };
         let mut least = lo; let mut most = hi; for p in [pa, pb] { if let Place::Room { body, cell, f } = p { let (x, y) = run(&self.inner(body, cell, f), q); least = least.max(x); most = most.min(y); } }
-        self.place_door(m, Door { a, b, body: Some(body), cell: same.then_some(cell), q, line: line(&self.rect(pa), q), u: 0., half: DOOR, f, pa: [0.; 2], pb: [0.; 2] }, least, most, thick)
+        self.place_door(m, Door { a, b, body: Some(body), cell: same.then_some(cell), q, line: line(&self.rect(pa), q), u: 0., half: DOOR, f, pa: [0.; 2], pb: [0.; 2], gate: None }, least, most, thick)
     }
     /// Finds room for a door along a stretch of wall that nothing stands against.
     fn place_door(&mut self, m: &mut Maker, d: Door, lo: f32, hi: f32, thick: f32) -> bool {
@@ -126,16 +132,16 @@ impl Plan {
             if self.closed[q] { continue; }
             let r = self.rect(self.places[b]); let l = line(&r, q); let (mut lo, mut hi) = run(&r, q); let body = match self.places[b] { Place::Room { body, cell, .. } => { let i = self.inner(body, cell, 0); (lo, hi) = run(&i, q); if (line(&self.bodies[body].r, q) - l).abs() > 0.02 { continue; } Some(body) } _ => { lo += 0.35; hi -= 0.35; None } };
             // nothing of the building's own may stand in front
-            let front = strip(q, l, lo, hi, 0.05, 1.3); let mut free = vec![front]; for o in self.bodies.iter().map(|b| &b.r).chain(self.yards.iter().map(|y| &y.r)) { free = crate::room::cut(free, &strip(q, l, run(o, q).0, run(o, q).1, 0., if meets(&front, o, 0.) { 2. } else { -1. })); }
+            let front = strip(q, l, lo, hi, 0.05, 1.7 + self.y[0]); let mut free = vec![front]; for o in self.bodies.iter().map(|b| &b.r).chain(self.yards.iter().map(|y| &y.r)) { free = crate::room::cut(free, &strip(q, l, run(o, q).0, run(o, q).1, 0., if meets(&front, o, 0.) { 3. } else { -1. })); }
             free.sort_by(|a, b| (run(b, q).1 - run(b, q).0).total_cmp(&(run(a, q).1 - run(a, q).0)));
-            let Some(best) = free.iter().find(|s| meets(s, &strip(q, l, lo, hi, 1.2, 1.3), 0.)) else { continue }; let (lo, hi) = run(best, q); let half = if body.is_none() { 0.8 } else { DOOR };
-            if self.place_door(m, Door { a: b, b: 0, body, cell: None, q, line: l, u: 0., half, f, pa: [0.; 2], pb: [0.; 2] }, lo, hi, if body.is_some() { self.thick } else { 0.3 }) { let d = self.doors.last_mut().unwrap(); d.pb = spot(q, l, d.u, 1.1 + self.y[0]); return true; }
+            let Some(best) = free.iter().find(|s| meets(s, &strip(q, l, lo, hi, 1.5, 1.6), 0.)) else { continue }; let (lo, hi) = run(best, q); let half = if body.is_none() { 0.8 } else { DOOR };
+            if self.place_door(m, Door { a: b, b: 0, body, cell: None, q, line: l, u: 0., half, f, pa: [0.; 2], pb: [0.; 2], gate: None }, lo, hi, if body.is_some() { self.thick } else { 0.3 }) { let d = self.doors.last_mut().unwrap(); d.pb = spot(q, l, d.u, 1.1 + self.y[0]); return true; }
         }
         false
     }
     /// Between a yard and a porch there is no wall to go through.
     #[allow(clippy::too_many_arguments)]
-    fn gap(&mut self, m: &mut Maker, a: usize, b: usize, q: usize, lo: f32, hi: f32, f: usize) -> bool { let l = line(&self.rect(self.places[a]), q); self.place_door(m, Door { a, b, body: None, cell: None, q, line: l, u: 0., half: 0.8, f, pa: [0.; 2], pb: [0.; 2] }, lo + 0.35, hi - 0.35, 0.) }
+    fn gap(&mut self, m: &mut Maker, a: usize, b: usize, q: usize, lo: f32, hi: f32, f: usize) -> bool { let l = line(&self.rect(self.places[a]), q); self.place_door(m, Door { a, b, body: None, cell: None, q, line: l, u: 0., half: 0.8, f, pa: [0.; 2], pb: [0.; 2], gate: None }, lo + 0.35, hi - 0.35, 0.) }
 
     /// Joins every place on a floor to those already reached, wherever there is a wall between them to open. Gives those left out.
     fn spread(&mut self, m: &mut Maker, f: usize, reached: &mut Vec<usize>) -> Vec<usize> {
@@ -145,7 +151,7 @@ impl Plan {
             let next = pairs.iter().position(|(a, b)| reached.contains(a) != reached.contains(b)); let Some(i) = next else { break };
             let (a, b) = pairs.swap_remove(i); if self.door(m, a, b, f) { reached.push(if reached.contains(&a) { b } else { a }); }
         }
-        for (a, b) in pairs { if m.k.g.yes(0.22) && reached.contains(&a) { self.door(m, a, b, f); } }
+        for (a, b) in pairs { if !self.tight && m.k.g.yes(0.22) && reached.contains(&a) { self.door(m, a, b, f); } }
         here.into_iter().filter(|i| !reached.contains(i)).collect()
     }
 
@@ -173,6 +179,32 @@ impl Plan {
         let stands = |p: Place| match p { Place::Room { body, f, .. } => f < self.bodies[body].floors + self.bodies[body].lookout as usize, _ => true };
         let (doors, stairs) = (std::mem::take(&mut self.doors), std::mem::take(&mut self.stairs));
         self.doors = doors.into_iter().filter(|d| stands(self.places[d.a]) && stands(self.places[d.b])).collect(); self.stairs = stairs.into_iter().filter(|s| stands(self.places[s.to])).collect();
+    }
+    fn stands(&self, i: usize) -> bool { self.reached.contains(&i) && match self.places[i] { Place::Room { body, f, .. } => f < self.bodies[body].floors + self.bodies[body].lookout as usize, _ => true } }
+    /// Everywhere that can be come to from a place without some door, the nearest first.
+    fn from(&self, at: usize, without: usize) -> Vec<usize> {
+        let mut v = vec![at]; let mut k = 0;
+        while k < v.len() { let a = v[k]; k += 1; for (i, d) in self.doors.iter().enumerate() { if i == without { continue; } for (x, y) in [(d.a, d.b), (d.b, d.a)] { if x == a && !v.contains(&y) { v.push(y); } } } for s in &self.stairs { for (x, y) in [(s.from, s.to), (s.to, s.from)] { if x == a && !v.contains(&y) { v.push(y); } } } } v
+    }
+    /// Chooses a door to keep shut, and what is behind it.
+    fn shut(&mut self, m: &mut Maker, h: Hide) {
+        let mut all = vec![];
+        for (i, d) in self.doors.iter().enumerate() {
+            if d.f > 0 || d.body.is_none() { continue; } let near = self.from(0, i); let (from, to) = if near.contains(&d.a) { (d.a, d.b) } else { (d.b, d.a) }; if near.contains(&to) { continue; }
+            let behind: Vec<usize> = { let v = self.from(to, i); v.into_iter().filter(|p| self.stands(*p)).collect() }; if !behind.iter().any(|p| matches!(self.places[*p], Place::Room { .. })) { continue; }
+            // with nowhere to work out of doors, a door between two rooms is better than the way in
+            let w = if h.bench == (from == 0) { 3. } else if from == 0 { 0.5 } else { 1. }; all.push((w * m.k.g.r(0.5, 1.), Seal { door: i, from, far: *behind.iter().filter(|p| matches!(self.places[**p], Place::Room { f: 0, .. })).last().unwrap_or(&to), behind, back: None }));
+        }
+        let Some((_, mut seal)) = all.into_iter().max_by(|a, b| a.0.total_cmp(&b.0)) else { return };
+        self.doors[seal.door].gate = Some(0);
+        if h.back && matches!(self.places[seal.far], Place::Room { f: 0, .. }) { let turn = m.k.g.n(2) * 2; let f = self.face; if self.way_in(m, seal.far, 0, &[(f + 2) % 4, (f + 1 + turn) % 4, (f + 3 - turn) % 4]) { let i = self.doors.len() - 1; self.doors[i].gate = Some(1); seal.back = Some(i); } }
+        self.seal = Some(seal);
+    }
+    /// A second way in, for a building with a room at the back that can take one.
+    fn back_door(&mut self, m: &mut Maker, pen: Pen) {
+        if m.number("back_doors", pen) < 0.5 { return; } let shut = self.seal.as_ref().map_or(vec![], |s| s.behind.clone()); let f = self.face;
+        let mut rooms: Vec<usize> = (1..self.places.len()).filter(|i| matches!(self.places[*i], Place::Room { f: 0, .. }) && self.stands(*i) && !shut.contains(i)).collect(); m.k.g.shuffle(&mut rooms);
+        for i in rooms { if self.way_in(m, i, 0, &[(f + 2) % 4, (f + 1) % 4, (f + 3) % 4]) { return; } }
     }
     /// Stairs from one floor to the next, as many as it takes.
     fn climb(&mut self, m: &mut Maker, f: usize, reached: &mut Vec<usize>) {

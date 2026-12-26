@@ -49,13 +49,13 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `laws.rs` | what a whole world is like |
 | `world.rs` | geology, erosion, rivers, climate, where sites and roads go |
 | `people.rs` | domains, why each town was founded, its history, who lives there and what they build with |
-| `world.grammar` | the rules everything people build grows from: towns, houses, roofs, windows, furniture. Edit this to change how the world is built |
+| `world.grammar` | the rules everything people build grows from: towns, houses, roofs, windows, furniture, places in the country and what is hidden in them. Edit this to change how the world is built |
 | `grammar.rs`, `grow.rs` | reading those rules and choosing between them; turning them into blocks |
 | `plan.rs`, `house.rs`, `roof.rs`, `room.rs` | a building: rooms, doors and stairs; its walls and floors; its roofs; places for furniture |
-| `town.rs`, `outdoors.rs`, `works.rs`, `mill.rs` | towns; farms, graves and the rest; great works and puzzle places; the water mill |
+| `town.rs`, `places.rs`, `outdoors.rs` | towns; every other place the grammar lays out, and what is to be found there; beacons, map tables and hot springs |
 | `kit.rs` | blocks, and walls made of them |
 | `sites.rs` | puts a place together and hands it to the page |
-| `puzzle.rs` | makes puzzles, solves them, and keeps the ones worth solving |
+| `puzzle.rs`, `tricks.rs`, `mill.rs` | makes puzzles, proves them, and keeps the ones worth solving; builds them with their clues; water and its channels |
 | `habit.rs` | how a world, a region, a species and one plant or person each bend what they are made by |
 | `flora.rs`, `shoot.rs`, `spray.rs` | which plants grow where, how one grows, how its leaves and flowers are drawn |
 | `fauna.rs`, `creatures.rs` | animals; people and birds |
@@ -79,7 +79,7 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `game.js` | walking, carrying, using things, errands, time of day |
 | `label.js` | the line in the corner: what the view rests on |
 | `pause.js` | pausing, and the pane of settings |
-| `puzzles.js` | acting out the puzzles |
+| `puzzles.js` | acting out the puzzles, and what they open |
 | `worlds.js` | rolling a world, the address, saving |
 
 `climber/` is the body, hands and movement, brought over from funwalking; its README says what is whose.
@@ -95,13 +95,16 @@ rustup target add wasm32-unknown-unknown
 
 Pushing to `main` tests it, builds it and puts it on GitHub Pages (`.github/workflows/pages.yml`). This needs Settings → Pages → Source set to "GitHub Actions" once.
 
-To see what people build without the browser, quickly and plainly lit (picture, kinds, worlds, how many of each, and a height to cut them open at):
+To check the grammar alone, in a second: `cd gen && cargo run --example reads`.
+
+To see what people build without the browser, quickly and plainly lit (picture, kinds or forms of place, worlds, how many of each, and a height to cut them open at):
 
 ```sh
 cd gen && cargo run --release --example look -- towns.ppm Town 1,2,3 1
+cd gen && cargo run --release --example look -- places.ppm mound_alone,standing_ring 1,2 1
 ```
 
-`python3 tests/looks.py towns.png Town 1,2,3 above,street,room` does it in the game's own light. `node tests/towns.js` counts blocks and times the building.
+`python3 tests/looks.py towns.png Town 1,2,3 above,street,room` does it in the game's own light, and `python3 tests/looks.py bells.png bells 1,2,3 work` shows a kind of puzzle. `python3 tests/visit.py visit.png 7 -1,0` goes to a place in the country, does what is to be done there, and takes a picture at each step. `node tests/towns.js` counts blocks and times the building.
 
 To look at the land from above without the browser (seed, x, z, metres across, pixels, output):
 
@@ -117,9 +120,9 @@ To see the leaves and flowers of a world's plants the same way (seed, output, st
 cd gen && cargo test --release
 ```
 
-These check, among other things, that every puzzle can be solved and none can be got stuck in, that roads lead to towns, that rivers never rise downstream, lakes lie flat, and the ground has no tears in it; and of what is built, that no two buildings are alike, that peoples build differently, that nothing overlaps or flickers, and that every room can be walked to.
+These check, among other things, that every puzzle can be solved and none can be got stuck in, that roads lead to towns, that rivers never rise downstream, lakes lie flat, and the ground has no tears in it; and of what is built, that no two buildings are alike, that peoples build differently, that nothing overlaps, flickers or hangs in the air, and that every room can be walked to; and of places, that whatever is to be found there can be got to, and that nothing about a place gives away what it holds.
 
-The scripts in `tests/` play the game in headless Chrome and print what happened. They need Python with `playwright` and `pillow`, and a Chromium from `playwright install chromium`.
+The scripts in `tests/` play the game in headless Chrome and print what happened. `puzzles.py` takes the kinds of puzzle to do, so it can be run in parts side by side. They need Python with `playwright` and `pillow`, and a Chromium from `playwright install chromium`.
 
 ```sh
 cd tests && python3 names.py && python3 smoke.py && python3 puzzles.py && python3 indoors.py && python3 climb.py && python3 grab.py && python3 bounce.py && python3 chains.py && python3 saving.py && python3 pause.py && python3 label.py

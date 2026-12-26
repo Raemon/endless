@@ -22,9 +22,9 @@ pub enum Whole { No, Along, Of(usize) }
 pub struct Num { pub amount: Amount, pub part: Whole }
 
 enum Cond { Tag(Tags, bool), Measure(usize, bool, f32) }
-enum Body { Terms(Vec<Term>), Value(Num), Name(String, Tags) }
+enum Body { Terms(Vec<Term>), Value(Num), Name(String) }
 struct Alt { weight: f32, /** with a condition and no weight: whenever it fits, it is taken */ must: bool, conds: Vec<Cond>, body: Body, key: u32 }
-struct Rule { name: String, line: usize, by: Option<usize>, alts: Vec<usize>, valued: bool }
+struct Rule { name: String, line: usize, by: Option<usize>, /** goes by the weights in the file, whoever is building */ plain: bool, alts: Vec<usize>, valued: bool }
 struct Level { name: String, bend: f32, leave: f32 }
 
 pub struct Grammar { rules: Vec<Rule>, alts: Vec<Alt>, ranges: Vec<(f32, f32, u32)>, names: HashMap<String, usize>, tags: HashMap<String, Tags>, levels: Vec<Level> }
@@ -149,7 +149,7 @@ impl Reader<'_> {
                 let mut alts = vec![self.alt(false, "}")?]; while self.eat("|") { alts.push(self.alt(false, "}")?); }
                 self.i += 1; let line = self.t[self.i - 1].line;
                 if alts.len() == 1 && self.g.alts[alts[0]].conds.is_empty() { if let Body::Terms(t) = std::mem::replace(&mut self.g.alts[alts[0]].body, Body::Terms(vec![])) { return Ok(Term::Group(t)); } }
-                self.g.rules.push(Rule { name: self.rule.clone(), line, by: None, alts, valued: false }); return Ok(Term::Either(self.g.rules.len() - 1));
+                self.g.rules.push(Rule { name: self.rule.clone(), line, by: None, plain: false, alts, valued: false }); return Ok(Term::Either(self.g.rules.len() - 1));
             }
             "@" => { let p = self.next(); return match self.v.paints.iter().position(|q| *q == p) { Some(k) => Ok(Term::Paint(k)), None => { self.i -= 1; self.wrong(&format!("'{p}' is not something to build with. There are: {}", self.v.paints.join(", "))) } }; }
             "+" => return Ok(Term::Tag(self.tag()?)),
@@ -193,7 +193,7 @@ impl Reader<'_> {
         let conds = self.conds()?;
         let body = if !valued { Body::Terms(self.terms(&["|", end])?) }
             else if self.is_number() || self.g.names.get(self.peek()).map_or(false, |r| self.g.rules[*r].valued) { Body::Value(self.num()?) }
-            else { let w = self.peek().to_string(); let t = self.tag()?; Body::Name(w, t) };
+            else { let w = self.next(); if !w.starts_with(|c: char| c.is_ascii_lowercase()) { self.i -= 1; return self.wrong("expected a number or a word"); } Body::Name(w) };
         if !["|", end].contains(&self.peek()) { return self.wrong(&format!("I did not expect '{}' here", self.peek())); }
         if from == self.i { return self.wrong("there is nothing between two '|'. Write '-' for nothing"); }
         // known by what it says, so that adding another beside it changes no other choice
@@ -222,12 +222,12 @@ impl Grammar {
             }
             let name = word(0).to_string();
             if !name.starts_with(|c: char| c.is_ascii_lowercase()) { return say(format!("a rule starts with its name, not '{name}'")); }
-            let mut at = 1; let mut by = None;
-            if word(1) == "by" { by = g.levels.iter().position(|l| l.name == word(2)); if by.is_none() { return say(format!("there is no level '{}'", word(2))); } at = 3; }
+            let mut at = 1; let mut by = None; let plain = word(1) == "by" && word(2) == "nobody";
+            if plain { at = 3; } else if word(1) == "by" { by = g.levels.iter().position(|l| l.name == word(2)); if by.is_none() { return say(format!("there is no level '{}'", word(2))); } at = 3; }
             let valued = match word(at) { ":" => false, "=" => true, w => return say(format!("after '{name}' I expected ':' or '=', and found '{w}'")) };
             if v.uses.iter().any(|u| u.0 == name) { return say(format!("'{name}' already means something")); }
             if let Some(&old) = g.names.get(&name) { return say(format!("'{name}' was already made at line {}", g.rules[old].line)); }
-            g.names.insert(name.clone(), g.rules.len()); g.rules.push(Rule { name, line, by, alts: vec![], valued });
+            g.names.insert(name.clone(), g.rules.len()); g.rules.push(Rule { name, line, by, plain, alts: vec![], valued });
             bodies.push(t.split_off(at + 1));
         }
         if g.levels.is_empty() { return Err("there are no levels".into()); }
@@ -245,7 +245,8 @@ impl Grammar {
     fn check(&self, v: &Vocabulary) -> Result<(), String> {
         let mut set: Tags = v.tags.iter().map(|t| self.tags[*t]).sum();
         fn find(t: &[Term], set: &mut Tags) { for t in t { match t { Term::Tag(b) => *set |= b, Term::Group(v) => find(v, set), Term::Split(_, p) => p.iter().for_each(|p| find(&p.body, set)), Term::Op(_, _, t) => find(std::slice::from_ref(t), set), _ => {} } } }
-        for a in &self.alts { match &a.body { Body::Terms(t) => find(t, &mut set), Body::Name(_, t) => set |= t, _ => {} } }
+        for a in &self.alts { match &a.body { Body::Terms(t) => find(t, &mut set), Body::Name(w) => set |= self.tag(w), // a word a rule answers with is a tag too, if anyone asks for it
+            _ => {} } }
         for r in &self.rules { for a in r.alts.iter().map(|i| &self.alts[*i]) { for c in &a.conds { if let Cond::Tag(t, _) = c { if set & t == 0 {
             let name = self.tags.iter().find(|q| q.1 == t).unwrap().0; return Err(format!("line {}, in '{}': nothing ever sets the tag '{name}'", r.line, r.name)); } } } } }
         Ok(())
@@ -276,17 +277,19 @@ impl Habit {
         let ranges = self.g.ranges.iter().enumerate().map(|(i, r)| { let (a, b) = last.map_or((r.0, r.1), |q| q.ranges[i]); let w = (b - a) * l.leave; let from = a + (b - a - w) * chance(seed, r.2); (from, from + w) }).collect();
         let mut h = self.clone(); h.levels.push(Leaning { seed, weights: Rc::new(weights), ranges: Rc::new(ranges) }); h
     }
+    /// Every word a rule may answer with, whatever the conditions. For the tests, and for trying the others when one will not fit.
+    pub fn words(&self, rule: &str) -> Vec<&'static str> { self.g.rules[self.g.rule(rule)].alts.iter().filter_map(|a| match &self.g.alts[*a].body { Body::Name(w) => Some(w.as_str()), _ => None }).collect() }
     pub fn also(&self, tag: &str) -> Habit { let mut h = self.clone(); h.tags |= self.g.tag(tag); h }
 
     /// Which way a rule goes. A rule that is settled `by` a level goes the same way every time within it, at each depth of nesting.
     fn choose(&self, rule: usize, tags: Tags, size: [f32; 3], deep: u32, g: &mut Rng) -> Option<usize> {
-        let r = &self.g.rules[rule]; let level = r.by.unwrap_or(usize::MAX).min(self.levels.len() - 1); let w = &self.levels[level].weights;
+        let r = &self.g.rules[rule]; let level = r.by.unwrap_or(usize::MAX).min(self.levels.len() - 1); let bent = &self.levels[level].weights; let w = |i: usize| if r.plain { self.g.alts[i].weight } else { bent[i] };
         let fits = |a: &Alt| a.conds.iter().all(|c| match *c { Cond::Tag(t, want) => (tags & t != 0) == want, Cond::Measure(m, more, x) => (size[m] > x) == more });
         let mut own; let g = if r.by.is_some() { own = Rng::new(hash(self.levels[level].seed, rule as i32, deep as i32, 602) ^ text_hash(&r.name)); &mut own } else { g };
         let must = r.alts.iter().any(|i| self.g.alts[*i].must && fits(&self.g.alts[*i]));
-        let all = r.alts.iter().copied().filter(|i| self.g.alts[*i].must == must && fits(&self.g.alts[*i])); let sum: f32 = all.clone().map(|i| w[i]).sum();
+        let all = r.alts.iter().copied().filter(|i| self.g.alts[*i].must == must && fits(&self.g.alts[*i])); let sum: f32 = all.clone().map(|i| w(i)).sum();
         let mut t = g.f() * sum; let mut last = None;
-        for i in all { if w[i] > 0. { last = Some(i); t -= w[i]; if t <= 0. { break; } } }
+        for i in all { if w(i) > 0. { last = Some(i); t -= w(i); if t <= 0. { break; } } }
         last
     }
     pub fn terms(&self, rule: usize, tags: Tags, size: [f32; 3], deep: u32, g: &mut Rng) -> &'static [Term] {
@@ -305,6 +308,6 @@ impl Habit {
     pub fn number(&self, rule: &str, tags: Tags, g: &mut Rng) -> f32 { self.amount(&Num { amount: Amount::Rule(self.g.rule(rule)), part: Whole::No }, tags | self.tags, [0.; 3], 1., g) }
     /// A rule whose choices are plain words.
     pub fn word(&self, rule: &str, tags: Tags, g: &mut Rng) -> &'static str {
-        match self.choose(self.g.rule(rule), tags | self.tags, [0.; 3], 0, g).map(|a| &self.g.alts[a].body) { Some(Body::Name(w, _)) => w, _ => "" }
+        match self.choose(self.g.rule(rule), tags | self.tags, [0.; 3], 0, g).map(|a| &self.g.alts[a].body) { Some(Body::Name(w)) => w, _ => "" }
     }
 }

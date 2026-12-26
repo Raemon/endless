@@ -305,7 +305,7 @@ impl World {
         let seed = hash(self.seed, i, j, 21);
         let mut g = Rng::new(seed);
         let kind = self.kind(i, j); let sub = g.u() as usize >> 4;
-        let r = match kind { Town => 46., Landmark => 27., Relic => 20., Empty => 5., Farm => 21., Mill => 22., Quarry => 17., Sky => 15., Ruin => 17., Shrine | Vault => 14., Beacon | Graves => 12., Camp => 9., _ => 11. };
+        let r = match kind { Town => 46., Landmark => 27., Relic => 20., Empty => 5., Farm => 21., Mill => 22., Quarry | Sky | Vault | Ruin => 17., Shrine => 15., Graves => 13., Beacon => 12., Camp => 9., _ => 11. };
         // Of a few places nearby, whoever built it chose the flattest dry one. A beacon wants height, a mill wants water.
         let mut best = (f32::MAX, 0., 0., 0.); let far = if kind == Town { 0.18 } else { 0.27 };
         for _ in 0..if kind == Empty { 1 } else if kind == Town { 12 } else { 8 } {

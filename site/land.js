@@ -178,7 +178,7 @@ function settle(now) {
     if (!b.boxes && d < SOLID) { if (budget-- > 0) harden(b); else settleT = time + .03; } else if (b.boxes && d > SOFT) { ground.take(b.boxes); b.boxes = null; } };
   for (const n of nodes.values()) if (n.l === 0) for (const b of n.blocks) each(b, n.g?.visible);
   for (const s of sites.values()) { if (!s.blocks) continue; for (const b of s.blocks) each(b, true); const near = hypot(s.x - me.x, s.z - me.z) < s.r + 30; if (near) for (const l of s.lights) { const d = hypot(l[0] - me.x, l[1] - me.y, l[2] - me.z); if (d < 26 && !l.off) lamps_.push([d, l]); }
-    if (!!s.stone !== near) { if (near) s.stone = ground.addBoxes(s.sol); else { ground.take(s.stone); s.stone = null; } } if (s.doorAt && !s.doorBox && near && !s.done) s.doorBox = ground.addBoxes(new Float64Array([...s.doorAt, 3])); if (s.doorBox && s.done) { ground.take(s.doorBox); s.doorBox = null; } }
+    if (!!s.stone !== near) { if (near) s.stone = ground.addBoxes(s.sol); else { ground.take(s.stone); s.stone = null; } } for (const q of s.secrets) if (!!q.near !== near) firm(s, q, near); }
   lamps_.sort((a, b) => a[0] - b[0]); for (let i = 0; i < 6; i++) { const l = lamps_[i]?.[1]; lit6[i] = l || null; }
 }
 const lit6 = Array(6).fill(null);
@@ -194,32 +194,34 @@ function siteStream() {
   for (const [k, s] of sites) if (hypot(s.i - me.x / CELL, s.j - me.z / CELL) > (s.kind === 'Landmark' || s.kind === 'Town' ? 9 : 3.8)) { if (s.grp) killSite(s); sites.delete(k); }
   for (let r = 0; r <= 8 && siteBusy < 2; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (max(abs(i), abs(j)) !== r || siteBusy > 1 || hypot(i, j) > 8) continue; const a = ci + i, b = cj + j, kd = kindAt(a, b); if (!kd || (r > 2 && kd !== 1 && kd !== 2)) continue; const k = a + ',' + b; if (!sites.has(k)) loadSite(a, b, k); }
 }
+/** Parts that look like stonework close to. */
+const WALLED = new Set(['run', 'dial', 'slab', 'ring', 'lid', 'post', 'late', 'early']);
+/** Parts too small to throw a shadow worth drawing, or to be seen from far off. */
+const FIDDLY = new Set(['dial', 'bar', 'tile', 'sign', 'plate', 'pip', 'crank', 'needle', 'latch', 'bell', 'bulb', 'prism', 'sunmark', 'stone', 'pan', 'beam']);
 async function loadSite(i, j, k) {
   siteBusy++; const e = epoch, s = { i, j, wait: true, x: i * CELL, z: j * CELL }; sites.set(k, s); const r = await Gen.ask('site', i, j); siteBusy--; siteT = 0;
   if (e !== epoch || sites.get(k) !== s) return;
-  Object.assign(s, r.json, { wait: false, done: opened.has(k), sent: opened.has(k + 'sent') || job?.from === k, key: k, t: 0, hots: r.json.hots.filter(h => h.act in VERB) });
+  Object.assign(s, r.json, { wait: false, sent: opened.has(k + 'sent') || job?.from === k, key: k, t: 0, hots: r.json.hots.filter(h => h.act in VERB) });
   const grp = put(new THREE.Group(), s.x, s.y, s.z); s.grp = grp; s.named = {};
-  for (const [i, p] of s.parts.entries()) { const g = madeGeom(r.parts[i]); let mat = ['run', 'legs', 'spring', 'vault', 'dial'].includes(p.n) ? M.wall : M.thing;
+  for (const [i, p] of s.parts.entries()) { const g = madeGeom(r.parts[i]); let mat = WALLED.has(p.n) ? M.wall : M.thing;
     if (p.n === 'stream') { const n = g.attributes.position.count, d = new Float32Array(n * 3); for (let q = 0; q < n; q++) { d[q * 3] = .7; d[q * 3 + 1] = sin(p.ry); d[q * 3 + 2] = cos(p.ry); } g.setAttribute('aD', new THREE.BufferAttribute(d, 3)); mat = waterMat; }
-    const m = new THREE.Mesh(g, mat); m.position.set(...p.p); m.rotation.y = p.ry; m.castShadow = !['flame', 'stream'].includes(p.n); m.receiveShadow = true; m.userData.p = p; if (mat === M.thing) castsIn(m, 0, 1); grp.add(m); (s.named[p.n] ||= []).push(m); }
+    const m = new THREE.Mesh(g, mat); m.position.set(...p.p); m.rotation.y = p.ry; m.castShadow = !['flame', 'stream'].includes(p.n) && !FIDDLY.has(p.n); m.receiveShadow = true; m.userData.p = p; if (mat === M.thing) castsIn(m, 0, 1); grp.add(m); (s.named[p.n] ||= []).push(m); }
   for (const h of s.hots) { h.site = s; h.x = s.x + h.p[0]; h.z = s.z + h.p[2]; h.y = s.y + h.p[1]; }
   s.blocks = r.blocks.map(blockMesh); for (const b of s.blocks) grp.add(still(b.mesh));
   // cylinders, each as three crossed boxes
   const o = []; for (const q of s.solids) { const [x, z, a, y0, y1] = q; for (const [i, j] of [[a * .95, a * .38], [a * .72, a * .72], [a * .38, a * .95]]) o.push(s.x + x - i, s.y + y0, s.z + z - j, s.x + x + i, s.y + y1, s.z + z + j, 1); } s.sol = new Float64Array(o);
   s.lights = []; const L = (x, y, z, c, r, k) => s.lights.push([s.x + x, s.y + y, s.z + z, c, r, k]); for (const [x, y, z, ...c] of r.panes) L(x, y + .15, z, c, 8, 1.5); for (const m of s.named.flame || []) L(m.position.x, m.position.y + .7, m.position.z, [1, .42, .12], 13, 3.4); if (s.maker) L(0, 3, 0, s.maker, 12, 1.1);
-  s.doorAt = s.door && [s.x + s.door[0], s.y + s.door[1], s.z + s.door[2], s.x + s.door[3], s.y + s.door[4], s.z + s.door[5]];
-  s.people = []; for (const [x, z, ry, sd] of s.folk) somebody(s.i, s.j, sd).then(g => { if (!s.grp) return; const m = new THREE.Mesh(g, M.thing); castsIn(m, 0, 1).castShadow = m.receiveShadow = true; m.position.set(x, 0, z); m.rotation.y = ry; grp.add(m); s.people.push({ m, ry }); });
+  startSecrets(s); if (s.lamps) { const [k, ...at] = s.lamps, q = s.secrets[k]; q.lights = at.map(([x, y, z]) => { const l = [s.x + x, s.y + y, s.z + z, [1, .7, .36], 9, 1.8]; l.off = !q.done; s.lights.push(l); return l; }); }
+  s.people = []; for (const [x, z, ry, sd, y = 0] of s.folk) somebody(s.i, s.j, sd).then(g => { if (!s.grp) return; const m = new THREE.Mesh(g, M.thing); castsIn(m, 0, 1).castShadow = m.receiveShadow = true; m.position.set(x, y, z); m.rotation.y = ry; grp.add(m); s.people.push({ m, ry }); });
   setup(s); if (s.sent) s.named.parcel?.forEach(m => { m.visible = false; });
 }
-function killSite(s) { s.blocks?.forEach(b => { b.mesh.removeFromParent(); softly(b); }); if (s.stone) ground.take(s.stone); if (s.doorBox) ground.take(s.doorBox); s.stone = s.doorBox = s.blocks = null; s.grp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); drop(s.grp); s.grp = null; }
+function killSite(s) { s.blocks?.forEach(b => { b.mesh.removeFromParent(); softly(b); }); if (s.stone) ground.take(s.stone); for (const q of s.secrets) firm(s, q, false); s.stone = s.blocks = null; s.grp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); drop(s.grp); s.grp = null; }
 function setup(s) {
   const n = s.named;
   if (s.kind === 'Geyser') { s.jets = s.vents.map(v => { const m = plume(26, 1.2, 0xffffff); m.position.set(v[0], 0, v[1]); s.grp.add(m); return m; }); }
-  s.stacks = s.smokes.slice(0, 5).map(q => { const m = plume(12, .35, 0x8f8b86); m.position.set(...q); s.grp.add(m); return m; }); if (s.lock) startLock(s); if (s.light) startLight(s); if (s.works) startWorks(s);
+  s.stacks = s.smokes.slice(0, 5).map(q => { const m = plume(12, .35, 0x8f8b86); m.position.set(...q); s.grp.add(m); return m; });
   if (n.flame) { s.smoke = plume(16, .5, 0x9a9690); s.smoke.position.set(n.flame[0].position.x, n.flame[0].position.y + .8, n.flame[0].position.z); s.grp.add(s.smoke); }
-  if (s.done) finishLook(s);
 }
-function finishLook(s) { s.named.mound?.forEach(m => { m.visible = false; }); s.lights.forEach(l => { l.off = false; }); }
 /** A column of soft puffs. Set .tick(height, spread, opacity, lean) every frame. */
 function plume(n, w, c) {
   const g = new THREE.BufferGeometry(), p = new Float32Array(n * 3), s = new Float32Array(n * 2), k = Array.from({ length: n }, () => [random(), random() * 6.28, random()]); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('s', new THREE.BufferAttribute(s, 2));
