@@ -12,6 +12,7 @@ const lookOf = h => h.look || (h.site ? [h.site.seed % SPECIMENS, h.site.i, h.si
 const parcelOf = h => [((h.sd ?? h.site.seed) + (h.turn || 0)) % SPECIMENS, h.i ?? h.site.i, h.j ?? h.site.j], wrapOf = look => WRAPS[look[0] % WRAPS.length];
 
 /* ---- What you carry. One thing, in your hand, until you find something to put the rest in. ---- */
+/** What can be worn: its name, how much more it holds, and where it goes. In the order of `carrier` in sites.rs. */
 const WEAR = [['belt', 1, 'waist'], ['tool belt', 2, 'waist'], ['satchel', 2, 'shoulder'], ['pack', 4, 'back']];
 const bag = { items: [], /** which specimen of each tool */ looks: {}, at: 0, worn: { waist: null, shoulder: null, back: null } }, room = () => 1 + Object.values(bag.worn).reduce((n, k) => n + (k === null ? 0 : WEAR[k][1]), 0), full = () => bag.items.length + (job ? 1 : 0) >= room();
 const has = id => bag.items.includes(id), inHand = () => bag.items[bag.at] ?? null; let held = null, heldId = null, cool = 0, pulse = false;
@@ -91,7 +92,7 @@ function errands() {
 }
 async function waitHere(s, j) {
   const g = await here(somebody(s.i, s.j, floor(abs(s.seed) % 1e6))); const m = new THREE.Mesh(g, M.thing); m.castShadow = true; const from = atan2(me.x - s.x, me.z - s.z), a = [.5, -.5, .9, -.9, 1.3, -1.3, 1.8, -1.8, 2.4, 3.1].map(d => from + d).find(a => isClear(s, sin(a) * s.r * .92, cos(a) * s.r * .92, .7)) ?? from, x = s.x + sin(a) * s.r * .92, z = s.z + cos(a) * s.r * .92, y = surf(x, z);
-  const t = tempAdd(m, x, y, z, 1e9, t => { m.rotation.y = atan2(me.x - x, me.z - z); m.position.y = y + abs(sin(time * 5)) * .12 * smooth(26, 8, hypot(me.x - x, me.z - z)) * (j.done ? 0 : 1); if (j.done && hypot(me.x - x, me.z - z) > 160) t.t = 2e9; }); t.end = () => { if (!j.done) j.met = false; if (person === t) person = null; }; t.what = ['person', 'waiting']; person = t; t.hot = { act: 'deliver', r: 3.6, x, y: y + 1.3, z, temp: t, s, job: j };
+  const t = tempAdd(m, x, y, z, 1e9, t => { m.rotation.y = atan2(me.x - x, me.z - z); m.position.y = y + abs(sin(time * 5)) * .12 * smooth(26, 8, hypot(me.x - x, me.z - z)) * (j.done ? 0 : 1); if (j !== job && hypot(me.x - x, me.z - z) > 160) t.t = 2e9; }); t.end = () => { if (!j.done) j.met = false; if (person === t) person = null; }; t.what = ['person', 'waiting']; person = t; t.hot = { act: 'deliver', r: 3.6, x, y: y + 1.3, z, temp: t, s, job: j };
 }
 /** Takes on an errand, with its parcel; whatever other parcels were offered beside it are gone. */
 function accept(h) {
