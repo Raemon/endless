@@ -56,13 +56,14 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `kit.rs` | blocks, and walls made of them |
 | `sites.rs` | puts a place together and hands it to the page |
 | `puzzle.rs`, `tricks.rs`, `mill.rs` | makes puzzles, proves them, and keeps the ones worth solving; builds them with their clues; water and its channels |
+| `crags.rs` | rock faces: the function they are made from, its surface, and what there is to hold |
 | `habit.rs` | how a world, a region, a species and one plant or person each bend what they are made by |
 | `flora.rs`, `shoot.rs`, `spray.rs` | which plants grow where, how one grows, how its leaves and flowers are drawn |
 | `fauna.rs`, `creatures.rs` | animals; people and birds |
 | `rocks.rs`, `tools.rs` | loose stones; the Makers' tools, and parcels |
 | `words.rs` | names, and where errands go |
 | `tex.rs`, `mesh.rs`, `noise.rs` | close-up materials, mesh building, noise |
-| `lib.rs` | the functions the page calls, the cliffs, and the tests |
+| `lib.rs` | the functions the page calls, and most of the tests |
 
 | Page (`site/`) | |
 | --- | --- |
@@ -73,6 +74,7 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `look.js` | materials, sky, water, grass, post-processing |
 | `green.js` | plants: their leaf sheets, what tells one from the next, the pictures that stand for far trees |
 | `land.js` | streaming terrain, plants, blocks and sites; what is solid |
+| `rock.js` | streaming rock faces, finer the closer they are |
 | `herd.js` | drawing animals, each with its own build and coat |
 | `life.js` | weather, animals, birds, fire, rolling stones |
 | `sound.js` | all sound, synthesised live |
@@ -112,6 +114,14 @@ To look at the land from above without the browser (seed, x, z, metres across, p
 cd gen && cargo run --release --example map -- 7 0 0 5000 1000 map.ppm
 ```
 
+To look at a steep place without the browser (seed, relief, cliffs, kind of country, output, views):
+
+```sh
+cd gen && cargo build --release --examples && target/release/examples/rock_view 7 .8 .9 1 rock.ppm far,foot,side
+```
+
+`cliffs` lists such places, `rock_time` says how long their rock takes to make, and `tests/looks_rock.py` photographs them in the real page.
+
 To see the leaves and flowers of a world's plants the same way (seed, output, strangeness): `cargo run --release --example leaves -- 7 leaves.ppm 60`.
 
 ## Test it
@@ -120,7 +130,7 @@ To see the leaves and flowers of a world's plants the same way (seed, output, st
 cd gen && cargo test --release
 ```
 
-These check, among other things, that every puzzle can be solved and none can be got stuck in, that roads lead to towns, that rivers never rise downstream, lakes lie flat, and the ground has no tears in it; and of what is built, that no two buildings are alike, that peoples build differently, that nothing overlaps, flickers or hangs in the air, and that every room can be walked to; and of places, that whatever is to be found there can be got to, and that nothing about a place gives away what it holds.
+These check, among other things, that every puzzle can be solved and none can be got stuck in, that roads lead to towns, that cliffs can be climbed from foot to top, that rivers never rise downstream, lakes lie flat, and the ground has no tears in it; and of what is built, that no two buildings are alike, that peoples build differently, that nothing overlaps, flickers or hangs in the air, and that every room can be walked to; and of places, that whatever is to be found there can be got to, and that nothing about a place gives away what it holds.
 
 The scripts in `tests/` play the game in headless Chrome and print what happened. `puzzles.py` takes the kinds of puzzle to do, so it can be run in parts side by side. They need Python with `playwright` and `pillow`, and a Chromium from `playwright install chromium`.
 

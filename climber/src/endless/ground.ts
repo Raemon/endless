@@ -4,7 +4,7 @@ import { PA, type RigBox, type RigHold, type RigLedge } from "../climber/pa";
 export type Floor = (x: number, z: number, y: number) => number;
 
 /** A box as the rig's hash keeps it; `ledgesAt` says which state of the world its ledges were worked out for. */
-type Kept = RigBox & { st: number; isGone?: boolean; ledges?: RigLedge[]; ledgesAt?: number };
+type Kept = RigBox & { st: number; isGone?: boolean; sides?: number; ledges?: RigLedge[]; ledgesAt?: number };
 type Cells = Pick<Map<number, RigBox[]>, "get">;
 type Hash = { grid: Cells; _insert(b: RigBox): void; _unindex(b: RigBox): void };
 /** Whether the box a hand holds has been taken out of the world. */
@@ -14,6 +14,8 @@ type Change = { state: number; x0: number; z0: number; x1: number; z1: number };
 
 /** What a ray or a body meets when it meets the hills themselves. */
 const HILL = { solid: true, thin: false, noLedge: true, kind: "hill" } as RigBox;
+/** The body of a rock face stands for its shape only roughly; whoever made its holds has felt for room on them. */
+const ROCK = "rock";
 /** A ledge this near the ground has no room for a hand under it. */
 const BURIED = 0.12;
 /** Anything asked about smaller than this is a fingertip, and fingers feel what a body passes through. */
@@ -36,14 +38,17 @@ export class Ground extends PA.World {
     this.killY = -900;
   }
 
-  /** Adds boxes given as [x0, y0, z0, x1, y1, z1, how solid] (1 all through, 2 to hands and feet, 3 with no holds). */
+  /** Adds boxes given as [x0, y0, z0, x1, y1, z1, how solid] (1 all through, 2 to hands and feet, 3 with no holds,
+   * 4 the body of rock: no holds either, and never in the way of a hand's room on what is set into it;
+   * plus 8 for each side that has a top edge to hold, 8 +x, 16 -x, 32 +z, 64 -z, or nothing if any may). */
   addBoxes(all: Float64Array): RigBox[] {
     const boxes: RigBox[] = [];
     for (let i = 0; i < all.length; i += 7) {
-      const how = all[i + 6];
+      const how = all[i + 6] % 8;
       const box = {
         x0: all[i], y0: all[i + 1], z0: all[i + 2], x1: all[i + 3], y1: all[i + 4], z1: all[i + 5],
-        solid: true, thin: how === 2, noLedge: how === 3, kind: "wall", st: 0,
+        solid: true, thin: how === 2, noLedge: how >= 3, kind: how === 4 ? ROCK : "wall", st: 0,
+        sides: Math.floor(all[i + 6] / 8) || undefined,
       } as Kept;
       (this as unknown as Hash)._insert(box);
       boxes.push(box);
@@ -72,6 +77,8 @@ export class Ground extends PA.World {
   }
 
   private changed(boxes: RigBox[]) {
+    // Rock comes and goes a few hundred boxes at a time. Its edges were felt out when it was made, and it stands clear of what people build, so nobody's ledges change.
+    if (boxes.every((box) => box.kind === ROCK || (box as Kept).sides)) return;
     const change = { state: ++this.state, x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
     for (const box of boxes) {
       change.x0 = Math.min(change.x0, box.x0);
@@ -89,6 +96,23 @@ export class Ground extends PA.World {
     return !this.changes.some(
       (c) => c.state > ledgesAt && c.x0 < x1 + BESIDE && c.x1 > x0 - BESIDE && c.z0 < z1 + BESIDE && c.z1 > z0 - BESIDE,
     );
+  }
+
+  private isFeeling = false;
+  override _ledgesOf(box: RigBox): RigLedge[] {
+    this.isFeeling = true;
+    const ledges = super._ledgesOf(box);
+    this.isFeeling = false;
+    return ledges;
+  }
+
+  override query(...room: Parameters<InstanceType<typeof PA.World>["query"]>): RigBox[] {
+    const met = super.query(...room);
+    if (!this.isFeeling) return met;
+    let kept = 0;
+    for (const box of met) if (box.kind !== ROCK) met[kept++] = box;
+    met.length = kept;
+    return met;
   }
 
   override blocked(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): RigBox | null {

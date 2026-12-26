@@ -58,6 +58,14 @@ pub fn noise(seed: u32, x: f64, y: f64) -> f32 {
     let b = mix(g(0, 1, u, v - 1.0), g(1, 1, u - 1.0, v - 1.0), su);
     mix(a, b, sv) * 1.5
 }
+/// The same in three dimensions, quicker and a little coarser in its choice of directions.
+pub fn noise3(seed: u32, x: f64, y: f64, z: f64) -> f32 {
+    let (fx, fy, fz) = (x.floor(), y.floor(), z.floor()); let (u, v, w) = ((x - fx) as f32, (y - fy) as f32, (z - fz) as f32);
+    let i = [fx as i64 as u32, fy as i64 as u32, fz as i64 as u32]; let s = |t: f32| t * t * (3. - 2. * t); let (su, sv, sw) = (s(u), s(v), s(w));
+    let g = |a: u32, b: u32, c: u32| { let mut h = seed ^ i[0].wrapping_add(a).wrapping_mul(0x8DA6_B343) ^ i[1].wrapping_add(b).wrapping_mul(0xD816_3841) ^ i[2].wrapping_add(c).wrapping_mul(0xCB1A_B31F); h = (h ^ (h >> 15)).wrapping_mul(0x85EB_CA6B); h ^= h >> 13; h = h.wrapping_mul(0xC2B2_AE35);
+        let (p, q, r) = (u - a as f32, v - b as f32, w - c as f32); let k = |n: u32| (h >> n & 1023) as f32 / 511.5 - 1.; k(0) * p + k(10) * q + k(20) * r };
+    let l = |b: u32, c: u32| mix(g(0, b, c), g(1, b, c), su); mix(mix(l(0, 0), l(1, 0), sv), mix(l(0, 1), l(1, 1), sv), sw) * 1.6
+}
 pub fn fbm(seed: u32, x: f64, y: f64, oct: u32) -> f32 {
     let (mut a, mut f, mut s) = (0.5, 1.0, 0.0);
     for i in 0..oct {

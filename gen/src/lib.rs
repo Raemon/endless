@@ -1,16 +1,24 @@
 //! The generator. Everything in the world comes from here as plain buffers; the page only draws it.
-pub mod creatures; pub mod fauna; pub mod flora; pub mod grammar; pub mod grow; pub mod habit; pub mod house; pub mod kit; pub mod laws; pub mod mesh; pub mod mill; pub mod noise; pub mod outdoors; pub mod people; pub mod places; pub mod plan; pub mod puzzle; pub mod rocks; pub mod roof; pub mod room; pub mod shoot; pub mod sites; pub mod spray; pub mod tex; pub mod tools; pub mod town; pub mod tricks; pub mod words; pub mod world;
+pub mod crags; pub mod creatures; pub mod fauna; pub mod flora; pub mod grammar; pub mod grow; pub mod habit; pub mod house; pub mod kit; pub mod laws; pub mod mesh; pub mod mill; pub mod noise; pub mod outdoors; pub mod people; pub mod places; pub mod plan; pub mod puzzle; pub mod rocks; pub mod roof; pub mod room; pub mod shoot; pub mod sites; pub mod spray; pub mod tex; pub mod tools; pub mod town; pub mod tricks; pub mod words; pub mod world;
 use mesh::norm;
 use noise::*;
 use std::fmt::Write;
+use std::rc::Rc;
 use world::*;
 
-pub struct State { w: World, f: [Vec<f32>; 6], idx: [Vec<u32>; 2], b: Vec<u8>, txt: String }
+pub struct State { w: World, f: [Vec<f32>; 5], idx: [Vec<u32>; 2], b: Vec<u8>, txt: String, crags: Vec<((i32, i32, u32), Rc<crags::Rock>)> }
+impl State {
+    /// The rock under a square of the map. The last few are kept, since a tall face is asked for cube by cube.
+    fn crag(&mut self, cx: i32, cz: i32, size: f64) -> Rc<crags::Rock> {
+        let id = (cx, cz, size as u32); if let Some(k) = self.crags.iter().position(|c| c.0 == id) { return self.crags[k].1.clone(); }
+        let r = Rc::new(crags::Rock::new(&mut self.w, cx as f64 * size, cz as f64 * size, size)); if self.crags.len() > 40 { self.crags.remove(0); } self.crags.push((id, r.clone())); r
+    }
+}
 static mut S: Option<State> = None;
 #[allow(static_mut_refs)]
 fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // one thread per instance
 
-#[no_mangle] pub extern "C" fn init(seed: u32, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32, g: f32, h: f32) { unsafe { S = Some(State { w: World::rolled(seed, &[a, b, c, d, e, f, g, h]), f: Default::default(), idx: Default::default(), b: vec![], txt: String::new() }) } }
+#[no_mangle] pub extern "C" fn init(seed: u32, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32, g: f32, h: f32) { unsafe { S = Some(State { w: World::rolled(seed, &[a, b, c, d, e, f, g, h]), f: Default::default(), idx: Default::default(), b: vec![], txt: String::new(), crags: vec![] }) } }
 /// What the world is like, as text.
 #[no_mangle] pub extern "C" fn world() { let s = st(); s.txt = s.w.laws.json(s.w.seed); }
 #[no_mangle] pub extern "C" fn fptr(i: usize) -> *const f32 { st().f[i].as_ptr() }
@@ -32,17 +40,23 @@ fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // 
     s.f[1] = vec![p.h, p.level, p.bank, p.flow[0], p.flow[1], p.temp, w, sl, -a / 4., -b / 4.];
 }
 
+/// The points of a square with one extra row on each side, for normals.
+fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> { let m = n + 3; (0..m * m).map(|k| w.point(x0 + ((k / m) as f64 - 1.) * step, z0 + ((k % m) as f64 - 1.) * step, step as f32 * 1.6)).collect() }
+/// A cube of rock surface, `size` metres across. Floats: 0 places, with heights the world's own, 1 which way they face, 2 boxes for the climber (only the cubes crags::NEAR across). Bytes as in `chunk`.
+#[no_mangle] pub extern "C" fn rock(cx: i32, cy: i32, cz: i32, size: f64) { let s = st(); let r = s.crag(cx, cz, size); let k = r.skin(&mut s.w, cy as f32 * size as f32); s.f[0] = k.pos; s.f[1] = k.nor; s.f[2] = k.boxes; s.b = k.mat; s.idx[0] = k.idx; }
+/// Whether rock stands over a spot, so that nobody is set down inside it.
+#[no_mangle] pub extern "C" fn buried(x: f64, z: f64) -> bool { let (i, j) = ((x / crags::NEAR).floor(), (z / crags::NEAR).floor()); st().crag(i as i32, j as i32, crags::NEAR).spot((x - i * crags::NEAR) as f32, (z - j * crags::NEAR) as f32).cover > 0. }
+/// Between what heights there is any rock over a square of the map, in buffer 0; the first is the higher if there is none.
+#[no_mangle] pub extern "C" fn rocky(cx: i32, cz: i32, size: f64) { let s = st(); s.f[0] = s.crag(cx, cz, size).span.to_vec(); }
+
 /// A square of ground, `size` metres across with `n` cells a side, hung with skirts to hide seams. `lod` 0 is the closest.
-/// Floats: 0 positions, 1 normals, 2 water as x y z depth flowx flowz, 3 plants as x y z turn scale slot region_i region_j age wind, 4 rock blocks as sites::pack writes them (lod 0 and 1),
-/// 5 for each vertex what `spot` would say: water level (-999 in a salt pan), metres to water, flow x, flow z, temperature, woods (lod 0 to 2).
-/// Bytes, 16 to a vertex: grass colour and bare, rock colour and sand, snow, leaf litter, wet, strata, then the colour of loose ground. Colours are square-rooted.
+/// Floats: 0 positions, 1 normals, 2 water as x y z depth flowx flowz, 3 plants as x y z turn scale slot region_i region_j age wind, 4 for each vertex what `spot` would say: water level (-999 in a salt pan), metres to water, flow x, flow z, temperature, woods (lod 0 to 2).
+/// Bytes, 16 to a vertex: see world::Cover::bytes.
 #[no_mangle] pub extern "C" fn chunk(cx: i32, cz: i32, size: f64, n: usize, lod: u32) {
     let s = st();
     let (x0, z0) = (cx as f64 * size, cz as f64 * size);
     let step = size / n as f64;
-    let m = n + 3; // one extra row on each side, for normals
-    let mut ps = Vec::with_capacity(m * m);
-    for a in 0..m { for b in 0..m { ps.push(s.w.point(x0 + (a as f64 - 1.) * step, z0 + (b as f64 - 1.) * step, step as f32 * 1.6)); } }
+    let m = n + 3; let ps = lattice(&mut s.w, x0, z0, step, n);
     for f in &mut s.f { f.clear(); } for i in &mut s.idx { i.clear(); } s.b.clear();
     let at = |a: usize, b: usize| (a + 1) * m + b + 1;
     let mut slopes = vec![0f32; (n + 1) * (n + 1)];
@@ -52,10 +66,9 @@ fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // 
         let (x, z) = (a as f64 * step, b as f64 * step);
         let c = s.w.surface(x0 + x, z0 + z, &ps[k], nr[1]);
         slopes[a * (n + 1) + b] = nr[1];
-        if lod < 3 { let p = &ps[k]; s.f[5].extend_from_slice(&[if p.pan < 0.5 { p.level } else { -999. }, p.bank, p.flow[0], p.flow[1], p.temp, c.woods]); }
+        if lod < 3 { let p = &ps[k]; s.f[4].extend_from_slice(&[if p.pan < 0.5 { p.level } else { -999. }, p.bank, p.flow[0], p.flow[1], p.temp, c.woods]); }
         s.f[0].extend_from_slice(&[x as f32, ps[k].h, z as f32]); s.f[1].extend_from_slice(&nr);
-        let q = |v: f32| (v.clamp(0., 1.).sqrt() * 255.) as u8; let l = |v: f32| (v.clamp(0., 1.) * 255.) as u8;
-        s.b.extend_from_slice(&[q(c.grass[0]), q(c.grass[1]), q(c.grass[2]), l(c.bare), q(c.rock[0]), q(c.rock[1]), q(c.rock[2]), l(c.sand), l(c.snow), l(c.floor), l(c.wet), l(c.strata), q(c.loose[0]), q(c.loose[1]), q(c.loose[2]), 255]);
+        s.b.extend_from_slice(&c.bytes());
     } }
     let w = (n + 1) as u32;
     for a in 0..n as u32 { for b in 0..n as u32 { let p = a * w + b; s.idx[0].extend_from_slice(&[p, p + 1, p + w, p + 1, p + w + 1, p + w]); } }
@@ -73,8 +86,6 @@ fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // 
         let v = q.map(|(i, j)| { let k = i * (n + 1) + j; if id[k] == u32::MAX { let p = &ps[at(i, j)]; id[k] = (s.f[2].len() / 6) as u32; let y = if p.level <= 0. && p.bank < step as f32 * 2. + 2. && p.rim > 0. { p.rim } else { p.level }; s.f[2].extend_from_slice(&[(i as f64 * step) as f32, y, (j as f64 * step) as f32, y - p.h, p.flow[0] * smooth(8., 0., p.bank), p.flow[1] * smooth(8., 0., p.bank)]); } id[k] });
         s.idx[1].extend_from_slice(&[v[0], v[1], v[2], v[1], v[3], v[2]]);
     } }
-
-    if lod < 2 { crags(&mut s.w, &ps, (x0, z0, step, n), &mut s.f[4]); }
 
     // Plants. Every level of detail uses the same lattice of chances, so a wood keeps its shape as you walk up to it.
     let ground = |x: f64, z: f64| -> (f32, f32) { let (u, v) = ((x / step).clamp(0., n as f64 - 0.001), (z / step).clamp(0., n as f64 - 0.001)); let (a, b) = (u as usize, v as usize); let (u, v) = ((u - a as f64) as f32, (v - b as f64) as f32); let h = |a, b| ps[at(a, b)].h; let y = if u + v < 1. { h(a, b) + u * (h(a + 1, b) - h(a, b)) + v * (h(a, b + 1) - h(a, b)) } else { h(a + 1, b + 1) + (1. - u) * (h(a, b + 1) - h(a + 1, b + 1)) + (1. - v) * (h(a + 1, b) - h(a + 1, b + 1)) }; (y, slopes[a * (n + 1) + b]) };
@@ -112,31 +123,6 @@ fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // 
             s.f[3].extend_from_slice(&[x as f32, y + lift, z as f32, g.r(0., 6.283), sc, slot as f32, cell.0 as f32, cell.1 as f32, age, wind]);
         } }
     }
-}
-
-/// Where a hillside is too steep to stand on it breaks into blocks: square-jointed rock, in ledges that run along the hill, each a stack of beds that stand out by a hand's depth here and there. A stack is as high as the highest corner under it, so it always covers the ground, and the beds line up from one to the next.
-fn crags(w: &mut World, ps: &[Point], (x0, z0, step, n): (f64, f64, f64, usize), out: &mut Vec<f32>) {
-    const GROUP: usize = 4; const CUTS: [&[usize]; 6] = [&[4], &[1, 3], &[3, 1], &[2, 2], &[1, 2, 1], &[2, 1, 1]];
-    let at = |a: usize, b: usize| (a + 1) * (n + 3) + b + 1; let mut v: Vec<kit::Block> = vec![]; let seed = w.seed; let far = step > 3.; let st = step as f32;
-    let slope = |a: usize, b: usize| { let q = [at(a, b), at(a + 1, b), at(a, b + 1), at(a + 1, b + 1)].map(|k| ps[k].h); ((q[1] + q[3] - q[0] - q[2]) / 2. / st, (q[2] + q[3] - q[0] - q[1]) / 2. / st) };
-    for ga in 0..n / GROUP { for gb in 0..n / GROUP {
-        let (mut gx, mut gz, mut top) = (0f32, 0f32, 0f32); for a in 0..GROUP { for b in 0..GROUP { let (x, z) = slope(ga * GROUP + a, gb * GROUP + b); gx += x.abs(); gz += z.abs(); top = top.max(x.hypot(z)); } } if top < 0.86 { continue; }
-        let along_z = gx > gz; // ledges follow the contour
-        for line in 0..GROUP { let (la, lb) = ((x0 / step).round() as i64 as i32 + (ga * GROUP) as i32, (z0 / step).round() as i64 as i32 + (gb * GROUP) as i32); let mut g = Rng::new(hash(seed ^ 6, la.wrapping_add(line as i32 * 7919), lb, 81)); let mut from = 0;
-            for &len in CUTS[if far { [0, 0, 0, 3][g.n(4)] } else { [0, 0, 1, 2, 3, 3, 4, 5][g.n(8)] }] { let (a0, b0, a1, b1) = if along_z { (ga * GROUP + line, gb * GROUP + from, ga * GROUP + line + 1, gb * GROUP + from + len) } else { (ga * GROUP + from, gb * GROUP + line, ga * GROUP + from + len, gb * GROUP + line + 1) }; from += len;
-                let (mut hi, mut lo, mut steep) = (f32::MIN, f32::MAX, 0f32); for a in a0..=a1 { for b in b0..=b1 { let h = ps[at(a, b)].h; hi = hi.max(h); lo = lo.min(h); if a < a1 && b < b1 { let (x, z) = slope(a, b); steep = steep.max(x.hypot(z)); } } } if steep < 0.86 { continue; }
-                let p = &ps[at(a0, b0)]; if p.edge < 1. || lo < p.level - 1.5 { continue; } let (x, z) = ((a0 + a1) as f64 / 2. * step, (b0 + b1) as f64 / 2. * step); let (wx, wz) = (x0 + x, z0 + z); if p.edge < 170. && w.path(wx, wz) < 4.2 { continue; }
-                let dip = 5. * noise(seed ^ 46, wx / 160., wz / 160.); let bed = if far { 2.4 } else { 0.95 }; let plane = |k: i32| (k as f32 + 0.42 * (hash(seed, k, far as i32, 82) & 255) as f32 / 255.) * bed - dip;
-                let mut k = ((hi + dip) / bed).floor() as i32 - 1; while plane(k) < hi - 0.04 { k += 1; } if steep > 1.25 && g.yes(0.3) { k += 1; } // here and there a harder bed stands up
-                let half = [(a1 - a0) as f32 * st / 2., (b1 - b0) as f32 * st / 2.]; let grow = [g.r(0., 0.34), g.r(0., 0.34), g.r(0., 0.34), g.r(0., 0.34)]; let turf0 = smooth(0.2, 0.7, p.g.w.iter().map(|(r, w)| r.grass * w).sum::<f32>()); let snow = smooth(0.155, 0.075, p.temp);
-                let mut top = plane(k); let mut first = true; while top > lo - 0.5 { k -= 1; let bot = plane(k); let (c, _) = w.stone(&ps[at(a0, b0)].g, wx, wz, (top + bot) / 2.); let o = if far { 0. } else { match g.n(8) { 0 => 0.07, 1 => 0.11, 2 => 0.16, 3 => -0.08, _ => 0. } }; let e = grow.map(|q| q + o + 0.006 * g.f());
-                    v.push(kit::Block { p: [x as f32 + (e[0] - e[1]) / 2., (top + bot) / 2., z as f32 + (e[2] - e[3]) / 2.], h: [half[0] + (e[0] + e[1]) / 2., (top - bot) / 2., half[1] + (e[2] + e[3]) / 2.], mat: 0, c: mesh::mul(c, g.r(0.84, 1.1)), glow: if first { if snow > 0.4 { 1. + snow } else { turf0 * g.r(0.3, 1.) } } else { 0. }, axis: 0, ang: 0., solid: kit::BODY, room: 0 });
-                    if !far && !first && g.yes(0.62) { // a knob to hold, on the side that faces down the hill
-                        let (sx, sz) = slope(a0, b0); let i = if along_z { 0 } else { 1 }; let s = if along_z { -sx.signum() } else { -sz.signum() }; let q = v.last().unwrap(); let (c, along) = (q.c, g.r(-0.8, 0.8) * half[1 - i]); let d = g.r(0.05, 0.085); let mut p = [q.p[0], g.r(bot + 0.1, top - 0.12), q.p[2]]; let face = q.p[i * 2] + s * q.h[i * 2]; p[i * 2] = face + s * (d - 0.03); p[2 - i * 2] += along; let mut h = [0.; 3]; h[1] = g.r(0.05, 0.11); h[i * 2] = d + 0.03; h[2 - i * 2] = g.r(0.09, 0.3); v.push(kit::Block { p, h, mat: 0, c: mesh::mul(c, g.r(0.9, 1.15)), glow: 0., axis: 0, ang: 0., solid: kit::HAND, room: 0 }); }
-                    top = bot; first = false; }
-            } }
-    } }
-    sites::pack(&mut v, out);
 }
 
 /// Close-up ground around the walker for grass: buffer 0 is height and thickness, buffer 1 is colour, as RGBA texels.
@@ -211,7 +197,7 @@ mod tests {
     /// Roads can be walked: hardly anywhere on one, away from water, is the ground too loose to stand on. The rest are forks in canyon country.
     #[test] fn roads_can_be_walked() { let (mut n, mut bad, mut worst) = (0, 0, 0f32); for seed in [3, 7, 12] { let mut w = World::rolled(seed, &[-1., 0.9, -1., -1., -1., -1., -1., -1.]); for k in 0..60000 { let (x, z) = ((k % 300) as f64 * 7.3 - 1000., (k / 300) as f64 * 9.1 - 900.); if w.path(x, z) > 1.5 { continue; } let p = w.point(x, z, 0.); if p.bank < 10. { continue; } let s = ((w.height(x + 1., z) - w.height(x - 1., z)) / 2.).hypot((w.height(x, z + 1.) - w.height(x, z - 1.)) / 2.); n += 1; bad += (s > 0.86) as i32; worst = worst.max(s); } } println!("{bad} of {n} road points too steep, worst {worst}"); assert!(n > 500 && bad * 50 < n); }
     /// What a square of ground says about its vertices is what asking about each spot would say.
-    #[test] fn squares_agree_with_spots() { for lod in 0..3u32 { init(7, -1., -1., -1., -1., -1., -1., -1., -1.); let size = 96. * (1 << lod) as f64; chunk(3, -2, size, 48, lod); let (h, lie) = (st().f[0].clone(), st().f[5].clone()); assert_eq!(lie.len(), 49 * 49 * 6); for k in 0..49 * 49 { let (x, z) = (3. * size + h[k * 3] as f64, -2. * size + h[k * 3 + 2] as f64); if lod == 0 { assert_eq!(h[k * 3 + 1], height(x, z)); } let p = st().w.point(x, z, 20.); assert!((p.h - h[k * 3 + 1]).abs() < 0.01); assert_eq!(lie[k * 6 + 1], p.bank); if p.pan < 0.5 { assert_eq!(lie[k * 6], p.level); } } } }
+    #[test] fn squares_agree_with_spots() { for lod in 0..3u32 { init(7, -1., -1., -1., -1., -1., -1., -1., -1.); let size = 96. * (1 << lod) as f64; chunk(3, -2, size, 48, lod); let (h, lie) = (st().f[0].clone(), st().f[4].clone()); assert_eq!(lie.len(), 49 * 49 * 6); for k in 0..49 * 49 { let (x, z) = (3. * size + h[k * 3] as f64, -2. * size + h[k * 3 + 2] as f64); if lod == 0 { assert_eq!(h[k * 3 + 1], height(x, z)); } let p = st().w.point(x, z, 20.); assert!((p.h - h[k * 3 + 1]).abs() < 0.01); assert_eq!(lie[k * 6 + 1], p.bank); if p.pan < 0.5 { assert_eq!(lie[k * 6], p.level); } } } }
     /// Worlds really are different from one another.
     #[test] fn worlds_differ() { let mut high = vec![]; for s in 0..12 { let mut w = World::new(s); let mut top = 0f32; for i in 0..40 { for j in 0..40 { top = top.max(w.height(i as f64 * 90., j as f64 * 90.)); } } high.push(top); println!("  {} {:?} top {top}", laws::Laws::name(s), w.laws.say()); } let (a, b) = (high.iter().copied().fold(f32::MAX, f32::min), high.iter().copied().fold(0., f32::max)); assert!(b > a * 1.8); }
     #[test] fn sites_build_everywhere() {

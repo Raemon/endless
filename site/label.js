@@ -49,7 +49,6 @@ function rayBlocks(b, site) {
 /** The generator says which piece of what a block is, as a path from the whole to the part. Where it does not, its shape is a fair guess. */
 function nameBlock() {
   const a = ray.block.a, i = ray.at, { mat, piece } = kindOfBlock(a[i + 7]), path = ray.site?.pieces?.[piece]; ray.a = MATTER[mat] || 'stone';
-  if (!ray.site) { ray.b = 'cliff'; if (a[i + 11] > 1) ray.c = 'snow'; return; }
   if (piece && path) { const p = path.split('/'); ray.b = p.length > 2 ? p[p.length - 1] + ' · ' + p[p.length - 2] : p[p.length - 1]; ray.c = p.length > 1 ? p[0] : ''; return; }
   const [x, y, z] = [a[i + 4], a[i + 5], a[i + 6]], long = max(x, z), thin = min(x, z); ray.b = y > .5 && long > .6 && thin < .5 ? 'wall' : y > thin * 3 && long < .5 ? 'post' : long > thin * 4 && y < .4 ? 'beam' : long > 1 && y < .4 ? 'floor' : 'block'; ray.c = placeOf(ray.site);
 }
@@ -107,7 +106,7 @@ function nameSky() {
 }
 function pickOut() {
   const p = cam.position; Object.assign(ray, { x: p.x + org.x, y: p.y, z: p.z + org.z, dx: dir.x, dy: dir.y, dz: dir.z, t: Infinity, a: '', b: '', c: '', site: null, block: null, lie: null });
-  rayGround(); for (const n of nodes.values()) if (n.blocks.length && n.g?.visible) for (const b of n.blocks) rayBlocks(b, null); raySites(); rayMoving(); rayPlants();
+  rayGround(); { const t = Rocks.along(ray); if (t < ray.t) found(t, 'rock', 'cliff'); } raySites(); rayMoving(); rayPlants();
   if (ray.t === Infinity) nameSky(); else if (ray.block) nameBlock(); else if (ray.a === 'ground') nameGround();
 }
 /** What it is called when there is something to do with it, which reaches a little wider than the ray does. */

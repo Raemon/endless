@@ -61,8 +61,14 @@ const shaping = () => {
     return [...by.values()].map(l => { const a = new Float32Array(l.length * 12), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; let some = 0, few = 0; l.forEach((o, i) => { a.set(list.subarray(o, o + 12), i * 12); const h = [a[i * 12 + 4], a[i * 12 + 5], a[i * 12 + 6]], r = list[o + 3] ? Math.max(...h) : 0; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], list[o + k] - Math.max(h[k], r)); hi[k] = Math.max(hi[k], list[o + k] + Math.max(h[k], r)); } h.sort((x, y) => y - x); if (h[0] * h[1] > .035) some = i + 1; if (h[0] * h[1] > .5) few = i + 1; });
       return { a, at, lo, hi, all: l.length, some, few, solid: boxes(a, at) }; });
   };
+  /** Directions as four bytes each, which is as much as an eye can tell. */
+  const small = n => { const o = new Int8Array(n.length / 3 * 4); for (let i = 0, k = 0; i < n.length; i += 3, k += 4) for (let q = 0; q < 3; q++) o[k + q] = Math.round(n[i + q] * 127); return o; };
+  /** Which eighths of a cube any of these points are in or close to, one bit each: 1 for the upper half in x, 2 in y, 4 in z. */
+  const eighths = (p, low, size) => { let o = 0; const h = size / 2, e = size / 24, half = v => (v < h + e) | (v > h - e) << 1; for (let i = 0; i < p.length && o < 255; i += 3) { const a = half(p[i]), b = half(p[i + 1] - low), c = half(p[i + 2]); for (let q = 0; q < 8; q++) if (a >> (q & 1) & 1 && b >> (q >> 1 & 1) & 1 && c >> (q >> 2) & 1) o |= 1 << q; } return o; };
+  /** Boxes, seven numbers each, put where they are in the world. */
+  const placed = (b, x, z) => { const o = Float64Array.from(b); for (let i = 0; i < o.length; i += 7) { o[i] += x; o[i + 3] += x; o[i + 2] += z; o[i + 5] += z; } return o; };
   /** Panes of glass with a light behind them: where, and what colour. */
   const panes = b => { const o = []; for (let i = 0; i < b.length; i += 12) if (b[i + 11] >= 1 && kindOf(b[i + 7]).mat === GLASS) o.push([b[i], b[i + 1], b[i + 2], b[i + 8], b[i + 9], b[i + 10]]); return o; };
-  return { ball, creased, plant, stands, squares, panes, kindOf };
+  return { ball, creased, plant, stands, squares, panes, small, placed, eighths, kindOf };
 };
 const kindOfBlock = shaping().kindOf;
