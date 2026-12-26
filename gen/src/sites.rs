@@ -1,32 +1,55 @@
-//! Builds each place from its people's story: blocks to stand on and climb, parts that move, things to touch, and what they say.
-use crate::creatures;
+//! Builds each place from its people's story: blocks to stand on and climb, parts that move, and things to touch.
+use crate::grow::{Call, Maker, Pen, Space};
+use crate::house::{self, Built, Job};
 use crate::kit::*;
 use crate::mesh::*;
-use crate::noise::*;
 use crate::people::*;
-use crate::puzzle;
-use crate::words::{self, cap, q};
+use crate::words::{self, q};
 use crate::world::*;
+use crate::{outdoors, town, works};
 use std::f32::consts::{PI, TAU};
 use std::fmt::Write;
 
 pub const GIFTS: usize = 8; // feather, floats, greaves, coil, vine seed, slow glass, bell, glider: `GIFT` in site/game.js, in the same order
-const WHOLE: Wear = &|_, _| f32::MAX;
 
-struct B { m: Mesh, k: Kit, parts: String, hots: String, solids: String, folk: String, smoke: String, /** for each house with a way in: outside, inside, foot and head of the stairs, how far they rise */ ways: String, extra: String }
+/// A place being built: its blocks, its moving parts, and what the page needs to know about it, as JSON.
+pub struct B { pub mesh: Mesh, pub m: Maker, parts: String, hots: String, solids: String, folk: String, smoke: String, ways: String, extra: String, /** where the rules want a gift kept */ pub prizes: Vec<V3> }
 impl B {
     /// A piece that moves, or that no block could make.
-    fn part(&mut self, name: &str, p: V3, ry: f32, f: impl FnOnce(&mut Mesh)) { let o = self.m.v.len() / 7; f(&mut self.m); let c = self.m.v.len() / 7 - o; let _ = write!(self.parts, "{{\"n\":{},\"o\":{o},\"c\":{c},\"p\":[{},{},{}],\"ry\":{ry}}},", q(name), p[0], p[1], p[2]); }
-    fn hot(&mut self, act: &str, p: V3, r: f32, label: &str, data: &str) { let _ = write!(self.hots, "{{\"act\":{},\"p\":[{},{},{}],\"r\":{r},\"label\":{},\"d\":{}}},", q(act), p[0], p[1], p[2], q(label), if data.is_empty() { "null" } else { data }); }
-    fn read(&mut self, p: V3, r: f32, label: &str, text: &str) { self.hot("read", p, r, label, &q(text)); }
+    pub fn part(&mut self, name: &str, p: V3, ry: f32, f: impl FnOnce(&mut Mesh)) { let o = self.mesh.v.len() / 7; f(&mut self.mesh); let c = self.mesh.v.len() / 7 - o; let _ = write!(self.parts, "{{\"n\":{},\"o\":{o},\"c\":{c},\"p\":[{},{},{}],\"ry\":{ry}}},", q(name), p[0], p[1], p[2]); }
+    pub fn hot(&mut self, act: &str, p: V3, r: f32, label: &str, data: &str) { let _ = write!(self.hots, "{{\"act\":{},\"p\":[{},{},{}],\"r\":{r},\"label\":{},\"d\":{}}},", q(act), p[0], p[1], p[2], q(label), if data.is_empty() { "null" } else { data }); }
     /// Upright cylinder, for parts that are not blocks.
-    fn cyl(&mut self, x: f32, z: f32, r: f32, y0: f32, y1: f32) { let _ = write!(self.solids, "[{x},{z},{r},{y0},{y1}],"); }
-    fn say(&mut self, k: &str, v: &str) { let _ = write!(self.extra, ",\"{k}\":{v}"); }
-    fn person(&mut self, x: f32, z: f32, ry: f32, lines: &[String]) { let s = self.k.g.u() % 1_000_000; let _ = write!(self.folk, "[{x},{z},{ry},{s},[{}]],", lines.iter().map(|l| q(l)).collect::<Vec<_>>().join(",")); }
-    fn gift_on_plinth(&mut self, p: V3, id: usize, c: V3, acc: V3) { self.k.of(CARVED, c).stand(p[0], p[1], p[2], 0.34, 0.8, 0.34).stand(p[0], p[1] + 0.8, p[2], 0.42, 0.1, 0.42); self.part("gift", [p[0], p[1] + 1.25, p[2]], 0., |m| gift(m, id, acc)); self.hot("take", [p[0], p[1] + 1.2, p[2]], 3.2, "", &id.to_string()); }
+    pub fn cyl(&mut self, x: f32, z: f32, r: f32, y0: f32, y1: f32) { let _ = write!(self.solids, "[{x},{z},{r},{y0},{y1}],"); }
+    pub fn say(&mut self, k: &str, v: &str) { let _ = write!(self.extra, ",\"{k}\":{v}"); }
+    pub fn person(&mut self, x: f32, z: f32, ry: f32) { let s = self.m.k.g.u() % 1_000_000; let _ = write!(self.folk, "[{x},{z},{ry},{s},[]],"); }
+    pub fn gift_on_plinth(&mut self, p: V3, id: usize, c: V3, acc: V3) { self.m.k.of(CARVED, c).stand(p[0], p[1], p[2], 0.34, 0.8, 0.34).stand(p[0], p[1] + 0.8, p[2], 0.42, 0.1, 0.42); self.part("gift", [p[0], p[1] + 1.25, p[2]], 0., |m| gift(m, id, acc)); self.hot("take", [p[0], p[1] + 1.2, p[2]], 3.2, "", &id.to_string()); }
     /// 0 a cord belt, 1 a tool belt, 2 a satchel, 3 a pack
-    fn carrier(&mut self, p: V3, kind: usize) { let hide = hex([0x9a8460, 0x6b4226, 0x7a5236, 0x5d6b48][kind]); self.part("carrier", p, 0.6, |m| match kind { 0 | 1 => { m.col(hide).at(Xf::ID.rx(PI / 2.).mv(0., 0., 0.), |m| m.torus(0.17, 0.028 + 0.012 * kind as f32, 16, 5, 0., TAU)); if kind == 1 { for a in [0.6f32, 2.2, 4.] { m.at(Xf::ID.mv(a.cos() * 0.2, -0.07, a.sin() * 0.2).ry(-a), |m| m.bx(0.07, 0.13, 0.12)); } } } 2 => { m.col(hide).bx(0.36, 0.26, 0.12); m.col(mul(hide, 0.75)).at(Xf::ID.mv(0., 0.14, 0.02), |m| m.bx(0.38, 0.14, 0.12)); m.at(Xf::ID.mv(0., 0.26, 0.), |m| m.torus(0.17, 0.014, 10, 4, 0., PI)); } _ => { m.col(hide).bx(0.42, 0.52, 0.24); m.col(mul(hide, 0.8)).at(Xf::ID.mv(0., 0.52, 0.), |m| m.bx(0.4, 0.08, 0.26)); m.at(Xf::ID.mv(0., 0.06, 0.16), |m| m.bx(0.3, 0.22, 0.08)); m.col(hex(0xa89060)).at(Xf::ID.mv(-0.24, 0.66, 0.).rz(-PI / 2.), |m| m.cyl(0.08, 0.08, 0.48, 8)); } }); self.hot("wear", [p[0], p[1] + 0.2, p[2]], 3., "", &kind.to_string()); }
-    fn flame(&mut self, p: V3, s: f32) { self.part("flame", p, 0., |m| { m.glow(hex(0xff8a2a), 1.).lathe(&[(0.36 * s, 0.), (0.42 * s, 0.25 * s), (0.16 * s, 0.8 * s), (0., 1.15 * s)], 6); m.glow(hex(0xffe08a), 1.).lathe(&[(0.2 * s, 0.), (0.24 * s, 0.2 * s), (0., 0.75 * s)], 5); }); }
+    pub fn carrier(&mut self, p: V3, kind: usize) { let hide = hex([0x9a8460, 0x6b4226, 0x7a5236, 0x5d6b48][kind]); self.part("carrier", p, 0.6, |m| match kind { 0 | 1 => { m.col(hide).at(Xf::ID.rx(PI / 2.).mv(0., 0., 0.), |m| m.torus(0.17, 0.028 + 0.012 * kind as f32, 16, 5, 0., TAU)); if kind == 1 { for a in [0.6f32, 2.2, 4.] { m.at(Xf::ID.mv(a.cos() * 0.2, -0.07, a.sin() * 0.2).ry(-a), |m| m.bx(0.07, 0.13, 0.12)); } } } 2 => { m.col(hide).bx(0.36, 0.26, 0.12); m.col(mul(hide, 0.75)).at(Xf::ID.mv(0., 0.14, 0.02), |m| m.bx(0.38, 0.14, 0.12)); m.at(Xf::ID.mv(0., 0.26, 0.), |m| m.torus(0.17, 0.014, 10, 4, 0., PI)); } _ => { m.col(hide).bx(0.42, 0.52, 0.24); m.col(mul(hide, 0.8)).at(Xf::ID.mv(0., 0.52, 0.), |m| m.bx(0.4, 0.08, 0.26)); m.at(Xf::ID.mv(0., 0.06, 0.16), |m| m.bx(0.3, 0.22, 0.08)); m.col(hex(0xa89060)).at(Xf::ID.mv(-0.24, 0.66, 0.).rz(-PI / 2.), |m| m.cyl(0.08, 0.08, 0.48, 8)); } }); self.hot("wear", [p[0], p[1] + 0.2, p[2]], 3., "", &kind.to_string()); }
+    pub fn flame(&mut self, p: V3, s: f32) { self.part("flame", p, 0., |m| { m.glow(hex(0xff8a2a), 1.).lathe(&[(0.36 * s, 0.), (0.42 * s, 0.25 * s), (0.16 * s, 0.8 * s), (0., 1.15 * s)], 6); m.glow(hex(0xffe08a), 1.).lathe(&[(0.2 * s, 0.), (0.24 * s, 0.2 * s), (0., 0.75 * s)], 5); }); }
+
+    /// Puts up a building, and notes what it leaves: smoke, people, bags, and the ways through it.
+    pub fn build(&mut self, job: &Job) -> Built {
+        let mut h = house::build(&mut self.m, job); let calls = std::mem::take(&mut h.calls); self.answer(calls);
+        for s in &h.smokes { let _ = write!(self.smoke, "[{},{},{}],", s[0], s[1], s[2]); }
+        for w in &h.ways { let _ = write!(self.ways, "[{}],", w.iter().flatten().map(|v| format!("{v:.2}")).collect::<Vec<_>>().join(",")); }
+        h
+    }
+    /// Follows a rule out of doors, and answers what it asks for.
+    pub fn grow(&mut self, rule: &str, at: Space, pen: Pen) { let n = self.m.calls.len(); self.m.grow(rule, at, pen); let calls = self.m.take(n); self.answer(calls); }
+    fn answer(&mut self, calls: Vec<Call>) {
+        for c in calls {
+            let (p, f) = (c.at.middle(), c.at.facing());
+            match c.word {
+                "someone" => self.person(p[0], p[2], f[0].atan2(f[1])),
+                "smoke" => { let _ = write!(self.smoke, "[{},{},{}],", p[0], p[1], p[2]); }
+                "prize" => self.prizes.push(p),
+                "bag" => { let kind = self.m.k.g.n(4); self.carrier([p[0], p[1] + if kind < 2 { 0.1 } else { 0. }, p[2]], kind); }
+                _ => {}
+            }
+        }
+    }
+    /// Turns to a people's ways.
+    pub fn as_folk(&mut self, f: &Folk) { self.m.habit = f.habit.clone(); self.m.look = f.look.clone(); }
 }
 
 pub fn gift(m: &mut Mesh, id: usize, acc: V3) {
@@ -43,312 +66,48 @@ pub fn gift(m: &mut Mesh, id: usize, acc: V3) {
     }
 }
 
-/// What a building is used for. Each is furnished for its work.
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Room { Home, Smithy, Bakery, Tavern, Store, Weaver, Books, Byre, Hall }
-use Room::*;
-/// What the years have done to a building.
-#[derive(Clone, Copy)]
-struct State { ruin: f32, blocked: bool, stain: bool, burnt: bool, lived: bool }
-
-struct House<'a> { r: [f32; 4], floors: usize, door: usize, low: &'a Style, high: &'a Style, room: Room, state: State }
-
-/// One building, from the footings up. The lower walls may be older than the upper.
-fn house(b: &mut B, h: &House, s: &Story) -> f32 {
-    let [x0, z0, x1, z1] = h.r; let (cx, cz) = ((x0 + x1) / 2., (z0 + z1) / 2.); let t = 0.36; let (lo, hi) = (h.low, h.high); let ws = b.k.g.u(); let turn = b.k.g.r(0., TAU);
-    let total = lo.storey * h.floors as f32; let ruin = h.state.ruin; let (hx, hz) = ((x1 - x0) / 2., (z1 - z0) / 2.);
-    let wear = move |x: f32, z: f32| if ruin <= 0. { f32::MAX } else { let e = ((x - cx) / hx * turn.cos() + (z - cz) / hz * turn.sin()) * 0.5; let n = noise(ws, x as f64 * 0.31 + 5., z as f64 * 0.31); let k = 1.35 - ruin * 1.35 + 0.75 * e * ruin.sqrt() + 0.45 * n; if k > 1.02 { f32::MAX } else { (total * k).max(0.35) } };
-    b.k.of(RUBBLE, mul(lo.trim, 0.72)).span([x0 - 0.12, -2.4, z0 - 0.12], [x1 + 0.12, 0.12, z1 + 0.12]);
-    let mut clear: Vec<[f32; 4]> = vec![]; let (mut way, mut stair) = ([0f32; 4], [0f32; 5]); // where furniture would be in the way: inside the door, and at the foot of the stairs
-    for f in 0..h.floors { let st = if f == 0 { lo } else { hi }; let y0 = 0.12 + f as f32 * lo.storey; let y1 = y0 + lo.storey - if f + 1 == h.floors { 0.12 } else { 0. };
-        for side in 0..4 { let edge = Side::of([x0, z0, x1, z1], t, side); let Side { z, u0, u1, v, out } = edge;
-            let n = (((u1 - u0) / st.bay).round() as usize).max(1); let w = (u1 - u0) / n as f32; let mid = n / 2; let mut holes = vec![];
-            for i in 0..n { let m = u0 + (i as f32 + 0.5) * w; if f == 0 && side == h.door && i == mid { let (a, c) = (v - out * t / 2., v - out * 1.7); let (a, c) = (a.min(c), a.max(c)); way = if z { [v + out * 1.1, m, v - out * 1.2, m] } else { [m, v + out * 1.1, m, v - out * 1.2] }; clear.push(if z { [a, m - 0.8, c, m + 0.8] } else { [m - 0.8, a, m + 0.8, c] }); let wide = if matches!(h.room, Smithy | Byre | Store) { 0.85f32 } else { 0.56 }; holes.push(Hole { u0: m - wide.min(w / 2. - 0.1), u1: m + wide.min(w / 2. - 0.1), y0, y1: y0 + if wide > 0.6 { 2.35 } else { 2.12 }, door: true, blocked: h.state.blocked, bare: false }); continue; } if b.k.g.yes(if h.room == Byre { 0.75 } else { 0.32 }) { continue; } let half = if h.room == Hall { 0.42 } else { b.k.g.r(0.3, 0.46) }; let tall = if h.room == Hall { 1.7 } else { 1.05 }; holes.push(Hole { u0: m - half, u1: m + half, y0: y0 + 0.85, y1: (y0 + 0.85 + tall).min(y1 - 0.3), door: false, blocked: h.state.blocked && f == 0, bare: false }); }
-            b.k.wall(z, v, u0, u1, y0, y1, t, st, &holes, out, &wear);
-            if h.state.lived { for o in &holes { if !o.door && !o.blocked { let p = |u, y, q| edge.at(u, y, q); b.k.of(GLASS, st.lamp).lit(0.5).how(AIR).span(p(o.u0, o.y0, -0.012), p(o.u1, o.y1, 0.012)); } } }
-            if st.frame && wear((x0 + x1) / 2., (z0 + z1) / 2.) > y1 { for i in 0..=n { let u = (u0 + i as f32 * w).clamp(u0 + 0.08, u1 - 0.08); let p = |u, y, q| edge.at(u, y, q); b.k.of(WOOD, st.wood).how(HAND).span(p(u - 0.08, y0, out * (t / 2. - 0.02)), p(u + 0.08, y1, out * (t / 2. + 0.045))); if i < n && b.k.g.yes(0.4) && !holes.iter().any(|h| h.u0 < u + w && h.u1 > u) { b.k.how(AIR); let (a, c) = (p(u, y0 + 0.1, out * (t / 2. + 0.01)), p(u + w, y1 - 0.1, out * (t / 2. + 0.01))); b.k.beam(a, c, 0.06); } } }
-            let p = |u, y, q| edge.at(u, y, q);
-            if (st.band || st.frame) && f + 1 < h.floors && wear(cx, cz) > y1 { let (m, c) = if st.frame { (WOOD, st.wood) } else { (CARVED, st.trim) }; b.k.of(m, c).how(HAND).span(p(u0 - 0.03, y1 - 0.1, out * (t / 2. - 0.05)), p(u1 + 0.03, y1 + 0.06, out * (t / 2. + 0.12))); }
-            if h.state.stain && f == 0 { b.k.of(SOIL, [0.13, 0.1, 0.065]).how(AIR).span(p(u0, 0.1, out * t / 2.), p(u1, 1.35, out * (t / 2. + 0.006))); }
-            if h.state.burnt && f == 0 { for o in &holes { b.k.of(SOIL, [0.02, 0.018, 0.016]).how(AIR).span(p(o.u0 - 0.05, o.y1 + 0.25, out * t / 2.), p(o.u1 + 0.08, o.y1 + 0.9, out * (t / 2. + 0.008))); } }
-        }
-        if st.quoin { b.k.quoins([x0, z0, x1, z1], y0, y1, st, &wear); }
+/// What everything built at one place goes by.
+pub struct Place<'a> { pub i: i32, pub j: i32, pub s: Site, pub st: &'a Story, pub g: crate::noise::Rng, pub lived: bool, /** how far gone it is, 0 to 1 */ pub gone: f32, pub level: usize, pub quarter: usize, pub rock: V3, pub pale: V3, pub dark: V3, pub acc: V3, pub trunk: V3, pub flower: V3, pub sand: V3, pub water: V3, pub soil: V3 }
+impl<'a> Place<'a> {
+    fn new(i: i32, j: i32, s: Site, st: &'a Story, gr: &Ground) -> Place<'a> {
+        let mut g = crate::noise::Rng::new(s.seed ^ 77); let quarter = g.n(4); let pal = &gr.w[0].0.pal; let rock = World::blend(gr, 3);
+        let gone = match st.fate { Fate::Living => 0., Fate::Fading => 0.12, Fate::Empty => 0.35, Fate::Fallen => 0.65 };
+        Place { i, j, s, st, lived: st.fate <= Fate::Fading, gone, level: ((i as f32).hypot(j as f32) / 6.) as usize, quarter, rock, pale: lerp(rock, hex(0xf3ead8), 0.55), dark: mul(rock, 0.45), acc: pal[8], trunk: pal[7], flower: pal[5], sand: World::blend(gr, 4), water: World::blend(gr, 12), soil: World::blend(gr, 2), g }
     }
-    let inner = [x0 + t, z0 + t, x1 - t, z1 - t]; let long_z = z1 - z0 > x1 - x0; let run = if long_z { inner[3] - inner[1] } else { inner[2] - inner[0] };
-    if ruin < 0.3 { b.k.room = 1; } for f in 1..h.floors { let y = 0.12 + f as f32 * lo.storey; let need = (lo.storey / 0.21).ceil() * 0.27; let from = y - lo.storey; let up = (f % 2 == 0) != (h.door == if long_z { 1 } else { 3 }); // stairs climb one wall and then the other, starting on one without the door
-        if run > need + 1.7 { let gap; if long_z { let x = if up { inner[2] - 0.48 } else { inner[0] + 0.48 }; let z = inner[1] + 0.8; if wear(cx, cz) > y { b.k.of(WOOD, lo.wood).stairs(true, 1., x, from, z, 0.42, lo.storey); } gap = [x - 0.5, z + 0.2, x + 0.5, z + need + 0.05]; if f == 1 { clear.push([x - 0.6, inner[1], x + 0.6, z + 1.2]); stair = [x, z - 0.35, x, z + need + 0.4, lo.storey]; } } else { let z = if up { inner[3] - 0.48 } else { inner[1] + 0.48 }; let x = inner[0] + 0.8; if wear(cx, cz) > y { b.k.of(WOOD, lo.wood).stairs(false, 1., x, from, z, 0.42, lo.storey); } gap = [x + 0.2, z - 0.5, x + need + 0.05, z + 0.5]; if f == 1 { clear.push([inner[0], z - 0.6, x + 1.2, z + 0.6]); stair = [x - 0.35, z, x + need + 0.4, z, lo.storey]; } } b.k.floor(inner, y, Some(gap), lo.wood, &wear); }
-        else { let (x, z) = (if up { inner[2] - 0.5 } else { inner[0] + 0.5 }, inner[1] + 0.16); if wear(cx, cz) > y { b.k.ladder(x, from, z, lo.storey + 0.9, true, lo.wood); } b.k.floor(inner, y, Some([x - 0.5, inner[1], x + 0.5, inner[1] + 1.05]), lo.wood, &wear); } }
-    b.k.room = 0; let top = 0.12 + total - 0.12; if ruin < 0.75 { let bare = ruin > 0.3; let rs = hi.clone(); b.k.roof(h.r, top, &rs, &move |x, z| if bare { if noise(ws ^ 3, x as f64 * 0.4, z as f64 * 0.4) > 0.05 { wear(x, z) } else { 0. } } else { wear(x, z) }); }
-    if ruin > 0.05 { let n = (ruin * 26.) as usize; let (m, c) = (lo.wall, lo.wallc); b.k.fallen(cx - turn.cos() * hx, cz - turn.sin() * hz, hx.max(hz) * 0.9, n, if m == PLASTER { RUBBLE } else { m }, c); }
-    if ruin < 0.3 { b.k.room = 1; } if ruin <= 0. && !h.state.blocked { let _ = write!(b.ways, "[{},{}],", way.map(|v| v.to_string()).join(","), stair.map(|v| v.to_string()).join(",")); } let bare = b.k.b.len(); furnish(b, h, inner, s, ruin); let mut n = 0; b.k.b.retain(|q| { n += 1; n <= bare || q.p[1] > lo.storey || q.glow > 0. || !clear.iter().any(|c| q.p[0] + q.h[0] * 0.7 > c[0] && q.p[0] - q.h[0] * 0.7 < c[2] && q.p[2] + q.h[2] * 0.7 > c[1] && q.p[2] - q.h[2] * 0.7 < c[3]) }); b.k.room = 0; top
+    pub fn face(&self) -> f32 { self.quarter as f32 * PI / 2. }
+    /// The founders, or whoever came after.
+    pub fn folk(&mut self) -> &'a Folk { if self.g.yes(0.5) { &self.st.founders } else { &self.st.heirs } }
 }
-
-/// Fills a room with the tools of its trade. An empty house keeps what was too heavy to take.
-fn furnish(b: &mut B, h: &House, r: [f32; 4], s: &Story, ruin: f32) {
-    let [x0, z0, x1, z1] = r; let (w, d) = (x1 - x0, z1 - z0); let y = 0.12; let st = h.low; let wood = st.wood; let lived = h.state.lived; if ruin > 0.6 { return; }
-    // the hearth goes on the wall opposite the door, and its stack is on the outside
-    let hearth = !matches!(h.room, Byre | Store); let back = h.door ^ 1; let (hx, hz, ex, ez) = match back { 0 => (x1, (z0 + z1) / 2., 1f32, 0f32), 1 => (x0, (z0 + z1) / 2., -1., 0.), 2 => ((x0 + x1) / 2., z1, 0., 1.), _ => ((x0 + x1) / 2., z0, 0., -1.) }; let side = |o: f32, i: f32| (hx - ex * i + ez.abs() * o, hz - ez * i + ex.abs() * o);
-    if hearth { let was = std::mem::take(&mut b.k.room); let c = mul(st.trim, 0.82); let up = h.floors as f32 * st.storey + 2.6 + st.pitch * 1.2; let (ox, oz) = (hx + ex * 0.72, hz + ez * 0.72); let (a, c2) = if ex != 0. { (0.36, 0.62) } else { (0.62, 0.36) };
-        b.k.of(RUBBLE, c).stand(ox, -1., oz, a, st.storey + 0.6, c2); let mut band = 1.2; while band < st.storey - 0.7 { b.k.how(HAND).stand(ox, band, oz, a + 0.1, 0.16, c2 + 0.1); band += 0.7; } b.k.how(BODY); let mut yy = st.storey - 0.4; let mut i = 0; while yy < up { let o = 0.012 + 0.05 * b.k.g.f(); let k = mul(c, b.k.g.r(0.85, 1.1)); let q = if i % 2 == 0 { 0.3 } else { 0.34 }; b.k.of(CARVED, k).stand(ox, yy, oz, q + o, 0.38, q + o); yy += 0.385; i += 1; }
-        b.k.of(CARVED, st.trim).stand(ox, up, oz, 0.42, 0.12, 0.42); b.k.room = was;
-        for e in [-0.62f32, 0.62] { let (x, z) = side(e, 0.22); b.k.of(CARVED, c).stand(x, y, z, 0.14, 1.05, 0.14); } let (x, z) = side(0., 0.24); let (a, c2) = if ex != 0. { (0.24, 0.8) } else { (0.8, 0.24) }; b.k.of(WOOD, wood).stand(x, y + 1.05, z, a, 0.14, c2); b.k.of(SOIL, [0.03, 0.028, 0.026]).how(AIR).stand(x + ex * 0.2, y, z + ez * 0.2, a * 0.6, 1., c2 * 0.7);
-        if lived { b.k.of(GLASS, hex(0xff6a1c)).lit(1.).how(AIR).stand(x + ex * 0.05, y + 0.02, z + ez * 0.05, 0.16, 0.1, 0.16).turn(0, 0.5); let _ = write!(b.smoke, "[{ox},{},{oz}],", up + 0.2); } }
-    let (cx, cz) = ((x0 + x1) / 2., (z0 + z1) / 2.); let goods = [hex(0xb09a70), hex(0x8a6a48), hex(0x9fa08a)][s.trade as usize % 3];
-    let corner = |k: usize, i: f32| -> (f32, f32) { (if k & 1 == 0 { x0 + i } else { x1 - i }, if k & 2 == 0 { z0 + i } else { z1 - i }) };
-    let up = h.floors > 1; if up && lived { let y2 = 0.12 + st.storey; let (x, z) = (x1 - 1.25, z1 - 0.75); let paint = h.high.paint; b.k.bed(x, y2, z, true, wood, paint); b.k.lamp(x1 - 0.35, y2 + 1.4, z0 + 1.6, st.lamp); if w > 5. { b.k.shelf(x0 + 1.2, y2, z1 - 0.2, 0.7, true, wood, true); } }
-    match h.room {
-        Home => { b.k.table(cx, y, cz, 0.7, 0.45, wood); b.k.bench(cx, y, cz + 0.85, 0.65, 0.16, wood); if !up { let (x, z) = corner(3, 0.); let p = if lived { st.paint } else { [0.3, 0.28, 0.24] }; b.k.bed(x - 1.05, y, z - 0.6, true, wood, p); } b.k.shelf(x0 + 0.95, y, z0 + 0.2, 0.6, true, wood, false); if lived { b.k.lamp(cx + 0.4, y + 0.76, cz, st.lamp); } }
-        Smithy => { b.k.of(RUBBLE, mul(st.trim, 0.7)).stand(cx, y, cz, 0.7, 0.8, 0.5); if lived { b.k.of(GLASS, hex(0xff5a14)).lit(1.).how(AIR).stand(cx, y + 0.8, cz, 0.42, 0.06, 0.28); } let (x, z) = corner(0, 1.1); b.k.of(WOOD, wood).stand(x, y, z, 0.2, 0.5, 0.2).of(METAL, [0.09, 0.09, 0.1]).stand(x, y + 0.5, z, 0.12, 0.14, 0.1).how(BODY).stand(x, y + 0.64, z, 0.34, 0.13, 0.12); for i in 0..6 { b.k.of(METAL, [0.12, 0.11, 0.1]).how(AIR).stand(x1 - 0.06, y + 1.1, z0 + 0.8 + i as f32 * 0.25, 0.03, 0.5, 0.03); } b.k.barrel(x1 - 0.5, y, z1 - 0.5, 0.3, wood); }
-        Bakery => { let (x, z) = corner(3, 1.); for i in 0..4 { let q = 0.95 - 0.2 * i as f32; let c = mul(st.wallc, 0.95 - 0.05 * i as f32); b.k.of(PLASTER, c).stand(x, y + 0.3 * i as f32, z, q, 0.3, q); } b.k.table(cx - 0.4, y, z0 + 0.6, 0.9, 0.4, wood); for i in 0..7 { b.k.of(CLOTH, hex(0xb87333)).how(AIR).stand(cx - 1.1 + 0.24 * i as f32, y + 0.76, z0 + 0.6 + 0.1 * (i % 2) as f32, 0.1, 0.11, 0.07); } for i in 0..3 { b.k.sack(x0 + 0.4 + 0.5 * i as f32, y, z1 - 0.4, hex(0xcdbb94)); } }
-        Tavern => { let n = ((w * d) / 7.) as usize; for i in 0..n.min(5) { let (x, z) = (x0 + w * [0.3, 0.7, 0.3, 0.7, 0.5][i], z0 + d * [0.3, 0.3, 0.72, 0.72, 0.5][i]); b.k.table(x, y, z, 0.42, 0.42, wood); b.k.bench(x, y, z + 0.66, 0.4, 0.14, wood); if lived { b.k.lamp(x, y + 0.76, z, st.lamp); } } for i in 0..3 { b.k.barrel(x0 + 0.4 + 0.72 * i as f32, y, z0 + 0.4, 0.29, wood); } }
-        Store => { for i in 0..9 { let (x, z) = (x0 + 0.5 + (w - 1.) * b.k.g.f(), if i % 2 == 0 { z0 + 0.5 } else { z1 - 0.5 }); let c = mul(goods, 0.8 + 0.05 * i as f32); match (i + s.trade as usize) % 3 { 0 => b.k.crate_(x, y, z, 0.32, c), 1 => b.k.barrel(x, y, z, 0.28, c), _ => { b.k.sack(x, y, z, c); b.k.sack(x + 0.3, y, z + 0.1, c); } } } }
-        Weaver => { for e in [-0.7f32, 0.7] { b.k.of(WOOD, wood).stand(cx + e, y, cz, 0.06, 1.7, 0.06); b.k.how(AIR).stand(cx + e, y, cz + 0.7, 0.05, 0.9, 0.05); } b.k.of(WOOD, wood).how(HAND).stand(cx, y + 1.6, cz, 0.75, 0.08, 0.06); let p = st.paint; for i in 0..5 { b.k.of(CLOTH, if i % 2 == 0 { p } else { hex(0xd8c8a0) }).how(AIR).stand(cx, y + 0.5 + 0.22 * i as f32, cz, 0.62, 0.22, 0.012); } for i in 0..4 { let c = hex([0x8c2f2a, 0xb5802c, 0x2f5f6e, 0xd8c8a0][i]); b.k.of(CLOTH, c).how(AIR).stand(x0 + 0.35, y, z1 - 0.5 - 0.45 * i as f32, 0.16, 0.3, 0.16).turn(0, i as f32); } }
-        Books => { for i in 0..((w - 0.8) / 1.5) as usize { b.k.shelf(x0 + 1. + 1.5 * i as f32, y, z1 - 0.2, 0.68, true, wood, true); } b.k.table(cx, y, cz - 0.3, 0.75, 0.4, wood); if lived { b.k.lamp(cx + 0.5, y + 0.76, cz - 0.3, st.lamp); } }
-        Byre => { for i in 0..((d - 1.) / 1.6) as usize { b.k.of(WOOD, wood).how(HAND).stand((x0 + cx) / 2. - 0.4, y, z0 + 1.2 + 1.6 * i as f32, (cx - x0) / 2. - 0.6, 1.1, 0.04); } b.k.of(THATCH, hex(0xb49a5a)).stand(x1 - 0.9, y, z1 - 0.9, 0.7, 0.75, 0.7).stand(x1 - 0.95, y + 0.75, z1 - 0.85, 0.5, 0.45, 0.5); }
-        Hall => { for i in 0..((d - 3.) / 1.3) as usize { for e in [-1f32, 1.] { b.k.bench(cx + e * w * 0.24, y, z0 + 1.6 + 1.3 * i as f32, w * 0.17, 0.17, wood); } } let c = st.trim; b.k.of(CARVED, c).stand(cx, y, z1 - 1.2, 1.4, 0.3, 0.9).stand(cx, y + 0.3, z1 - 1.1, 0.5, 0.75, 0.3); let p = st.paint; for e in [-1f32, 1.] { b.k.of(CLOTH, p).how(AIR).stand(cx + e * 1.4, 1.7, z1 - 0.04, 0.35, 1.9, 0.02); } if lived { b.k.lamp(cx - 0.35, y + 1.05, z1 - 1.1, st.lamp); b.k.lamp(cx + 0.35, y + 1.05, z1 - 1.1, st.lamp); } } }
-    if b.k.g.yes(if lived { 0.22 } else { 0.5 }) { let t = words::note(s, h.state.blocked, lived, &mut b.k.g); let (x, z) = if h.room == Home || h.room == Books { (cx, if h.room == Books { cz - 0.3 } else { cz }) } else { (x0 + 0.5, cz) }; b.k.of(CLOTH, [0.7, 0.64, 0.5]).how(AIR).stand(x - 0.2, y + 0.765, z, 0.11, 0.008, 0.15).turn(0, 0.3); b.read([x - 0.2, y + 0.8, z], 2.4, "Read it", &t); }
-    if !lived && b.k.g.yes(0.24) { let kind = *b.k.g.pick(&[0, 0, 1, 1, 2, 2, 3]); let (x, z) = (x0 + 0.5 + (w - 1.) * b.k.g.f(), z0 + 0.6); b.carrier([x, y + if kind < 2 { 0.12 } else { 0.02 }, z], kind); }
-}
-
-/// A door that a solved puzzle opens, and what is behind it.
-fn gate(b: &mut B, x: f32, z: f32, w: f32, h: f32, along_x: bool, c: V3, acc: V3) { b.part("door", [x, 0.12, z], if along_x { 0. } else { PI / 2. }, |m| { m.col(c).bx(w * 2., h, 0.22); m.glow(acc, 0.25).at(Xf::ID.mv(0., h * 0.55, 0.13).rx(PI / 2.), |m| m.lathe(&[(0.34, 0.), (0.34, 0.03), (0.26, 0.03)], 20)); m.at(Xf::ID.mv(0., h * 0.55, -0.13).rx(PI / 2.), |m| m.lathe(&[(0.34, 0.), (0.34, 0.03), (0.26, 0.03)], 20)); }); let (a, d) = if along_x { (w, 0.14) } else { (0.14, w) }; b.say("door", &format!("[{},{},{},{},{},{}]", x - a, 0., z - d, x + a, h + 0.12, z + d)); }
-
-/// The wheels of a lock, in a row along x, facing +z.
-fn lock(b: &mut B, x: f32, y: f32, z: f32, level: usize, c: V3, acc: V3) {
-    let mut g = Rng::new(b.k.g.u()); let p = puzzle::lock(&mut g, level); let n = p.m.len(); let gap = 0.86;
-    for i in 0..n { let o = x + (i as f32 - (n as f32 - 1.) / 2.) * gap; b.k.of(CARVED, [0.8, 0.72, 0.5]).lit(0.15).how(AIR).stand(o, y + 0.44, z + 0.03, 0.03, 0.09, 0.04);
-        b.part("dial", [o, y, z + 0.05], 0., |m| { m.col(mul(c, 0.8)).at(Xf::ID.rx(PI / 2.), |m| m.lathe(&[(0.4, 0.), (0.4, 0.07), (0.33, 0.1), (0.3, 0.07), (0., 0.07)], 24)); m.col([0.05, 0.05, 0.055]).at(Xf::ID.rx(PI / 2.), |m| m.lathe(&[(0.09, 0.06), (0.09, 0.16), (0., 0.17)], 12)); m.glow(acc, 0.9).at(Xf::ID.mv(0., 0.2, 0.09), |m| m.bx(0.07, 0.14, 0.03)); m.col([0.07, 0.065, 0.06]); for k in 1..p.m[i] { let a = k as f32 / p.m[i] as f32 * TAU; m.at(Xf::ID.rz(a).mv(0., 0.27, 0.09), |m| m.bx(0.035, 0.07, 0.02)); } });
-        b.part("bar", [o, y - 0.47, z + 0.1], 0., |m| { m.col([0.1, 0.06, 0.04]).bx(0.34, 0.07, 0.07); });
-        b.hot("dial", [o, y, z + 0.15], 2.6, "Turn the wheel", &i.to_string()); }
-    let link = p.link.iter().map(|l| format!("[{}]", l.iter().map(|(j, d)| format!("[{j},{d}]")).collect::<Vec<_>>().join(","))).collect::<Vec<_>>().join(","); let jam = p.jam.iter().map(|j| j.map_or("null".into(), |(w, p)| format!("[{w},{p}]"))).collect::<Vec<_>>().join(",");
-    b.say("lock", &format!("{{\"m\":{:?},\"link\":[{link}],\"jam\":[{jam}],\"set\":{:?},\"sol\":{:?}}}", p.m, p.start, p.sol));
-}
-/// A floor of posts, some with mirrors, and light let in at one side. `o` is the corner; cells are `u` across.
-fn light(b: &mut B, o: V3, u: f32, level: usize, c: V3, acc: V3) {
-    let mut g = Rng::new(b.k.g.u()); let p = puzzle::light(&mut g, level); let n = p.n; let at = |k: usize| [o[0] + (k % n) as f32 * u, o[1], o[2] + (k / n) as f32 * u]; let y = o[1] + 1.25;
-    for &k in &p.stones { let a = at(k); let h = g.r(1.7, 2.3); b.k.of(CARVED, mul(c, 0.8)).stand(a[0], o[1] - 0.2, a[2], 0.3, h, 0.3); }
-    for (i, &k) in p.mirrors.iter().enumerate() { let a = at(k); b.k.of(CARVED, c).stand(a[0], o[1] - 0.2, a[2], 0.2, 1., 0.2); b.part("mirror", [a[0], y, a[2]], 0., |m| { m.col([0.35, 0.25, 0.1]).at(Xf::ID.mv(0., -0.36, 0.), |m| m.bx(0.66, 0.72, 0.05)); m.glow([0.75, 0.85, 0.9], 0.18); for s in [-0.03f32, 0.03] { m.at(Xf::ID.mv(0., -0.31, s), |m| m.bx(0.56, 0.62, 0.012)); } }); b.hot("mirror", [a[0], y, a[2]], 2.6, "Turn the mirror", &i.to_string()); }
-    for &k in &p.lamps { let a = at(k); b.k.of(METAL, [0.16, 0.12, 0.05]).how(AIR).stand(a[0], o[1], a[2], 0.03, 1., 0.03); b.part("bulb", [a[0], y, a[2]], 0., |m| m.glow(acc, 0.12).blob(0.15, 0.2, 0.15, 10, 0., 1)); }
-    let a = at(p.end); b.k.of(CARVED, c).stand(a[0], o[1] - 0.2, a[2], 0.34, 1.05, 0.34); b.part("prism", [a[0], y, a[2]], 0.4, |m| m.glow([0.7, 0.8, 0.9], 0.15).lathe(&[(0., -0.34), (0.24, -0.12), (0.24, 0.16), (0., 0.44)], 6));
-    let s = [o[0] - u, o[2] + p.row as f32 * u]; b.k.of(CARVED, c).stand(s[0] - 0.1, o[1] - 0.2, s[1], 0.3, 1.2, 0.3).of(METAL, [0.3, 0.2, 0.07]).stand(s[0] - 0.1, y - 0.24, s[1], 0.26, 0.48, 0.26).of(GLASS, hex(0xfff0c8)).lit(1.).how(AIR).stand(s[0] + 0.17, y - 0.1, s[1], 0.02, 0.2, 0.1);
-    let link = p.link.iter().map(|l| format!("{l:?}")).collect::<Vec<_>>().join(","); b.say("light", &format!("{{\"n\":{n},\"row\":{},\"o\":[{},{y},{}],\"u\":{u},\"mirrors\":{:?},\"lamps\":{:?},\"stones\":{:?},\"end\":{},\"link\":[{link}],\"set\":{},\"sol\":{:?}}}", p.row, o[0], o[2], p.mirrors, p.lamps, p.stones, p.end, p.start, p.sol));
-}
-
-/// A town along its street, oldest at the middle. Fire, war and good years have each left their mark on some of it.
-fn town(b: &mut B, s: &Site, st: &Story, g: &mut Rng) {
-    let z = g.yes(0.5); let years = st.age().max(1.); let rad = s.r - 3.; let lived_in = st.fate <= Fate::Fading;
-    let flip = |r: [f32; 4]| if z { [r[1], r[0], r[3], r[2]] } else { r }; let door = |d: usize| if z { [2, 3, 0, 1][d] } else { d };
-    let when = |e: Event| st.when(e).map(|y| (y - st.born) as f32 / years);
-    let mut trades = vec![Tavern, Bakery, Smithy, Store, Weaver, Books, Store, Home, Home, Home, Home, Home, Home, Home, Home]; g.shuffle(&mut trades[3..]);
-    let (fire, plague, siege, boom, rule) = (when(Event::Fire), when(Event::Plague), when(Event::Siege), when(Event::Boom), when(Event::Rule)); let burnt_side = g.n(4);
-    // two rows on each side of the street; the ones by the market came first
-    let mut lots: Vec<([f32; 4], usize, f32)> = vec![];
-    for (row, dir) in [(0, 1f32), (0, -1.), (1, 1.), (1, -1.)] { let mut u = -rad; while u < rad - 5. { let w = g.r(5.6, 9.); let d = g.r(5.6, 7.6); let v0 = if row == 0 { if (u + w / 2.).abs() < 11. { 8.5 } else { 3.4 } } else { 16.8 + g.r(0., 1.5) } + g.r(0., 0.8);
-            let (a, c) = if dir > 0. { (v0, v0 + d) } else { (-v0 - d, -v0) }; let far = [(u, a), (u + w, a), (u, c), (u + w, c)].iter().map(|p| p.0.hypot(p.1)).fold(0., f32::max);
-            if far < rad && !(row == 1 && (u + w / 2.).abs() < 7.) { lots.push(([u, a, u + w, c], if dir > 0. { 3 } else { 2 }, (u + w / 2.).hypot(v0) / rad)); } u += w + g.r(0.9, 2.6) + if g.yes(0.18) { 3.5 } else { 0. }; } }
-    lots.sort_by(|a, b| a.2.total_cmp(&b.2)); let want = ((8. + years * 0.035) * if st.had(Event::Boom) { 1.4 } else { 1. }) as usize; lots.truncate(want.clamp(9, 26));
-    // the hall stands across the head of the market
-    let hall_style = if rule.is_some() { &st.heirs } else { &st.founders }; let hall_ruin = if st.fate == Fate::Fallen { 0.55 } else if st.fate == Fate::Empty { 0.2 } else { 0. };
-    let hall = lots.iter().position(|l| l.2 < 0.5 && l.1 == 3).unwrap_or(0); let hr = { let l = lots[hall].0; let m = ((l[0] + l[2]) / 2.).clamp(-9., 9.); [m - 5., 8.6, m + 5., 21.5] }; lots.retain(|l| !(l.0[0] < hr[2] + 0.9 && l.0[2] > hr[0] - 0.9 && l.0[3] > hr[1] - 0.6 && l.0[1] < hr[3] + 0.9));
-    let hs = Style { storey: 4.6, roof: if hall_style.roof == 1 { 1 } else { 0 }, bay: 2.6, ..hall_style.clone() }; let top = house(b, &House { r: flip(hr), floors: 1, door: door(3), low: &hs, high: &hs, room: Hall, state: State { ruin: hall_ruin, blocked: false, stain: st.had(Event::Flood), burnt: false, lived: lived_in } }, st);
-    { let r = flip([hr[0] - 0.2, hr[1] + 1., hr[0] + 3.2, hr[1] + 4.4]); let h = top + if st.had(Event::Quake) { 1.6 } else { 5.5 }; tower(b, r, h, hall_style, if st.had(Event::Quake) { 0.25 } else { hall_ruin }); if lived_in { let (x, zz) = ((r[0] + r[2]) / 2., (r[1] + r[3]) / 2.); b.k.of(METAL, [0.3, 0.2, 0.08]).how(AIR).stand(x, h + 0.7, zz, 0.42, 0.55, 0.42).turn(0, 0.78).stand(x, h + 1.2, zz, 0.28, 0.25, 0.28); } }
-    let p = flip([hr[0] + 8.7, hr[1] - 0.35, 0., 0.]); let c = st.founders.trim; b.k.of(CARVED, c).stand(p[0], 1.1, p[1], if z { 0.1 } else { 0.7 }, 0.9, if z { 0.7 } else { 0.1 }); b.hot("read", [p[0], 1.6, p[1]], 4.5, "Read the stone", &q(&chronicle(st).join(" ")));
-
-    for (i, (r, d, out)) in lots.iter().enumerate() { let built = (out * 0.95).min(0.98) * if i < 5 { 0.4 } else { 1. }; let hit = |t: Option<f32>, p: f32, k: u32| t.map_or(false, |t| t > built && (hash(s.seed, i as i32, k as i32, 9) % 100) < (p * 100.) as u32);
-        let side = (r[0] + r[2] > 0.) as usize * 2 + (r[1] > 0.) as usize; let burnt = fire.map_or(false, |t| t > built) && side == burnt_side; let after = rule.map_or(false, |t| built > t); let base = if after { &st.heirs } else { &st.founders };
-        let mut upper = if burnt && rule.map_or(false, |t| t > fire.unwrap()) { st.heirs.clone() } else { base.clone() }; let mut lower = base.clone(); if burnt { lower.wall = if lower.wall == WOOD { RUBBLE } else { lower.wall }; lower.wallc = mul(lower.wallc, 0.8); if upper.wall == PLASTER || upper.wall == WOOD { upper.wall = BRICK; upper.wallc = lerp(hex(0x8f5a42), upper.trim, 0.2); upper.frame = false; } }
-        if hit(siege, 0.45, 2) { lower.wall = STONE; lower.wallc = lerp(st.founders.trim, lower.wallc, 0.3); lower.proud += 0.12; } // stone taken from the town wall
-        let v = 0.94 + 0.12 * g.f(); lower.wallc = mul(lower.wallc, v); upper.wallc = mul(upper.wallc, v); let mut paint = [upper.paint, hex(0x5a6b52), hex(0x6b4a3a)][g.n(3)]; paint = mul(paint, 0.9 + 0.2 * g.f()); lower.paint = paint; upper.paint = paint; lower.storey = base.storey; upper.storey = base.storey; upper.roof = if g.yes(0.8) { upper.roof } else { base.roof }; upper.arch = base.arch;
-        let floors = 1 + (g.yes(0.42) || i < 3) as usize + (hit(boom, 0.5, 3)) as usize; let blocked = hit(plague, 0.28, 4); let decay = match st.fate { Fate::Living => if g.yes(0.05) { 0.5 } else { 0. }, Fate::Fading => if g.yes(0.35) { g.r(0.15, 0.6) } else { 0. }, Fate::Empty => g.r(0.05, 0.6), Fate::Fallen => g.r(0.45, 0.95) }; let decay = if hit(when(Event::Quake), 0.2, 5) { decay.max(0.4) } else { decay };
-        let lived = lived_in && decay == 0. && !blocked; let room = trades[i % trades.len()]; house(b, &House { r: flip(*r), floors: floors.min(3), door: door(*d), low: &lower, high: &upper, room, state: State { ruin: decay, blocked, stain: st.had(Event::Flood) && out < &0.75, burnt, lived } }, st);
-        if lived && g.yes(0.4) { let m = (r[0] + r[2]) / 2.; let v = if *d == 3 { r[1] - 1.3 } else { r[3] + 1.3 }; let p = flip([m + 1.6, v, 0., 0.]); let l = gossip(st, g); let ry = g.r(0., TAU); b.person(p[0], p[1], ry, &l); }
-        if g.yes(0.6) { let v = if *d == 3 { r[1] - 0.45 } else { r[3] + 0.45 }; let p = flip([r[0] + 0.6, v, 0., 0.]); match g.n(3) { 0 => b.k.barrel(p[0], 0., p[1], 0.29, base.wood), 1 => b.k.crate_(p[0], 0., p[1], 0.32, base.wood), _ => b.k.bench(p[0], 0., p[1], if z { 0.17 } else { 0.7 }, if z { 0.7 } else { 0.17 }, base.wood) } } }
-
-    // the street, and the market with its well
-    let pave = mul(st.founders.trim, 0.62); let paved = st.had(Event::Boom) || st.fate == Fate::Living; let mut u = -rad + 3.; while u < rad - 3. { let market = u.abs() < 9.5; let half = if market { 7.6 } else { 2.2 }; let mut v = -half; while v < half { let d = g.r(0.5, 0.95); if paved && (market || g.yes(0.8)) && !g.yes(0.08) { let p = flip([u, v, u + 0.85, v + d * 1.8]); let c = mul(pave, g.r(0.82, 1.12)); let y = g.r(0.02, 0.06); b.k.of(CARVED, c).how(SMOOTH).span([p[0], -0.3, p[1]], [p[2], y, p[3]]); } v += d * 1.8 + 0.03; } u += 0.88; }
-    let wp = flip([-4., 0., 0., 0.]); b.k.well(wp[0], wp[1], &st.founders); if st.trade == Trade::Caravan && !lived_in { b.hot("read", [wp[0], 1., wp[1]], 2.6, "", &q("Dry. Somebody has let a rope down, much further than a rope should go.")); }
-    if lived_in { let k = if st.fate == Fate::Living { 4 } else { 2 }; for i in 0..k { let p = flip([[2.5, 6.5, 2.5, 6.5][i], [-4.6, -4.6, 4.4, 4.4][i], 0., 0.]); let c = [st.founders.paint, hex(0xb5802c), st.heirs.paint, hex(0x3f6b45)][i]; b.k.stall(p[0], p[1], &st.founders, c); if i < 2 { let l = gossip(st, g); b.person(p[0] - 0.4, p[1] - 0.9, PI, &l); } }
-        let p = flip([2.5, -4.6, 0., 0.]); b.carrier([p[0] + 0.7, 1.05, p[1] + 0.35], if s.seed % 2 == 0 { 0 } else { 2 }); b.k.cart(wp[0] + if z { 5. } else { 0.5 }, wp[1] + if z { 2. } else { 5.4 }, st.founders.wood, hex(0xb09a70)); }
-    let e = flip([rad - 7., -1.8, 0., 0.]); b.k.of(WOOD, st.founders.wood).stand(e[0], 0., e[1], 0.08, 2.7, 0.08); let l = if z { [0.06, 0.7] } else { [0.7, 0.06] }; b.k.of(WOOD, mul(st.founders.wood, 1.7)).how(HAND).stand(e[0], 1.9, e[1], l[0], 0.42, l[1]); b.read([e[0], 2., e[1]], 3.2, "", &format!("{}. Founded {}.{}", st.town, st.born, if lived_in { "" } else { " Somebody has scratched a line under the date and written: closed." }));
-    if st.had(Event::Siege) { ring(b, s.r - 2.2, st, g, z); }
-}
-
-/// A square tower, plain and thick, with a way up inside and a parapet to stand behind.
-fn tower(b: &mut B, r: [f32; 4], h: f32, s: &Style, ruin: f32) { let [x0, z0, x1, z1] = r; let ws = b.k.g.u(); let (cx, cz) = ((x0 + x1) / 2., (z0 + z1) / 2.); let wear = move |x: f32, z: f32| if ruin <= 0. { f32::MAX } else { h * (1.25 - ruin + 0.5 * noise(ws, (x - cx) as f64 * 0.4 + 9., (z - cz) as f64 * 0.4)) };
-    let n = (h / 3.2).ceil().max(1.) as usize; let sh = h / n as f32; let t = 0.45; let mut st = s.clone(); if matches!(st.wall, WOOD | PLASTER) { st.wall = RUBBLE; st.wallc = mul(s.trim, 0.85); } st.quoin = true; st.proud += 0.05; b.k.of(RUBBLE, mul(s.trim, 0.7)).span([x0 - 0.15, -2.4, z0 - 0.15], [x1 + 0.15, 0.1, z1 + 0.15]);
-    for f in 0..n { let (a, c) = (0.1 + f as f32 * sh, 0.1 + (f + 1) as f32 * sh); for side in 0..4 { let edge = Side::of([x0, z0, x1, z1], t, side); let Side { z, u0, u1, v, out } = edge; let m = (u0 + u1) / 2.; let hole = if f == 0 && side == 2 { vec![Hole { u0: m - 0.5, u1: m + 0.5, y0: a, y1: a + 2.1, door: true, blocked: false, bare: false }] } else if (f + side) % 2 == 0 { vec![Hole { u0: m - 0.16, u1: m + 0.16, y0: a + 1., y1: a + 2., door: false, blocked: false, bare: false }] } else { vec![] }; b.k.wall(z, v, u0, u1, a, c, t, &st, &hole, out, &wear); let p = |u, y, q| edge.at(u, y, q); if wear(cx, cz) > c { b.k.of(CARVED, st.trim).how(HAND).span(p(u0 - 0.05, c - 0.1, out * t * 0.4), p(u1 + 0.05, c + 0.05, out * (t / 2. + 0.13))); } }
-        b.k.quoins([x0, z0, x1, z1], a, c, &st, &wear);
-        if wear(cx, cz) > c { let inner = [x0 + t, z0 + t, x1 - t, z1 - t]; let x = if f % 2 == 0 { inner[0] + 0.45 } else { inner[2] - 0.45 }; b.k.ladder(x, a, inner[1] + 0.12, sh + 0.9, true, s.wood); b.k.floor(inner, c, Some([x - 0.45, inner[1], x + 0.45, inner[1] + 1.]), s.wood, WHOLE); } }
-    if ruin < 0.2 { let o = 0.22; for side in 0..4 { let edge = Side::of([x0, z0, x1, z1], 0., side); let (u0, u1) = (edge.u0 - o, edge.u1 + o); let k = ((u1 - u0) / 1.1).round() as i32; let w = (u1 - u0) / k as f32; for i in 0..k { let (a, c) = (u0 + i as f32 * w, u0 + (i as f32 + 0.56) * w); let col = mul(st.wallc, b.k.g.r(0.9, 1.08)); b.k.of(CARVED, col); let p = |u, y, q| edge.at(u, y, q); b.k.span(p(a, h + 0.1, -0.2), p(a + w, h + 0.55, 0.2)); b.k.span(p(a, h + 0.55, -0.2), p(c, h + 1.05, 0.2)); } } } }
-
-/// The wall a town puts up in a hurry, with the breach where it failed.
-fn ring(b: &mut B, r: f32, st: &Story, g: &mut Rng, z: bool) { let n = 96; let gap = g.n(n); let c = mul(st.founders.trim, 0.8);
-    for i in 0..n { let a = i as f32 / n as f32 * TAU; let (x, zz) = (a.cos() * r, a.sin() * r); let (along, on) = if z { (x.abs(), zz) } else { (zz.abs(), x) }; if along < 4.2 && on.abs() > r * 0.7 { continue; } let off = ((i + n - gap) % n).min((gap + n - i) % n); let h = if off < 3 { g.r(0.3, 1.5) } else if off < 5 { g.r(1.6, 3.) } else { 4. }; let (hx, hz) = (0.7 + 0.8 * a.sin().abs(), 0.7 + 0.8 * a.cos().abs());
-        let mut y = -2.; let mut j = 0; while y < h - 0.1 { let d = if j == 0 { 2.4 } else { [0.5, 0.42, 0.58][j % 3] }; let e = if j > 0 && g.yes(0.3) { g.r(0.04, 0.09) } else { 0. }; b.k.of(RUBBLE, mul(c, g.r(0.86, 1.1))).stand(x, y, zz, hx + e, d, hz + e); y += d; j += 1; } if off >= 5 && i % 2 == 0 { b.k.of(RUBBLE, c).stand(x + a.cos() * 0.45, y, zz + a.sin() * 0.45, 0.3 + 0.5 * a.sin().abs(), 0.75, 0.3 + 0.5 * a.cos().abs()); } }
-    let a = gap as f32 / n as f32 * TAU; b.k.fallen(a.cos() * (r - 2.), a.sin() * (r - 2.), 4., 30, RUBBLE, c); }
-
-/// A field wall laid without mortar, with a way in to the south, topped with stones on edge.
-fn drystone(b: &mut B, r: f32, g: &mut Rng, c: V3) { let n = (r * 3.4) as usize; for i in 0..n { let a = (i as f32 + 0.5) / n as f32 * TAU; if (a - 1.571).abs() * r < 2.2 { continue; } let w = r * PI / n as f32 + 0.04; let (x, z) = (a.cos() * r, a.sin() * r); let h = if g.yes(0.06) { g.r(0.2, 0.55) } else { g.r(0.78, 0.92) }; b.k.of(RUBBLE, mul(c, g.r(0.84, 1.1))).stand(x, -0.8, z, 0.27, h + 0.8, w).turn(0, -a); if h > 0.7 { for e in [-0.5f32, 0.45] { let k = mul(c, g.r(0.8, 1.15)); let t = e * w; b.k.of(0, k).how(AIR).stand(x - a.sin() * t, h - 0.03, z + a.cos() * t, 0.2, g.r(0.14, 0.24), w * 0.36).turn(0, -a + g.r(-0.12, 0.12)); } } } }
-
-#[allow(clippy::too_many_arguments)]
-fn farm(b: &mut B, st: &Story, g: &mut Rng, lived: bool, ruin: f32) { let s = if g.yes(0.5) { &st.founders } else { &st.heirs }; let state = State { ruin, blocked: false, stain: false, burnt: false, lived };
-    let (w, d) = (g.r(6., 8.), g.r(5., 6.2)); house(b, &House { r: [-w - 1., -d - 4., -1., -4.], floors: 1 + g.n(2), door: 2, low: s, high: s, room: Home, state }, st);
-    let barn = Style { storey: 3.6, wall: if g.yes(0.5) { WOOD } else { s.wall }, wallc: if g.yes(0.5) { s.wood } else { s.wallc }, frame: false, proud: 0.1, ..s.clone() }; let d2 = g.r(8., 10.); house(b, &House { r: [3.4, -d2 + 1., 9.6, 1.], floors: 1, door: 1, low: &barn, high: &barn, room: Byre, state: State { ruin: ruin * 1.2, ..state } }, st);
-    drystone(b, 15.8, g, mul(s.trim, 0.72));
-    let crop = [hex(0x9a8a3c), hex(0x5f7a34), hex(0x7a6a34)][g.n(3)]; for i in 0..6 { let z = 4.6 + 1.25 * i as f32; let half = (14.2f32 * 14.2 - z * z).max(0.).sqrt() - 1.; b.k.of(SOIL, [0.14, 0.095, 0.06]).how(SMOOTH).span([-half, -0.3, z - 0.36], [half - 4., 0.13, z + 0.36]); let mut x = -half + 0.3; while x < half - 4.3 { let h = g.r(0.3, 0.6) * if lived { 1. } else { 0.5 }; b.k.of(THATCH, mul(crop, g.r(0.7, 1.2))).how(AIR).stand(x, 0.08, z + g.r(-0.16, 0.16), 0.035, h, 0.1).turn(0, g.r(0., 3.)); x += g.r(0.14, 0.26) / if lived { 1. } else { 0.4 }; } }
-    b.k.well(0.8, 1.6, s); if lived { b.k.cart(12., 3., s.wood, hex(0xb49a5a)); let l = gossip(st, g); b.person(-1., 3., g.r(0., TAU), &l); } else { b.k.fallen(4., 4., 3., 8, WOOD, s.wood); } }
-
-fn graves(b: &mut B, st: &Story, g: &mut Rng) { let s = &st.founders; let many = 14 + st.events.len() * 4; let mut y = st.born; for i in 0..many { let (r, c) = ((i / 6) as f32, (i % 6) as f32); let (x, z) = ((c - 2.5) * 2.3 + g.r(-0.25, 0.25), -7.5 + r * 2.5); if x.hypot(z) > 11. { continue; } let plague = st.when(Event::Plague); y += (st.age() as i32 / many as i32).max(1); let h = g.r(0.6, 1.2); let lean = if y < st.now - 150 { g.r(-0.22, 0.22) } else { g.r(-0.05, 0.05) };
-        b.k.of(CARVED, mul(s.trim, g.r(0.55, 0.9))).stand(x, -0.3, z, g.r(0.22, 0.34), h + 0.3, 0.07).turn(2, lean); if g.yes(0.5) { let c = b.k.c; b.k.of(SOIL, mul(c, 0.4)).how(SMOOTH).stand(x, -0.2, z + 1., 0.36, 0.3, 0.85); } if i % 5 == 2 { let n = words::syll(g); let t = if plague.map_or(false, |p| (p - y).abs() < 12) { format!("{n}, and {n}'s children, all in one week. Year {}.", plague.unwrap()) } else { format!("{n}. {}. {y}.", g.pick(&["Kept the bridge", "Baker", "Went back for the dog", "Never lost a sheep", "Built this wall", "Came with the first wagons", "Midwife to half the town", "Drowned", "Fell from the scar. He knew the way up. He did not know the way down"])) }; b.read([x, h * 0.7, z], 3.2, "", &t); } }
-    if let Some(p) = st.when(Event::Plague) { b.k.of(SOIL, [0.12, 0.1, 0.06]).how(BODY).stand(6., -0.5, 5., 3., 1.1, 1.8).stand(6., 0.6, 5., 2.2, 0.4, 1.2); b.k.of(CARVED, s.trim).stand(6., -0.3, 7.2, 0.4, 1.5, 0.12); b.read([6., 0.9, 7.2], 3.2, "", &format!("Year {p}. We did not have time to write the names.")); }
-    let a = [-1.6f32, 1.6]; for x in a { for z in [8.4f32, 10.4] { b.k.of(WOOD, s.wood).stand(x, 0., z, 0.1, 2.4, 0.1); } } b.k.roof([-1.6, 8.4, 1.6, 10.4], 2.4, &Style { eave: 0.4, roof: 0, ..s.clone() }, WHOLE);
-    drystone(b, 11.4, g, mul(s.trim, 0.66)); }
-
-fn quarry(b: &mut B, st: &Story, g: &mut Rng, stone: V3, lived: bool) { // a face cut back in benches, with the marks of whoever last worked it
-    let c = lerp(stone, [0.6; 3], 0.15); for i in 0..9 { for j in 0..4 { let x = -13. + i as f32 * 3. + g.r(-0.3, 0.3); let z = -14. + j as f32 * 2.6; let h = (7.5 - j as f32 * 2.1 - ((i as f32 - 4.) * 0.25).abs() + g.r(-0.7, 0.7)).max(0.); if h < 0.4 { continue; } let mut y = -1.; while y < h { let d = g.r(0.6, 1.15); let e = if g.yes(0.35) { g.r(0.05, 0.1) } else { 0. }; b.k.of(CARVED, mul(c, g.r(0.8, 1.05))).stand(x, y, z, 1.6 + e, d, 1.4 + e); y += d; } } }
-    for i in 0..5 { let (x, z) = (-4. + i as f32 * 2.1, 2. + g.r(-0.6, 0.6)); b.k.of(CARVED, mul(c, g.r(0.9, 1.1))).stand(x, -0.05, z, 0.7, 0.75, 0.42).turn(0, g.r(-0.08, 0.08)); if i % 2 == 0 { b.k.of(CARVED, c).stand(x, 0.7, z, 0.6, 0.6, 0.4); } }
-    let w = st.founders.wood; for (x, z) in [(7., 1.), (10., 1.), (8.5, 4.)] { b.k.of(WOOD, w).beam([x, -0.2, z], [8.5, 6.2, z + (2. - z) * 0.4], 0.1); } b.k.of(WOOD, w).stand(8.5, -0.3, 2., 0.16, 7., 0.16).how(HAND).beam([8.5, 6.4, 2.], [3.6, 6.4, 2.], 0.1); b.k.of(CLOTH, [0.4, 0.33, 0.2]).how(AIR).stand(3.8, 1.9, 2., 0.02, 4.5, 0.02); b.k.of(CARVED, c).stand(3.8, 1.2, 2., 0.5, 0.7, 0.35);
-    let s = &st.founders; house(b, &House { r: [-13., 5., -7.6, 10.2], floors: 1, door: 0, low: s, high: s, room: Smithy, state: State { ruin: if lived { 0. } else { 0.4 }, blocked: false, stain: false, burnt: false, lived } }, st); b.read([3.8, 1.6, 2.4], 3.2, "", &format!("Cut for {}. {}", st.town, if lived { "It goes down tomorrow, if the rope is mended." } else { "It was never sent." })); if lived { let l = gossip(st, g); b.person(1., 4.4, 1., &l); } }
-
-/// Work too big for any one reason: raised when a town was at its proudest.
-fn great(b: &mut B, s: &Site, st: &Story, g: &mut Rng, kind: usize, acc: V3) -> &'static str {
-    let sty = &st.founders; let c = sty.trim; let who = &st.town; let year = st.when(Event::Boom).unwrap_or(st.born + 40); let ruin = match st.fate { Fate::Fallen => 0.45, Fate::Empty => 0.2, _ => 0. }; let id = g.n(GIFTS); let id2 = (id + 1 + g.n(GIFTS - 1)) % GIFTS;
-    match kind {
-        0 => { let n = 5 + g.n(3); let h = g.r(2.3, 3.1); let r0 = 19.; let step = 13. / n as f32; for i in 0..n { let r = r0 - i as f32 * step; let y = i as f32 * h; let col = mul(c, 0.72 + 0.05 * i as f32); b.k.of(STONE, col).stand(0., y - if i == 0 { 2. } else { 0. }, 0., r, h + if i == 0 { 2. } else { 0. }, r); b.k.of(CARVED, mul(c, 1.05)).how(HAND).stand(0., y + h - 0.3, 0., r + 0.12, 0.28, r + 0.12); for _ in 0..26 { let z = g.yes(0.5); let u = g.r(-r + 0.6, r - 0.6); let e = if g.yes(0.5) { 1. } else { -1. }; let yy = y + (g.r(0.3, h - 0.5) / 0.4).floor() * 0.4; let o = r + g.r(-0.02, 0.05); let p = if z { [e * o, yy, u] } else { [u, yy, e * o] }; b.k.of(CARVED, mul(col, g.r(0.85, 1.12))).how(HAND).stand(p[0], p[1], p[2], if z { 0.07 } else { 0.42 }, 0.38, if z { 0.42 } else { 0.07 }); } }
-            let top = n as f32 * h; let steps = (top / 0.42) as i32; for i in 0..steps { let y = i as f32 * 0.42; let out = r0 + 1.2 - (y / top) * (n as f32 * step) ; if g.yes(ruin * 0.7) { continue; } b.k.of(CARVED, mul(c, g.r(0.85, 1.05))).span([-1.6, y - 0.6, out - 1.6], [1.6, y + 0.42, out + 0.5]); }
-            for (x, z) in [(-3., -3.), (3., -3.), (-3., 3.), (3., 3.)] { b.k.of(CARVED, c).stand(x, top, z, 0.35, 3.2, 0.35); } b.k.of(STONE, mul(c, 0.9)).stand(0., top + 3.2, 0., 3.9, 0.5, 3.9); b.gift_on_plinth([0., top, 0.], id, c, acc); b.read([0., 1.4, r0 + 1.6], 4., "", &format!("{who} raised this in {year}, one terrace for each good harvest. The stair is for the living. The sides are for anyone.")); "A stair up one side, and a shrine at the top with its door open." }
-        1 => { let h = g.r(24., 34.); let r = 3.6; let n = (h / 0.5) as i32; let col = sty.wallc; for i in 0..(h / 2.4) as i32 { let q = r - 0.02 * i as f32; let y = i as f32 * 2.4; b.k.of(if sty.wall == PLASTER { RUBBLE } else { sty.wall }, mul(col, 0.9 + 0.03 * (i % 3) as f32)).stand(0., y - if i == 0 { 2. } else { 0. }, 0., q, 2.4 + if i == 0 { 2. } else { 0. }, q); b.k.of(CARVED, c).how(HAND).stand(0., y + 2.2, 0., q + 0.09, 0.2, q + 0.09); }
-            let per = 26; for i in 0..n { let t = i as f32 / per as f32 * 4.; let side = t as i32 % 4; let f = (t.fract() - 0.5) * 2. * (r + 0.7); let o = r + 0.75; let (x, z) = match side { 0 => (f, o), 1 => (o, -f), 2 => (-f, -o), _ => (-o, f) }; if ruin > 0. && g.yes(0.1) { continue; } let w = (r + 0.7) * 4. / per as f32 + 0.06; let (a, d) = if side % 2 == 0 { (w, 0.78) } else { (0.78, w) }; b.k.of(CARVED, mul(c, g.r(0.86, 1.06))).stand(x, i as f32 * 0.5, z, a, 0.5, d); if side as f32 != ((i + 1) as f32 / per as f32 * 4.).floor() % 4. { let (x, z) = match side { 0 => (o, o), 1 => (o, -o), 2 => (-o, -o), _ => (-o, o) }; b.k.stand(x, i as f32 * 0.5, z, 0.78, 0.5, 0.78); } }
-            let top = (h / 2.4).floor() * 2.4; b.k.of(CARVED, c).stand(0., top, 0., r + 1.6, 0.4, r + 1.6); b.gift_on_plinth([-1.4, top + 0.4, 0.], id, c, acc); b.gift_on_plinth([1.4, top + 0.4, 0.], id2, c, acc); b.read([0., 1.4, r + 1.8], 4., "", &format!("The signal stair of {who}, {year}. From the top you can see the next one. That was the idea.")); "The steps go round the outside. There is no rail." }
-        2 => { let r = 12.; let w = Style { wall: STONE, wallc: mul(c, 0.8), proud: 0.12, ..sty.clone() }; for (x, z) in [(-r, -r), (r, -r), (-r, r), (r, r)] { let hh = g.r(9., 13.); let bad = if g.yes(0.3) { ruin.max(0.3) } else { ruin }; tower(b, [x - 2.4, z - 2.4, x + 2.4, z + 2.4], hh, &w, bad); }
-            for side in 0..4 { let z = side < 2; let v = if side % 2 == 0 { r } else { -r }; let hole = if side == 2 { vec![Hole { u0: -1.3, u1: 1.3, y0: 0., y1: 3.2, door: true, blocked: false, bare: false }] } else { vec![] }; b.k.wall(z, v, -r + 2.4, r - 2.4, -0.4, 5.6, 1.2, &w, &hole, if side % 2 == 0 { 1. } else { -1. }, &|x, z| if ruin > 0. { 5.6 * (1.3 - ruin + 0.6 * noise(s.seed, x as f64 * 0.2, z as f64 * 0.2)) } else { f32::MAX }); if ruin == 0. { for i in 0..9 { let u = -r + 3.4 + i as f32 * 2.1; let p = if z { [v * 1.035, 5.6, u] } else { [u, 5.6, v * 1.035] }; b.k.of(CARVED, w.wallc).stand(p[0], p[1], p[2], if z { 0.22 } else { 0.55 }, 0.8, if z { 0.55 } else { 0.22 }); } } }
-            let hr = [-4.6, -5., 4.6, 2.]; house(b, &House { r: hr, floors: 3, door: 2, low: &w, high: &w, room: Hall, state: State { ruin: ruin * 0.8, blocked: false, stain: false, burnt: false, lived: false } }, st); b.gift_on_plinth([0., 0.12 + w.storey * 2., -1.5], id, c, acc); b.read([0., 1.6, r + 0.9], 4., "", &format!("The keep of {who}, begun {year}{}.", st.when(Event::Siege).map_or(". It was never needed, which they say is what it was for".into(), |y| format!(". Held in {y}")))); "What it kept is on the top floor." }
-        3 => { for i in 0..7 { let r = 8. + i as f32 * 1.45; let k = (r * 1.1) as i32; for j in 0..k { let a = PI * 0.93 * (j as f32 + 0.5) / k as f32 + PI * 1.035; if g.yes(ruin * 0.35) { continue; } b.k.of(CARVED, mul(c, g.r(0.8, 1.02))).stand(a.cos() * r, -1., a.sin() * r, PI * r / k as f32 * 0.5, 1.45 + i as f32 * 0.46, 0.76).turn(0, -a + PI / 2.); } }
-            b.k.of(CARVED, mul(c, 0.9)).stand(0., -0.5, 5.2, 6.5, 1.3, 2.2); for i in 0..6 { let x = -6. + i as f32 * 2.4; let h = if g.yes(ruin) { g.r(0.8, 2.6) } else { 4.6 }; for j in 0..(h / 0.92) as i32 { b.k.of(CARVED, mul(c, g.r(0.88, 1.06))).stand(x, 0.8 + j as f32 * 0.92, 7., 0.36 + 0.03 * (j % 2) as f32, 0.92, 0.36 + 0.03 * (j % 2) as f32); } if h > 4. && i < 5 { b.k.of(CARVED, c).span([x - 0.4, 5.4, 6.6], [x + 2.8, 6., 7.4]); } } b.gift_on_plinth([0., 0.8, 5.2], id, c, acc);
-            b.read([2.4, 1.4, 3.], 4., "", &format!("{who} met here, from {year}. From the stage, every seat could hear you. They found that awkward, and moved to the hall.")); "Seats enough for everyone who ever lived here." }
-        4 => { let z = 0.; let n = 4; let h = g.r(8., 11.); let gap = 9.6; for i in 0..=n { let x = -19. + i as f32 * gap; let hh = if i == n && ruin > 0. { h * 0.5 } else { h }; let mut y = -2.; let mut j = 0; while y < hh { let d = if j == 0 { 2.6 } else { 0.62 }; let e = if g.yes(0.35) { 0.07 } else { 0. } + if j < 3 { 0.2 } else { 0. }; b.k.of(CARVED, mul(c, g.r(0.78, 1.02))).stand(x, y, z, 1.05 + e, d, 1.05 + e); y += d; j += 1; } if i < n && !(ruin > 0. && i == n - 1) { let half = gap / 2. - 1.05; for k in 0..6 { let t = (k as f32 + 0.5) / 6.; let y0 = h - 0.2 + half * 0.8 * (1. - (1. - t) * (1. - t)).max(0.).sqrt(); for e in [-1f32, 1.] { let u = x + gap / 2. + e * half * (1. - t); b.k.of(CARVED, mul(c, g.r(0.85, 1.04))).span([u - half / 11., y0 - 0.55, z - 0.95], [u + half / 11., h + half * 0.8 + 0.5, z + 0.95]); } } let y = h + half * 0.8 + 0.5; b.k.of(STONE, mul(c, 0.88)).span([x - 0.8, y, z - 1.1], [x + gap - 0.8, y + 0.4, z + 1.1]); for e in [-1f32, 1.] { b.k.of(CARVED, c).span([x - 0.8, y + 0.4, z + e * 0.8 - 0.25], [x + gap - 0.8, y + 1., z + e * 0.8 + 0.25]); } b.k.of(GLASS, [0.08, 0.2, 0.22]).how(AIR).span([x - 0.8, y + 0.4, z - 0.55], [x + gap - 0.8, y + 0.62, z + 0.55]); } }
-            let y = h + (gap / 2. - 1.05) * 0.8 + 0.9; b.gift_on_plinth([-14.2, y, 0.], id, c, acc); b.read([-19., 1.5, 1.6], 4., "", &format!("Water for {who}. {year}. Nine arches were planned.")); "They carried water. You can still walk along the top, if you can get up." }
-        _ => { let h = g.r(20., 28.); tower(b, [-3.4, -3.4, 3.4, 3.4], h, &Style { wall: STONE, wallc: lerp(c, [0.75; 3], 0.4), ..sty.clone() }, 0.); for (x, z) in [(-1.6, -1.6), (1.6, -1.6), (-1.6, 1.6), (1.6, 1.6)] { b.k.of(METAL, [0.09, 0.1, 0.1]).stand(x, h, z, 0.1, 3.6, 0.1); } b.k.roof([-1.8, -1.8, 1.8, 1.8], h + 3.6, &Style { roof: 2, roofm: METAL, roofc: hex(0x3f5a4e), pitch: 0.8, eave: 0.4, ..sty.clone() }, WHOLE); if st.fate <= Fate::Fading { b.part("lamp", [0., h + 2., 0.], 0., |m| { m.glow(hex(0xfff0b8), 1.).blob(0.7, 0.9, 0.7, 12, 0., 1); }); } b.gift_on_plinth([2.4, h + 0.1, 2.4], id, c, acc); b.read([1.4, 1.4, 3.7], 3.4, "", &format!("The light of {who}, first lit {year}. Climb quietly, the keeper sleeps by day.")); "It turns all night, and shows the way in." }
-    }
-}
-
-/// What the Makers left. One geometry runs through all of it in any one world: how many sides, how it tapers, how it leans.
-fn makers(b: &mut B, world: u32, g: &mut Rng, face: f32) -> &'static str {
-    let mut w = Rng::new(hash(world, 5, 5, 506)); let fold = 3 + w.n(5); debug_assert_eq!(fold, words::makers_fold(world)); let hue = [hex(0x3f6f74), hex(0x5a4a78), hex(0x7a6a3c), hex(0x2f3f4c), hex(0x6a3f4a), hex(0x4f6a58)][w.n(6)]; let glow = hex([0x7fe8ff, 0xffb46b, 0xb6ff9a, 0xff8ad0, 0xfff0a0][w.n(5)]); let lean = w.r(-0.32, 0.32); let taper = w.r(0.62, 0.92); let slab = w.r(0.25, 1.1); let habit = w.n(4);
-    let h = g.r(16., 38.); let r = g.r(4.5, 8.); let tiers = 5 + g.n(5); let hue = mul(hue, 0.6);
-    for t in 0..tiers { let k = t as f32 / tiers as f32; let y = k * h; let hh = h / tiers as f32; for i in 0..fold { let a = face + (i as f32 + match habit { 2 => k * 1.3, 3 => k * 0.35 * lean.signum(), _ => 0. }) / fold as f32 * TAU; let c = mul(hue, g.r(0.85, 1.2)); // four habits: spires that lean together, a cage that swells, a twist, a crown
-            let d = match habit { 0 => mix(r, 1.1, k.powf(0.8)), 1 => r * (0.45 + 0.75 * (k * PI).sin()), 2 => r * taper.powf(t as f32 * 0.6), _ => mix(r * 0.5, r * 1.25, k * k) }; let w = slab * mix(1., 0.35, k); let reach = |q: f32| mix(d, match habit { 0 => mix(r, 1.1, (k + q / tiers as f32).powf(0.8)), _ => d }, 1.);
-            let _ = reach; b.k.of(MAKER, c).stand(a.cos() * d, y - if t == 0 { 2. } else { 0. }, a.sin() * d, w * 0.6 + 0.12, hh * 1.04 + if t == 0 { 2. } else { 0. }, w + 0.3).turn(0, -a);
-            if t % 2 == 1 { b.k.of(GLASS, glow).lit(0.65).how(AIR).stand(a.cos() * (d + w * 0.6 + 0.13), y + hh * 0.1, a.sin() * (d + w * 0.6 + 0.13), 0.02, hh * 0.8, 0.045).turn(0, -a); }
-            if t % 3 == 2 { let a2 = a + TAU / fold as f32; let (p, q) = ([a.cos() * d, y, a.sin() * d], [a2.cos() * d, y, a2.sin() * d]); let l = (p[0] - q[0]).hypot(p[2] - q[2]) / 2.; b.k.of(MAKER, mul(hue, 1.3)).stand((p[0] + q[0]) / 2., y, (p[2] + q[2]) / 2., 0.14, 0.24, l).turn(0, -(q[0] - p[0]).atan2(q[2] - p[2]) * -1.); } } }
-    let core = mul(hue, 0.6); b.k.of(MAKER, core).stand(0., -1., 0., 1.6, 1.5, 1.6).stand(0., 0.5, 0., 1.1, 0.4, 1.1); b.gift_on_plinth([0., 0.9, 0.], g.n(GIFTS), hue, glow); b.say("maker", &format!("[{},{},{}]", glow[0], glow[1], glow[2])); b.say("tall", &h.to_string());
-    "Nobody who lives here built it, and they will tell you so before you ask."
-}
-
-/// A barrow: earth over a stone room, shut with a puzzle. Older than the town, usually, and the town knows it.
-fn vault(b: &mut B, st: &Story, g: &mut Rng, level: usize, acc: V3) -> &'static str {
-    let c = mul(st.founders.trim, 0.8); let wall = Style { wall: STONE, wallc: c, proud: 0.05, ..st.founders.clone() }; let (hw, h) = (3.6, 3.1);
-    // two rooms, one behind the other
-    for x in [-hw, hw] { b.k.wall(true, x, -8.5, 6.5, -1., h, 0.6, &wall, &[], x.signum() * -1., WHOLE); } b.k.wall(false, -8.2, -hw, hw, -1., h, 0.6, &wall, &[], 1., WHOLE); b.k.wall(false, 6.2, -hw, hw, -1., h, 0.6, &wall, &[Hole { u0: -0.8, u1: 0.8, y0: 0.1, y1: 2.2, door: true, blocked: false, bare: false }], 1., WHOLE); b.k.wall(false, -2.2, -hw, hw, -1., h, 0.6, &wall, &[Hole { u0: 1.6, u1: 2.9, y0: 0.1, y1: 2.3, door: false, blocked: false, bare: true }], 1., WHOLE);
-    b.k.room = 1; b.k.of(CARVED, mul(c, 0.8)).how(SMOOTH).span([-hw, -1., -8.5], [hw, 0.1, 6.5]); for i in 0..10 { let z = -8.5 + i as f32 * 1.5; b.k.of(CARVED, mul(c, g.r(0.8, 1.))).span([-hw - 0.4, h, z], [hw + 0.4, h + 0.5, z + 1.48]); }
-    b.k.room = 0; let earth = [0.13, 0.1, 0.06]; for i in 0..4 { let e = 3.6 - i as f32 * 1.15; let y = [0., 1.3, 2.5, 3.5][i]; let top = [1.35, 2.55, 3.55, 4.1][i]; b.k.of(SOIL, earth).span([-hw - e, y - if i == 0 { 2. } else { 0. }, -8.8 - e], [-hw - 0.3, top, 6.2]).span([hw + 0.3, y - if i == 0 { 2. } else { 0. }, -8.8 - e], [hw + e, top, 6.2]).span([-hw - 0.3, y - if i == 0 { 2. } else { 0. }, -8.8 - e], [hw + 0.3, top, -8.5]); } b.k.of(SOIL, earth).span([-hw - 0.2, h + 0.5, -8.8], [hw + 0.2, 4.1, 5.9]);
-    gate(b, 2.25, -2.2, 0.68, 2.2, true, mul(c, 0.7), acc); lock(b, -0.9, 1.35, -1.86, level, mul(c, 1.1), hex(0xffc46b)); b.read([-0.9, 2.1, -1.8], 3.2, "", "Bring every mark to the top. Some wheels carry others. A barred wheel is waiting on another.");
-    b.k.lamp(-3., 1.7, 1., st.founders.lamp); b.k.lamp(3., 1.7, 3., st.founders.lamp); b.k.lamp(-2.9, 1.7, -7., hex(0xbfe0ff));
-    let s = b.k.g.u() as usize; b.k.of(CARVED, c).stand(0., 0.1, -5.4, 0.7, 0.75, 1.3).stand(0., 0.85, -5.4, 0.78, 0.14, 1.4); b.gift_on_plinth([-2., 0.1, -7.2], s % GIFTS, c, acc); b.carrier([2.3, 0.75, -7.4], [3, 1, 3, 2][s / 8 % 4]); b.k.of(WOOD, st.founders.wood).stand(2.3, 0.1, -7.4, 0.5, 0.62, 0.35); b.read([0., 1.1, -5.4], 3.2, "", &words::tomb(st, g)); b.person(0., 9.2, 0., &[format!("{} is in there, who founded {}. We visit, but nobody has been past the second door since it was shut.", st.hero, st.town), "My uncle tried it for a whole winter. He said the trick is to be willing to spoil something you have already got right.".into()]);
-    "The outer door is open. The inner one was made to be thought about."
-}
-
-/// A place for watching the sky, whose tower opens to light.
-fn sky(b: &mut B, st: &Story, g: &mut Rng, level: usize, acc: V3) -> &'static str {
-    let c = st.heirs.trim; let o = [-5.2, 0.1, -1.6]; let u = 1.9; b.k.of(CARVED, mul(c, 0.75)).how(SMOOTH).stand(-1.4, -1.5, 2.2, 8.6, 1.6, 6.8); for i in 0..9 { for j in 0..7 { let k = mul(c, g.r(0.72, 0.95)); b.k.of(CARVED, k).how(AIR).stand(-9. + i as f32 * 1.9, 0.08, -3.6 + j as f32 * 1.9, 0.93, 0.03, 0.93); } } light(b, o, u, level, c, acc);
-    let r = [-3., -13., 3., -7.]; let s = Style { wall: STONE, wallc: mul(c, 0.92), ..st.heirs.clone() }; let h = 7.; for side in 0..4 { let Side { z, u0, u1, v, out } = Side::of(r, 0., side); let hole = if side == 2 { vec![Hole { u0: -0.75, u1: 0.75, y0: 0.1, y1: 2.35, door: false, blocked: false, bare: true }] } else { vec![] }; b.k.wall(z, v, u0, u1, -1., h, 0.5, &s, &hole, out, WHOLE); }
-    b.k.quoins(r, 0., h, &s, WHOLE);
-    for i in 0..7 { let a = i as f32 / 7. * 1.45; let q = 3.3 * a.cos(); let y = h + 3.3 * a.sin(); b.k.of(METAL, [0.16, 0.24, 0.2]).stand(0., y, -10., q, 0.75, q).turn(0, 0.).stand(0., y, -10., q * 0.98, 0.75, q * 0.98).how(AIR).turn(0, 0.785); } b.k.of(METAL, [0.4, 0.28, 0.1]).how(AIR).beam([0., h + 2.2, -10.], [0., h + 4.4, -5.4], 0.28);
-    gate(b, 0., -7., 0.78, 2.25, true, mul(c, 0.72), acc); let id = b.k.g.n(GIFTS); b.gift_on_plinth([0., 0.1, -10.5], id, c, acc); b.k.shelf(-1.6, 0.1, -12.5, 0.8, true, st.heirs.wood, true); b.k.shelf(1.6, 0.1, -12.5, 0.8, true, st.heirs.wood, true); b.k.lamp(2.2, 1.7, -9., st.heirs.lamp);
-    b.read([2.2, 1., -8.6], 3.2, "Read the star book", &words::stars(st, g)); b.read([-1.4, 1.2, 9.6], 3.2, "", "The lamp must pass through every glass and end on the crystal. Turn the mirrors. Some are geared together."); b.k.of(CARVED, c).stand(-1.4, 0., 9.4, 0.5, 0.95, 0.12);
-    "They sorted the stars here, by light, in a floor full of mirrors."
-}
-
-fn turned(p: [f32; 2], n: usize) -> [f32; 2] { match n { 0 => p, 1 => [p[1], -p[0]], 2 => [-p[0], -p[1]], _ => [-p[1], p[0]] } }
 
 /// Returns the site as JSON; vertices of moving parts go in `out`, blocks in `blocks`.
 pub fn build(w: &mut World, i: i32, j: i32, out: &mut Vec<f32>, blocks: &mut Vec<f32>) -> String {
-    let s = w.site(i, j); let dom = w.domain(i, j); let st = &dom.story; let mut g = Rng::new(s.seed ^ 77); let gr = w.ground(s.x, s.z); let level = ((i as f32).hypot(j as f32) / 6.) as usize;
-    let (rock, acc, trunk, f1, sand) = (World::blend(&gr, 3), gr.w[0].0.pal[8], gr.w[0].0.pal[7], gr.w[0].0.pal[5], World::blend(&gr, 4)); let pale = lerp(rock, hex(0xf3ead8), 0.55); let dark = mul(rock, 0.45);
-    let mut b = B { m: Mesh::new(), k: Kit::new(s.seed), parts: String::new(), hots: String::new(), solids: String::new(), folk: String::new(), smoke: String::new(), ways: String::new(), extra: String::new() };
-    let quarter = g.n(4); let face = quarter as f32 * PI / 2.; let lived = st.fate <= Fate::Fading; let gone = match st.fate { Fate::Living => 0., Fate::Fading => 0.12, Fate::Empty => 0.35, Fate::Fallen => 0.65 };
-    let great_kind = words::great(w, i, j); let named = words::place(w, i, j); let (mut own, mut hint) = (String::new(), String::new());
+    let s = w.site(i, j); let d = w.domain(i, j); let st = &d.story; let gr = w.ground(s.x, s.z);
+    let mut b = B { mesh: Mesh::new(), m: Maker::new(s.seed, st.founders.habit.clone(), st.founders.look.clone()), parts: String::new(), hots: String::new(), solids: String::new(), folk: String::new(), smoke: String::new(), ways: String::new(), extra: String::new(), prizes: vec![] };
+    let mut p = Place::new(i, j, s, st, &gr);
     match s.kind {
         Kind::Empty => {}
-        Kind::Town => { town(&mut b, &s, st, &mut g); hint = match st.fate { Fate::Living => format!("{} live there. Smoke, and somebody hammering.", cap(st.trade.words().1)), Fate::Fading => "Half the chimneys are cold.".into(), Fate::Empty => "No smoke at all.".into(), Fate::Fallen => "It has been a long time since anyone mended a roof there.".into() }; }
-        Kind::Farm => { farm(&mut b, st, &mut g, lived, gone); hint = if lived { "There is a light in the byre." } else { "The gate is open and has been for years." }.into(); }
-        Kind::Graves => { graves(&mut b, st, &mut g); hint = "The dates tell you more than the hall does.".into(); }
-        Kind::Quarry => { quarry(&mut b, st, &mut g, rock, lived); hint = "The town is this hill, moved.".into(); }
-        Kind::Landmark => hint = great(&mut b, &s, st, &mut g, great_kind, acc).into(),
-        Kind::Relic => hint = makers(&mut b, w.seed, &mut g, face).into(),
-        Kind::Vault => hint = vault(&mut b, st, &mut g, level, acc).into(),
-        Kind::Sky => hint = sky(&mut b, st, &mut g, level, acc).into(),
-        Kind::Beacon => { let h = g.r(10., 16.); let sty = &st.founders; tower(&mut b, [-2.7, -2.7, 2.7, 2.7], h, sty, gone * 0.8); if gone < 0.3 { b.k.of(METAL, [0.08, 0.07, 0.07]).stand(0., h + 0.1, 0.4, 0.55, 0.5, 0.55); if lived { b.flame([0., h + 0.55, 0.4], 1.5); } } b.read([1.4, 1.5, 3.], 3.2, "", &format!("If you see a fire to the {}, light this one. Then run.", g.pick(&["north", "east", "south", "west"]))); if (i, j) == (0, 0) { b.k.table(6., 0., 1., 0.6, 0.4, sty.wood); b.gift_on_plinth([-6., 0., 1.], 0, pale, acc); let p = turned([5., 5.], 0); b.person(p[0], p[1], PI, &[format!("You are up, then. That way is {}. Follow the road, it knows where it is going.", st.town), "You can carry one thing as you are. Find yourself a belt, or a bag, and it is another matter.".into(), "The rock will take you down faster than you like. Turn round at the edge, crouch, and feel for the lip with your hands.".into(), "And do not fall. People do not get up from it.".into()]); b.hot("rest", [6., 0.9, 1.], 3., "Rest here", ""); } hint = "Somebody can always see somebody else's fire.".into(); }
-        Kind::Shrine => { let sty = &st.founders; let c = sty.trim; let n = 4; for k in 0..n { for e in [-2.6f32, 2.6] { let z = -4.5 + k as f32 * 2.4; let hh = if g.yes(gone) { g.r(0.6, 2.) } else { 3. }; for t in 0..(hh / 0.75) as i32 { b.k.of(CARVED, mul(c, g.r(0.85, 1.08))).stand(e, 0.1 + t as f32 * 0.75, z, 0.27 + 0.03 * (t % 2) as f32, 0.75, 0.27 + 0.03 * (t % 2) as f32); } } } b.k.of(CARVED, mul(c, 0.85)).stand(0., -1.2, -1., 3.6, 1.32, 5.); if gone < 0.5 { b.k.roof([-3., -5., 3., 3.2], 3.15, &Style { roof: 0, ..sty.clone() }, WHOLE); } b.k.of(CARVED, c).stand(0., 0.12, -4., 0.9, 0.7, 0.5); b.k.of(GLASS, [0.05, 0.16, 0.18]).how(AIR).stand(0., 0.05, 5.6, 1.6, 0.06, 1.2); for (x, z, a, d) in [(0., 4.2, 1.9, 0.25), (0., 7., 1.9, 0.25), (-1.75, 5.6, 0.2, 1.4), (1.75, 5.6, 0.2, 1.4)] { b.k.of(CARVED, c).stand(x, -0.4, z, a, 0.7, d); }
-            b.k.lamp(0.5, 0.82, -4., sty.lamp); b.hot("rest", [0., 0.9, -4.], 3., "Rest here", ""); b.read([-0.4, 0.9, -4.], 3., "", &words::prayer(st, &mut g)); if g.yes(0.6) { b.carrier([1.9, 0.14, -3.6], *g.pick(&[0, 1, 2])); } hint = "Cold water, and a dry place to sleep.".into(); }
-        Kind::Ruin => { let old = Style { proud: 0.2, ..if g.yes(0.5) { st.heirs.clone() } else { st.founders.clone() } }; let bad = g.r(0.35, 0.95); let state = State { ruin: bad, blocked: false, stain: false, burnt: g.yes(0.3), lived: false }; let n = 1 + g.n(3); for k in 0..n { let (w, d) = (g.r(5.5, 9.), g.r(5., 7.5)); let x = [-4.5, 5.2, 0.][k]; let z = [-3., -1., 9.5][k]; let room = *g.pick(&[Home, Store, Books, Smithy, Byre]); house(&mut b, &House { r: [x - w / 2., z - d / 2., x + w / 2., z + d / 2.], floors: 1 + g.n(3), door: g.n(4), low: &old, high: &old, room, state: State { ruin: (bad + g.r(-0.25, 0.2)).clamp(0.2, 0.95), ..state } }, st); }
-            if g.yes(0.4) { b.carrier([0.5, 0.1, 4.6], *g.pick(&[1, 2, 3, 0])); } else if g.yes(0.35) { let id = b.k.g.n(GIFTS); b.gift_on_plinth([0.4, 0., 4.4], id, pale, acc); } let t = words::before(st, &mut g); b.k.of(CARVED, old.trim).stand(0.4, -0.3, 6.2, 0.4, 1., 0.12).turn(2, 0.1); b.read([0.4, 0.5, 6.2], 3.2, "", &t); own = ["roofless walls", "a house with a tree in it", "what is left of a holding", "old walls, going back to the hill"][s.sub % 4].into(); hint = ["Built from the hill it stands on, and going back to it.", "Somebody chose this spot for the view, or the well.", "The door faces away from the weather."][(s.seed >> 7) as usize % 3].into(); }
-        Kind::Camp => { let p = [2.1 * face.sin(), 0., 2.1 * face.cos()]; b.part("camp", [0.; 3], face, |m| { m.col(rock); for k in 0..9 { let a = k as f32 / 9. * TAU; m.at(Xf::ID.mv(a.cos() * 0.8, 0.05, a.sin() * 0.8), |m| m.blob(0.2, 0.16, 0.2, 6, 0.15, k)); } m.col(trunk); for k in 0..4 { let a = k as f32 * 1.57; m.beam([a.cos() * 0.55, 0.05, a.sin() * 0.55], [-a.cos() * 0.1, 0.42, -a.sin() * 0.1], 0.07, 5); }
-                m.beam([-2.9, 0.28, -1.4], [-2.5, 0.28, 1.1], 0.27, 7); m.beam([2.9, 0.28, -1.4], [2.5, 0.28, 1.1], 0.27, 7);
-                m.at(Xf::ID.mv(-0.6, 0., -4.4), |m| { m.col(acc).quad([-1.5, 0., -1.6], [-1.5, 0., 1.6], [0., 2.1, 1.6], [0., 2.1, -1.6]); m.quad([1.5, 0., -1.6], [1.5, 0., 1.6], [0., 2.1, 1.6], [0., 2.1, -1.6]); m.col(dark).tri([-1.5, 0., -1.55], [1.5, 0., -1.55], [0., 2.1, -1.55]); }); });
-            b.flame([0., 0.2, 0.], 1.); let cloak = lerp(f1, dark, 0.35); b.part("traveller", p, face + PI, |m| { m.col(cloak).lathe(&[(0.66, 0.), (0.55, 0.45), (0.3, 0.95), (0.16, 1.05)], 8); m.col(hex(0xc98f6a)).at(Xf::ID.mv(0., 1.2, 0.03), |m| m.blob(0.2, 0.22, 0.2, 8, 0., 1)); m.col(trunk).at(Xf::ID.mv(0., 1.31, 0.).rx(0.12), |m| m.lathe(&[(0.5, 0.), (0.22, 0.05), (0.18, 0.28), (0., 0.3)], 9)); m.col(acc).beam([-0.55, 0., 0.3], [-0.42, 1.9, 0.12], 0.03, 5); }); b.cyl(p[0], p[2], 0.6, -1., 1.3);
-            let t = words::tale(w, i, j, s.x, s.z, &mut g); b.hot("talk", [p[0], 1.1, p[2]], 4.6, "Talk", &format!("[{}]", t.iter().map(|x| q(x)).collect::<Vec<_>>().join(","))); b.hot("rest", [0., 0.5, 0.], 3., "Rest by the fire", "");
-            let pp = [2.7 * (face + 1.57).sin(), 0.5, 2.7 * (face + 1.57).cos()]; b.part("parcel", pp, face + 0.4, |m| { creatures::parcel(m, acc); }); b.hot("errand", [pp[0], 0.75, pp[2]], 3., "Carry it for them", ""); if g.yes(0.35) { b.carrier([-2.7 * (face + 1.57).sin(), 0.62, -2.7 * (face + 1.57).cos()], *g.pick(&[0, 1, 2])); } own = "a camp".into(); hint = "Somebody on the road, with room by the fire.".into(); }
-        Kind::Table => { let half = 80f64; let n = 22; let (mut tx, mut tz) = (30., 0.);
-            for _ in 0..60 { let a = g.r(0., TAU) as f64; let d = g.r(34., 72.) as f64; tx = a.cos() * d; tz = a.sin() * d; let p = w.point(s.x + tx, s.z + tz, 0.); if p.h > p.level + 0.5 && p.h > 1.2 && p.edge > 4. { break; } }
-            let mut hs = vec![0f32; (n + 1) * (n + 1)]; let mut cs = vec![[0f32; 3]; hs.len()]; let mut lo = f32::MAX;
-            for a in 0..=n { for c in 0..=n { let (x, z) = (s.x + (a as f64 / n as f64 * 2. - 1.) * half, s.z + (c as f64 / n as f64 * 2. - 1.) * half); let (h, gg, _) = w.full(x, z); let h2 = w.height(x + 1.5, z); let ny = 1. / (1. + ((h2 - h) / 1.5).powi(2)).sqrt(); let k = a * (n + 1) + c; hs[k] = h.max(0.); cs[k] = if h < 0. { World::blend(&gg, 12) } else { w.cover(x, z, h, ny).0 }; lo = lo.min(hs[k]); } }
-            let sc = 1.15 / half as f32; let ty = w.height(s.x + tx, s.z + tz);
-            let top = |h: f32| 0.72 + (h - lo) * sc * 1.25;
-            b.part("table", [0.; 3], 0., |m| { m.col(rock).at(Xf::ID.mv(0., -0.4, 0.), |m| m.lathe(&[(1.15, 0.), (0.7, 0.3), (0.6, 0.7), (1.3, 1.02), (1.3, 1.06)], 8));
-                let pt = |a: usize, c: usize| [(a as f32 / n as f32 * 2. - 1.) * 1.15, top(hs[a * (n + 1) + c]), (c as f32 / n as f32 * 2. - 1.) * 1.15];
-                for a in 0..n { for c in 0..n { m.col(cs[a * (n + 1) + c]).quad(pt(a, c), pt(a, c + 1), pt(a + 1, c + 1), pt(a + 1, c)); } }
-                m.col(dark); for (a, e) in [((0, 0), (n, 0)), ((n, 0), (n, n)), ((n, n), (0, n)), ((0, n), (0, 0))] { for t in 0..n { let f = |t: usize| { let u = t as f32 / n as f32; ((a.0 as f32 + (e.0 as f32 - a.0 as f32) * u).round() as usize, (a.1 as f32 + (e.1 as f32 - a.1 as f32) * u).round() as usize) }; let (p, r) = (f(t), f(t + 1)); let (p, r) = (pt(p.0, p.1), pt(r.0, r.1)); m.quad([p[0], 0.62, p[2]], p, r, [r[0], 0.62, r[2]]); } }
-                m.col([1.; 3]).beam([0., top(s.base), 0.], [0., top(s.base) + 0.2, 0.], 0.012, 4);
-                let (bx, bz) = (tx as f32 * sc, tz as f32 * sc); m.glow(acc, 1.).at(Xf::ID.mv(bx, top(ty) + 0.03, bz), |m| m.blob(0.045, 0.045, 0.045, 7, 0., 1)); }); b.cyl(0., 0., 1.35, -1., 1.05); b.read([0., 1.1, 0.], 4.5, "", &format!("The land around, as it lies, carved for {} so that nobody would be lost here again. The white pin is this table. Somebody has added another.", st.town));
-            let y = ty - s.base; let tp = [tx as f32, y, tz as f32]; b.part("mound", tp, 0., |m| { m.col(World::blend(&gr, 2)).at(Xf::ID.mv(0., -0.12, 0.), |m| m.blob(0.95, 0.4, 0.85, 9, 0.08, 1)); m.col(lerp(pale, [1.; 3], 0.4)); for k in 0..7 { let a = k as f32 / 7. * TAU; m.at(Xf::ID.mv(a.cos() * 1.5, 0., a.sin() * 1.5), |m| m.blob(0.17, 0.13, 0.17, 6, 0.1, k)); } }); b.hot("dig", add(tp, [0., 0.3, 0.]), 3.6, "Dig", ""); b.say("treasure", &format!("[{},{y},{}]", tp[0], tp[2])); hint = "Somebody buried something, and could not resist marking the spot.".into(); }
-        Kind::Geyser => { let n = 3 + g.n(3); let mut v = String::new(); for k in 0..n { let a = face + k as f32 / n as f32 * TAU; let d = if k == 0 { 0. } else { 5.5 }; let p = [a.cos() * d, 0., a.sin() * d]; let pw = g.r(12., 19.);
-                b.part("vent", p, a, |m| { m.col(lerp(sand, [1.; 3], 0.3)).lathe(&[(1.9, -0.3), (1.5, 0.12), (1.0, 0.3), (0.75, 0.22), (0.7, -0.2)], 10); m.glow(World::blend(&gr, 12), 0.4).at(Xf::ID.mv(0., 0.1, 0.), |m| m.lathe(&[(0.75, 0.), (0., 0.)], 10)); });
-                let _ = write!(v, "[{},{},{pw},{}],", p[0], p[2], g.r(7., 13.)); } b.say("vents", &format!("[{}]", v.trim_end_matches(','))); own = "steam".into(); hint = "Stand on a vent and count. It throws harder than you would think.".into(); }
-        Kind::Mill => { // Water runs from a spring through gates. Each gate sends it left or right; one outfall turns a wheel, and the wheel lifts a lid.
-            let deep = 2 + (g.yes(0.45)) as usize; let leaves = 1usize << deep; let goal = g.n(leaves); let mut order: Vec<usize> = (0..leaves).collect(); g.shuffle(&mut order); // the last runs cross over one another
-            let wide = 30f32; let xy = |lv: usize, k: usize| -> V3 { let n = (1usize << lv) as f32; [((k as f32 + 0.5) / n - 0.5) * wide * [0.6, 0.72, 0.86, 1.][lv + 3 - deep], 2.5 - lv as f32 * 0.42, -13. + lv as f32 * 6.6] };
-            let turn = |p: V3| [p[0] * face.cos() + p[2] * face.sin(), p[1], -p[0] * face.sin() + p[2] * face.cos()];
-            let mut runs: Vec<(V3, V3)> = vec![([0., 2.75, -17.], xy(0, 0))]; // run 0 feeds gate 0; then two runs per gate
-            for lv in 0..deep { for k in 0..1usize << lv { for side in 0..2 { let a = xy(lv, k); let last = lv + 1 == deep; let mut e = xy(lv + 1, if last { order[k * 2 + side] } else { k * 2 + side }); if last { e[1] += 0.42 * ((k * 2 + side) % 3) as f32 - 0.3; e[2] += 3.4; } runs.push((a, e)); } } }
-            let stone = lerp(rock, pale, 0.5);
-            for (a, e) in runs.iter() { let d = sub(*e, *a); let ln = d[0].hypot(d[2]); let yaw = d[0].atan2(d[2]); let tilt = (-d[1]).atan2(ln); let full = len(d);
-                b.part("run", turn(*a), face + yaw, |m| m.at(Xf::ID.rx(tilt), |m| { m.col(stone); m.at(Xf::ID.mv(0., -0.28, full / 2.), |m| m.bx(0.95, 0.16, full + 0.5)); for s in [-0.4f32, 0.4] { m.at(Xf::ID.mv(s, -0.12, full / 2.), |m| m.bx(0.15, 0.34, full + 0.5)); } }));
-                b.part("legs", turn([0.; 3]), face, |m| { m.col(mul(stone, 0.85)); let k = (full / 4.) as usize + 1; for i in 0..k { let t = (i as f32 + 0.6) / k as f32; let p = lerp(*a, *e, t); m.at(Xf::ID.mv(p[0], -0.6, p[2]).ry(yaw), |m| m.bx(0.5, (p[1] + 0.35).max(0.3), 0.5)); } });
-                b.part("stream", turn(*a), face + yaw, |m| m.at(Xf::ID.rx(tilt), |m| { m.glow(hex(0x5fa3b0), 0.12); let k = 10; for i in 0..k { let (u, v) = (i as f32 / k as f32 * full, (i + 1) as f32 / k as f32 * full); m.quad([-0.32, 0.05, u], [0.32, 0.05, u], [0.32, 0.05, v], [-0.32, 0.05, v]); } })); }
-            b.part("spring", turn([0., 0., -18.2]), face, |m| { m.col(stone).lathe(&[(1.9, -0.6), (1.7, 2.7), (1.85, 2.95), (1.35, 2.95), (1.35, 2.6)], 14); m.glow(hex(0x5fa3b0), 0.12).at(Xf::ID.mv(0., 2.78, 0.), |m| m.lathe(&[(1.36, 0.), (0., 0.)], 14)); });
-            let sp = turn([0., 0., -18.2]); b.cyl(sp[0], sp[2], 1.8, -1., 2.9);
-            let mut id = 0; for lv in 0..deep { for k in 0..1usize << lv { let p = xy(lv, k); let q = turn(p);
-                b.part("gate", [q[0], q[1] + 0.05, q[2]], face, |m| { m.col(trunk).at(Xf::ID.mv(0., -0.12, 0.3), |m| m.bx(0.08, 0.5, 0.95)); m.beam([0., 0.2, 0.], [0., 0.75, 0.], 0.05, 6); });
-                b.part("lever", turn([p[0], 0., p[2] - 1.15]), face, |m| { m.col(hex(0x4a4652)).bx(0.3, 0.7, 0.3); m.at(Xf::ID.mv(0., 0.65, 0.), |m| { m.col(trunk).beam([0., 0., 0.], [0., 0.8, 0.], 0.045, 6); m.col(acc).at(Xf::ID.mv(0., 0.85, 0.), |m| m.blob(0.1, 0.1, 0.1, 9, 0., 1)); }); });
-                let hp = turn([p[0], 1.1, p[2] - 1.15]); b.hot("gate", hp, 3.6, "Turn the gate", &id.to_string()); id += 1; } }
-            let e = runs[runs.len() - leaves + goal].1; let wp = turn([e[0], 1.15, e[2] + 1.25]);
-            b.part("wheel", wp, face, |m| { m.col(trunk); m.at(Xf::ID.ry(PI / 2.), |m| { m.torus(1.25, 0.07, 18, 5, 0., TAU); }); for i in 0..10 { let a = i as f32 / 10. * TAU; m.beam([0.; 3], [0., a.sin() * 1.2, a.cos() * 1.2], 0.045, 4); m.at(Xf::ID.mv(0., a.sin() * 1.22, a.cos() * 1.22).rx(-a), |m| m.bx(0.8, 0.05, 0.3)); } m.beam([-0.8, 0., 0.], [0.8, 0., 0.], 0.08, 6); });
-            b.part("frame", [wp[0], 0., wp[2]], face, |m| { m.col(stone); for s in [-0.75f32, 0.75] { m.at(Xf::ID.mv(s, -0.4, 0.), |m| m.bx(0.3, 1.7, 0.6)); } });
-            for (k, (_, q)) in runs[runs.len() - leaves..].iter().enumerate() { if k != goal { b.part("drain", turn([q[0], 0., q[2] + 0.9]), face, |m| { m.col(mul(stone, 0.8)).lathe(&[(1., -0.4), (0.95, 0.22), (0.75, 0.22), (0.7, -0.1), (0., -0.1)], 12); }); } }
-            let v = turn([e[0], 0., e[2] + 4.2]); b.part("vault", v, face, |m| { m.col(stone); for (x, z, w, d) in [(0., -0.75, 1.9, 0.25), (0., 0.75, 1.9, 0.25), (-0.83, 0., 0.25, 1.5), (0.83, 0., 0.25, 1.5)] { m.at(Xf::ID.mv(x, -0.4, z), |m| m.bx(w, 1.2, d)); } });
-            b.part("lid", [v[0], 0.8, v[2]], face, |m| { m.col(mul(stone, 1.08)).bx(2.05, 0.2, 1.9); m.col(acc).at(Xf::ID.mv(0., 0.2, 0.), |m| m.cyl(0.3, 0.3, 0.03, 14)); }); b.cyl(v[0], v[2], 1., -1., 0.9);
-            let set: Vec<u32> = (0..id).map(|_| g.n(2) as u32).collect();
-            b.say("works", &format!("{{\"deep\":{deep},\"goal\":{goal},\"set\":{set:?},\"vault\":[{},{}]}}", v[0], v[2]));
-
-            let a = turned([12.4, -12.], quarter); let (w2, d2) = if quarter % 2 == 0 { (3.6, 3.) } else { (3., 3.6) }; house(&mut b, &House { r: [a[0] - w2, a[1] - d2, a[0] + w2, a[1] + d2], floors: 2, door: [2, 0, 3, 1][quarter], low: &st.founders, high: &st.founders, room: Store, state: State { ruin: gone, blocked: false, stain: true, burnt: false, lived } }, st); let sg = turned([5.5, -17.5], quarter); b.k.of(CARVED, st.founders.trim).stand(sg[0], -0.2, sg[1], 0.45, 1.1, 0.14); b.read([sg[0], 0.8, sg[1]], 3.2, "", &format!("{} mill. The race feeds every outfall but only one turns the wheel. Set the gates, and close nothing you have not opened.", st.town)); hint = "One of the channels still runs the wheel, if the gates are set right.".into(); }
+        Kind::Town => town::town(&mut b, w, &mut p),
+        Kind::Farm => outdoors::farm(&mut b, &mut p),
+        Kind::Graves => outdoors::graves(&mut b, &mut p),
+        Kind::Quarry => outdoors::quarry(&mut b, &mut p),
+        Kind::Beacon => outdoors::beacon(&mut b, &mut p),
+        Kind::Shrine => outdoors::shrine(&mut b, &mut p),
+        Kind::Ruin => outdoors::ruin(&mut b, &mut p),
+        Kind::Camp => outdoors::camp(&mut b, &mut p),
+        Kind::Table => outdoors::table(&mut b, w, &mut p),
+        Kind::Geyser => outdoors::geyser(&mut b, &mut p),
+        Kind::Mill => crate::mill::mill(&mut b, &mut p),
+        Kind::Landmark => works::great(&mut b, w, &mut p),
+        Kind::Relic => works::makers(&mut b, w.seed, &mut p),
+        Kind::Vault => works::vault(&mut b, &mut p),
+        Kind::Sky => works::sky(&mut b, &mut p),
     }
-    let name = named.map_or(own, |n| n.0); let t = |v: String| format!("[{}]", v.trim_end_matches(','));
-    out.append(&mut b.m.v); pack(&mut b.k.b, blocks);
-    format!("{{\"i\":{i},\"j\":{j},\"x\":{},\"z\":{},\"y\":{},\"r\":{},\"kind\":\"{:?}\",\"sub\":{},\"seed\":{},\"name\":{},\"hint\":{},\"alive\":{},\"parts\":{},\"hots\":{},\"solids\":{},\"folk\":{},\"smokes\":{},\"ways\":{}{}}}",
-        s.x, s.z, s.base, s.r, s.kind, s.sub, s.seed, q(&name), q(&hint), lived, t(b.parts), t(b.hots), t(b.solids), t(b.folk), t(b.smoke), t(b.ways), b.extra)
+    let t = |v: &str| format!("[{}]", v.trim_end_matches(',')); let names = b.m.names.list.iter().map(|n| q(n)).collect::<Vec<_>>().join(",");
+    out.append(&mut b.mesh.v); pack(&mut b.m.k.b, blocks);
+    format!("{{\"i\":{i},\"j\":{j},\"x\":{},\"z\":{},\"y\":{},\"r\":{},\"kind\":\"{:?}\",\"sub\":{},\"seed\":{},\"name\":{},\"alive\":{},\"parts\":{},\"hots\":{},\"solids\":{},\"folk\":{},\"smokes\":{},\"ways\":{},\"pieces\":[{names}]{}}}",
+        s.x, s.z, s.base, s.r, s.kind, s.sub, s.seed, q(&words::place(w, i, j)), p.lived, t(&b.parts), t(&b.hots), t(&b.solids), t(&b.folk), t(&b.smoke), t(&b.ways), b.extra)
 }
 
-/// Blocks as the page takes them, twelve floats each: middle xyz, turn; half sizes xyz, material + 32 axis + 128 solid + 512 room; colour, glow.
-/// The biggest come first, so that far away the rest can be left out. Unpacked by `kindOfBlock` and `block()` in site/look.js.
+/// Blocks as the page takes them, twelve floats each: middle xyz, turn; half sizes xyz, material + 32 axis + 128 solid + 512 room + 2048 name; colour, glow.
+/// The names are in the JSON as `pieces`. The biggest blocks come first, so that far away the rest can be left out. Unpacked by `kindOf` in site/shape.js and `block()` in site/look.js.
 pub fn pack(v: &mut [Block], out: &mut Vec<f32>) { v.sort_by(|a, b| { let k = |q: &Block| { let mut h = q.h; h.sort_by(|x, y| y.total_cmp(x)); h[0] * h[1] }; k(b).total_cmp(&k(a)) }); for q in v.iter() { out.extend_from_slice(&[q.p[0], q.p[1], q.p[2], q.ang, q.h[0], q.h[1], q.h[2], (q.mat + 32 * q.axis + 128 * q.solid + 512 * q.room) as f32, q.c[0], q.c[1], q.c[2], q.glow]); } }
