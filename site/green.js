@@ -35,11 +35,11 @@ const SWAYV = /* glsl */`{ vN=normal; vec3 q=grown(position,vN); vU=uv; vO=q; vO
       float fl=aC.a*uGust*.11; w=vec3(d.x,0.,d.y)+vec3(sin(uTime*5.+q.x*4.+q.z*3.),sin(uTime*4.3+q.z*5.),cos(uTime*4.7+q.y*4.))*fl;
       if(h<1.6){ vec2 a=ip.xz-uMe.xz; float l=length(a); w.xz+=a/max(l,.1)*smoothstep(1.2,.2,l)*h*.6; } }
     transformed=q+transpose(im)*w/s2; }`, SWAYH = `${GROWN} varying vec4 vC,vD,vOwn; varying vec2 vU; varying vec3 vN,vO; uniform float uTime,uGust; uniform vec2 uWind; uniform vec3 uMe;`;
-/** Bark, by its kind: furrowed, plated, smooth with dark flecks, ringed, or ribbed like a cactus. */
+/** Bark, by its kind: furrowed, plated, smooth with dark flecks if it is pale, ringed, or ribbed like a cactus. */
 const BARK = /* glsl */`void bark(vec2 u,float kind,inout vec3 alb,inout vec3 n,inout float ao,inout float gloss){ vec3 up=vec3(0.,1.,0.),r=normalize(cross(up,n)+1e-4); vec4 t=tx(5.,u*vec2(1.,.42)); vec2 tip=(t.xy-.5)*.9; float k=.3+t.a*1.4;
     if(kind>3.5){ float ok=smoothstep(2.4,.8,fwidth(u.x)*56.55),e=cos(u.x*56.55)*ok; tip=vec2(sin(u.x*56.55)*.8*ok,0.); k=.72+.4*e; k+=.9*smoothstep(.86,.97,e)*smoothstep(.35,.1,abs(fract(u.y*9.)-.5)); ao=.7+.3*e; gloss=.15; }
     else if(kind>2.5){ float f=fract(u.y*5.5+t.a*.35); tip=vec2((t.x-.5)*.4,(f<.2?-1.:.25)*.6); k=mix(.72,1.08,smoothstep(0.,.3,f))*(.6+t.a*.7); }
-    else if(kind>1.5){ vec4 s=tx(4.,u*.5); float f=smoothstep(.64,.74,vn(u*vec2(7.,46.)))*smoothstep(.35,.6,vn(u*vec2(3.,5.)+9.)); k=mix(.78+s.a*.35,.3,f)*(1.-.45*smoothstep(1.2,0.,u.y)*t.a); tip=(s.xy-.5)*.5; }
+    else if(kind>1.5){ vec4 s=tx(4.,u*.5); float f=smoothstep(.64,.74,vn(u*vec2(7.,46.)))*smoothstep(.35,.6,vn(u*vec2(3.,5.)+9.)); float pale=smoothstep(.16,.42,dot(alb,vec3(.3,.6,.1))); /* dark bark has no dark flecks, but furrows */ k=mix(k,mix(.78+s.a*.35,.3,f)*(1.-.45*smoothstep(1.2,0.,u.y)*t.a),pale); tip=mix(tip,(s.xy-.5)*.5,pale); }
     else if(kind>.5){ vec4 s=tx(2.,u*vec2(1.,.62)); tip=(s.xy-.5)*1.1; k=.34+s.a*1.35; k*=.75+.35*t.a; ao=.55+.5*s.b; }
     alb*=k; n=normalize(n+(r*tip.x+up*tip.y)*.9); }`;
 M.leaf = matter('leaf', {
