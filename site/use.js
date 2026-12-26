@@ -17,9 +17,9 @@ const verbOf = h => h.by && !h.by.some(k => h.site.secrets[k].done) && !inSight(
 function act() { if (bird) { bird.t = 99; return; } const h = hot; if (h && verbOf(h)) ACT[h.act].do(h); }
 
 let hot = null, best = null, nearest = 0; const dir = new Vector3();
-const weigh = h => { if (!h || h.off) return; const dx = h.x - me.x, dy = h.y - me.y - me.eye * me.size, dz = h.z - me.z, d = hypot(dx, dy, dz); if (d > h.r * max(1, me.size * .6) + .4) return; const off = Math.acos(clamp((dx * dir.x + dy * dir.y + dz * dir.z) / d, -1, 1)) - min(.5, .55 / d); if (off < nearest) { nearest = off; best = h; } };
+const weigh = h => { if (!h || h.off) return; const dx = h.x - me.x, dy = h.y - me.y - EYE, dz = h.z - me.z, d = hypot(dx, dy, dz); if (d > h.r + .4) return; const off = Math.acos(clamp((dx * dir.x + dy * dir.y + dz * dir.z) / d, -1, 1)) - min(.5, .55 / d); if (off < nearest) { nearest = off; best = h; } };
 /** Whether nothing solid stands between the eye and a thing, but for the last bit, `but` metres of it, which may be the thing itself. */
-const inSight = (h, but = .8) => { const x = me.x, y = me.y + me.eye * me.size, z = me.z, dx = h.x - x, dy = h.y - y, dz = h.z - z, l = hypot(dx, dy, dz); if (l < but + .1) return true; const k = 1 - but / l; return ground.raycast(x, y, z, dx * k, dy * k, dz * k) >= 1; };
+const inSight = (h, but = .8) => { const x = me.x, y = me.y + EYE, z = me.z, dx = h.x - x, dy = h.y - y, dz = h.z - z, l = hypot(dx, dy, dz); if (l < but + .1) return true; const k = 1 - but / l; return ground.raycast(x, y, z, dx * k, dy * k, dz * k) >= 1; };
 function look() {
   best = null; nearest = .2; for (const s of sites.values()) if (s.hots && hypot(s.x - me.x, s.z - me.z) < 110) s.hots.forEach(weigh); for (const t of temp) weigh(t.hot); for (const b of boulders) weigh(b.hot); if (best?.site && !inSight(best)) best = null;
   if (best !== hot) { hot = best; labelling.now(); if (hot && playing) Snd.puff(1500, .012, .05, 4); } label();

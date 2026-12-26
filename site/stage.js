@@ -41,7 +41,7 @@ addEventListener('resize', () => due.add(redraw)); size();
 const horizon = () => { cam.far = 9000 * 2 ** max(-1, Q.view - 7); cam.updateProjectionMatrix(); }; horizon();
 
 const org = { x: 0, z: 0 }, placed = new Set(), slid = new Matrix4();
-const me = { x: 0, y: 20, z: 13, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: .02, ground: true, sit: 0, size: 1, eye: 1.7, bob: 0, ride: null, water: false };
+const me = { x: 0, y: 20, z: 13, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: .02, sit: 0, ride: null, water: false }, EYE = 1.7; // and how high above their feet they look from, as near as is needed for reaching
 const put = (o, x, y, z, parent = scene) => { o.userData.a = [x, z]; o.position.set(x - org.x, y, z - org.z); placed.add(o); parent.add(o); return o; };
 const shift = (o, x, z) => { o.userData.a[0] = x; o.userData.a[1] = z; o.position.x = x - org.x; o.position.z = z - org.z; };
 /** Takes a thing out of the scene for good, and lets go of its shapes, but for those marked as shared: `keep` has them. */
