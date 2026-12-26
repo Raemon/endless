@@ -1,6 +1,6 @@
 import { BlockClimber } from "../climber/blockClimber";
-import { isOnFoot, PA, type RigInput } from "../climber/pa";
-import type { Ground } from "./ground";
+import { isOnFoot, PA, type RigHold, type RigInput } from "../climber/pa";
+import { isGone, type Ground } from "./ground";
 
 const T = PA.TUNE;
 
@@ -116,3 +116,7 @@ export class HillClimber extends BlockClimber {
     else super.die(cause, impact);
   }
 }
+
+/** Funwalking feels for what a hand holds with what stops a body, and lets go if nothing does. Here a hand may hold what a
+ * body passes through, a stone standing out of a wall or a knob of rock, so it is asked for by name. */
+(HillClimber.prototype as unknown as { isStillThere(hold: RigHold): boolean }).isStillThere = (hold) => !isGone(hold);
