@@ -1,9 +1,11 @@
 """Drives the game in headless Chrome, stepping frames by hand so it works without a graphics card. What several tests need is here, for Python in `T` and `S` and for the page in `H`."""
-import math,sys,time,base64,os,subprocess
+import math,sys,time,base64,os,subprocess,threading
 from PIL import Image
 from playwright.sync_api import sync_playwright
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE=os.path.join(ROOT,'site')
+# headless Chrome that is given the mouse makes ten thousand moves a second of its own, and keeps them all: gigabytes, when the page is busy. So the page never gets it, unless a test brings its own
+UNLOCKED="HTMLElement.prototype.requestPointerLock=()=>{};"
 # to be run before the page's own scripts: the same `random` every time; and pictures drawn only while `paint` is true, since painting in software is slow and most frames need none
 SEEDED="""{let s=12345;Math.random=()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 """
@@ -33,11 +35,19 @@ class T:
                 except Exception: route.fulfill(status=404)
             else: route.abort()
         s.g.route('**/*',r)
-        s.g.add_init_script("window.requestAnimationFrame=()=>0;"+init)
+        s.g.add_init_script("window.requestAnimationFrame=()=>0;"+UNLOCKED+init)
         s.g.goto('http://w.test/#w%d%s'%(seed,laws))
         try: s.g.wait_for_function("!document.getElementById('go').disabled",timeout=150000,polling=200)
         except Exception as e: print('NOT READY',s.err[:6]); raise
         s.ev(HELP)
+    def weigh(s): # how many megabytes the page's process holds, workers and all
+        pids=[str(p['id']) for p in s.b.new_browser_cdp_session().send('SystemInfo.getProcessInfo')['processInfo'] if p['type']=='renderer']
+        return lambda:max([int(v) for v in subprocess.run(['ps','-o','rss=','-p',','.join(pids)],capture_output=True,text=True).stdout.split()] or [0])//1024
+    def watch(s): # from now on, notes the most it ever holds, in `peak`
+        s.peak=0; now=s.weigh()
+        def go():
+            while s.b.is_connected(): s.peak=max(s.peak,now()); time.sleep(.5)
+        threading.Thread(target=go,daemon=True).start(); return now
     def ev(s,j): return s.g.evaluate(j)
     def run(s,j,a=None): return s.g.evaluate('async arg=>{'+j+'}',a) # what may wait; `arg` is what is given with it
     def end(s): e=s.errors(); s.b.close(); assert not e,e[:5]

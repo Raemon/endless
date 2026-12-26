@@ -15,8 +15,7 @@ from browser import *
 args=sys.argv[1:]; prof='--profile' in args; out=args[args.index('--json')+1] if '--json' in args else None
 laws=args[args.index('--laws')+1] if '--laws' in args else ''; args=[a for a in args if a not in ('--laws',laws) and a!='--profile' and a!='--json' and a!=out]; seed=int(args[0]) if args and args[0].isdigit() else 7
 parts=[a for a in args if not a.isdigit()] or ['town','country','travel']
-INIT=SEEDED+"""HTMLElement.prototype.requestPointerLock=()=>{}; // headless Chrome never answers it, and keeps the page's thread busy while it waits
-window.gl={calls:0,on:true};for(const k of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced','blitFramebuffer','generateMipmap','clear']){const f=WebGL2RenderingContext.prototype[k];WebGL2RenderingContext.prototype[k]=function(){gl.calls++;if(!gl.on)return f.apply(this,arguments)}}"""
+INIT=SEEDED+"""window.gl={calls:0,on:true};for(const k of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced','blitFramebuffer','generateMipmap','clear']){const f=WebGL2RenderingContext.prototype[k];WebGL2RenderingContext.prototype[k]=function(){gl.calls++;if(!gl.on)return f.apply(this,arguments)}}"""
 t=T(seed,480,300,laws=laws,init=INIT); t.go()
 t.ev("""window.bench=(()=>{
  const names=['stride','settle','lampLight','rebase','stream','patch','siteStream','gatherTrunks','readMood','light_','weather','animals','stones','errands','birds','grips','places','look','save'],inside={};let depth={};

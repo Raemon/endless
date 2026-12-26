@@ -1,6 +1,6 @@
 """Climbs by hand, comes back down by hand, and falls: on the first tower, and on the nearest cliff."""
 from browser import *
-t=S(int(sys.argv[1]) if len(sys.argv)>1 else 7,320,200,laws='.c90'); t.go(); t.step(20,.02)
+t=S(int(sys.argv[1]) if len(sys.argv)>1 else 7,320,200,laws='.c90'); t.watch(); t.go(); t.step(20,.02)
 CLIMB="""Object.assign(H,{run:async(n,f)=>{for(let i=0;i<n;i++){if(f&&f(i))return i;walk.tick(1/60);if(i%40===0)await new Promise(r=>setTimeout(r,1))}return n},
  // up a face as a person would: look about above for a hold higher than the one you have, move one hand to it, pull, repeat; at the foot, stop to take hold, and with nothing to take, step along
  up:async(yaw,secs,top,high=1e9)=>{const l=walk.limb,m=walk.me;let best=m.y,wait=0,stuck=0,tries=0,miss=0;const looks=[];for(const p of [1.1,.8,.5,1.35,.2])for(const y of [0,.35,-.35,.75,-.75])looks.push([p,y]);
@@ -28,4 +28,4 @@ assert r and max(f['gained']/f['face'] for f in r)>.75,'no cliff could be climbe
 t.goto(*t.ev('(()=>{const s=[...walk.sites.values()].find(s=>s.kind==="Beacon")||walk.rest;return [s.x+14,s.z]})()'),load=4) # open ground, not the foot of a cliff
 r=t.g.evaluate("""async()=>{ // down over an edge: stand on a block six metres high, crouch at its lip, take hold, lower yourself
  const l=walk.limb,m=walk.me,x=m.x,z=m.z,y=Gen.now.height(x,z),top=y+6;walk.ground.addBoxes(new Float64Array([x-2,y-3,z-2,x+2,top,z+2,1]));walk.place(x,top+.01,z-1.75);m.yaw=0;m.pitch=-.4;H.key('KeyC',1);await H.run(30);walk.press.hands[1]=true;await H.run(40);walk.press.hands[0]=true;await H.run(40);const hung=l.mode;H.key('KeyC',0);H.key('KeyS',1);await H.run(60);H.key('KeyS',0);const below=(top-m.y).toFixed(2),grips=l.hands.filter(h=>h.state==='grip').length;walk.press.letGo=true;await H.run(120);return {hung,below,grips,landed:l.mode,fellTo:(m.y-Gen.now.height(m.x,m.z)).toFixed(2)}}""")
-print('over the edge:',r); assert r['hung']=='hang' and float(r['below'])>1; t.end()
+print('over the edge:',r); print('most memory:',t.peak,'MB'); assert t.peak<1000; assert r['hung']=='hang' and float(r['below'])>1; t.end()
