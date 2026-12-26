@@ -10,13 +10,17 @@ Questions asked while building, and what was decided. If you disagree with an an
 
 **The climber only understands boxes that face north, south, east or west. Is that acceptable?** Yes, for anything you hold. Buildings turn by quarter turns, and rock is jointed square, as real sandstone and granite often are. Small loose things may lie at any angle.
 
-**Why does a building exist?** A town is founded where something is worth having: a river, a seam of stone, a harbour, a crossing. Its trade follows from that, its buildings from the trade, and its satellites (farm, mill, quarry, beacon, graves) serve it. Then its years are played out: fire, flood, siege, new rulers, abandonment. Each event changes the buildings, and the people and inscriptions describe those same events. (`people.rs`, `sites.rs`)
+**Why does a building exist?** A town is founded where something is worth having: a river, a seam of stone, a harbour, a crossing. Its trade follows from that, its buildings from the trade, and its satellites (farm, mill, quarry, beacon, graves) serve it. Then its years are played out: fire, flood, siege, new rulers, abandonment. Each event changes the buildings, and that is how it is told. (`people.rs`, `sites.rs`)
 
 **What is allowed to be strange?** Two things, each with rules. Each world has one vanished people, the Makers, with one material and one geometry; their relics and tools are the only "magic". And living things may be unearthly as the world's strangeness rises. There are no jokes standing in fields.
 
 **What should a rolled world change?** Things you notice from the first hill: relief, cliffs, warmth, wet, sea, how many people, how old, how strange. All are in the address, so a world can be shared. (`laws.rs`)
 
-**Do puzzles belong?** Each is a working part of its place: a mill's sluices, a barrow's wheels or inscription, an observatory's mirrors. The last three come from a generator that makes candidates at random and solves them by search. Wheels are scored on how often the right move looks wrong, mirrors on how few settings work, and the best of many is kept. An inscription must have exactly one answer. None blocks a road. (`puzzle.rs`)
+**Do puzzles belong?** Each is a working part of its place: a mill's sluices, a barrow's wheels, an observatory's mirrors. The last two come from a generator that makes candidates at random and solves them by search. Wheels are scored on how often the right move looks wrong, mirrors on how few settings work, and the best of many is kept. None needs a word of explanation, and none blocks a road. (`puzzle.rs`)
+
+**Why does nothing speak?** Writing that explains a world makes it feel smaller. What a player must know is shown: a dot that grows, a mark where a hand would hold, a parcel in the arm, an arrow, a sound that refuses. The one line of text is an inspector, like a debugger's: material, piece, distance, name. It finds what it names by running a ray against what is already loaded, ten times a second, and never asks the generator. (`label.js`)
+
+**Who decides how good it looks?** One object, `Q`, and everything that draws reads it. The pane, the presets and Auto only write to it, through `setTo`, which notes what has to be done about each change; that is done once, before the next frame. To add a setting, add a row to `KNOBS` and read `Q` where it matters. A change that needs only a new number for a shader should be a uniform, so nothing is compiled again. Auto steps down `RUNGS` while frames come slowly, and starts one rung higher next time. Whatever is made again must let go of the old one: `tests/pause.py` counts. (`settings.js`)
 
 **How can it look rich and stay quick?** A plain wall is one block whose stones are drawn by the shader; only stones that stand out are real. All blocks share one small mesh. Far away the small ones are not drawn and the rest lose their bevels.
 

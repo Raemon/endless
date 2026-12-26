@@ -6,7 +6,7 @@
 
 The country is generated as you walk, from a seed, with no edge. Rain has cut gullies into the hills, rivers run downhill into lakes, and climate decides what grows where. Where a hillside is too steep to walk it breaks into cliffs, and those you climb, one hand at a time. Weather drifts on the wind, herds graze and drink, hunters follow them.
 
-People settled where there was something worth having, and their towns have been through things since: fires, floods, sieges, good years, new rulers. You can read it in the walls, in the graves, and in what they tell you. Every world is rolled with laws of its own: how high, how wet, how old, how crowded, how strange.
+People settled where there was something worth having, and their towns have been through things since: fires, floods, sieges, good years, new rulers. You can read it in the walls and in the graves. Every world is rolled with laws of its own: how high, how wet, how old, how crowded, how strange.
 
 Do not fall.
 
@@ -27,15 +27,18 @@ Then open http://localhost:8000. It needs WebGL 2. The address holds the world: 
 | Left and right click | take hold with that hand, or let go with it |
 | C | crouch; at the edge of a drop, crouch and click to lower yourself over it |
 | X | let go with both hands |
-| E | touch, take, talk |
+| E | use, take, give |
 | Q, R | use what is in your hand, change to the next thing |
 | Z | sit, and let time pass |
 | V, wheel | see yourself from behind |
 | M | sound on or off |
+| Esc | pause; sound, mouse and graphics settings |
 
 You start able to carry one thing. Belts, satchels and packs are out there. If a fall kills you, you come back at the last place you rested, without any parcel you were carrying.
 
 There are on-screen controls for touch.
+
+Nothing in the world explains itself in words. The small line in the bottom left says what the middle of the view rests on, how far off it is and what the place is called, and what E would do to it. Dots in the bottom right are what you have room for: filled, in hand (yellow), a parcel (square), with an arrow towards whoever is waiting for it.
 
 ## How it fits together
 
@@ -59,11 +62,14 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `generator.js`, `climber.js` | built, not written: see below |
 | `gen.js` | runs the WebAssembly |
 | `shape.js` | runs in the workers too: makes what the generator builds ready to draw and stand on |
+| `settings.js` | everything about quality, sound and handling, in one object; presets; Auto |
 | `look.js` | materials, sky, water, grass, post-processing |
 | `land.js` | streaming terrain, plants, blocks and sites; what is solid |
 | `life.js` | weather, animals, birds, fire, rolling stones |
 | `sound.js` | all sound, synthesised live |
-| `game.js` | walking, carrying, looking, errands, time of day |
+| `game.js` | walking, carrying, using things, errands, time of day |
+| `label.js` | the line in the corner: what the view rests on |
+| `pause.js` | pausing, and the pane of settings |
 | `puzzles.js` | acting out the puzzles |
 | `worlds.js` | rolling a world, the address, saving |
 
@@ -97,7 +103,7 @@ These check, among other things, that every puzzle can be solved and none can be
 The scripts in `tests/` play the game in headless Chrome and print what happened. They need Python with `playwright` and `pillow`, and a Chromium from `playwright install chromium`.
 
 ```sh
-cd tests && python3 names.py && python3 smoke.py && python3 puzzles.py && python3 indoors.py && python3 climb.py && python3 grab.py && python3 chains.py && python3 saving.py
+cd tests && python3 names.py && python3 smoke.py && python3 puzzles.py && python3 indoors.py && python3 climb.py && python3 grab.py && python3 chains.py && python3 saving.py && python3 pause.py
 ```
 
 `python3 frames.py` measures instead: how long each frame keeps the page's thread busy, and what the slowest were doing.

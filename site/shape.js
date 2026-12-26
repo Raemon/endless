@@ -2,7 +2,7 @@
 // It runs in the workers: gen.js hands them the source of `shaping`, so nothing in here can see the page, THREE, or anything outside it.
 const shaping = () => {
   /** What a block's packed number says; `sites::pack` in the generator writes it. */
-  const GLASS = 9, kindOf = k => ({ mat: k % 32, axis: Math.floor(k % 128 / 32), solid: Math.floor(k % 512 / 128) });
+  const GLASS = 9, kindOf = k => ({ mat: k % 32, axis: Math.floor(k % 128 / 32), solid: Math.floor(k % 512 / 128), piece: Math.floor(k / 2048) });
   /** A sphere round points that lie `step` numbers apart: middle xyz, radius. */
   const ball = (a, step) => {
     const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < a.length; i += step) for (let k = 0; k < 3; k++) { const v = a[i + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
