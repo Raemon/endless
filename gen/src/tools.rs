@@ -6,8 +6,9 @@ use crate::noise::*;
 use crate::world::World;
 use std::f32::consts::{PI, TAU};
 
-/// The habits of whoever holds the land round a cell: how they make things, and what they wear.
-pub fn people(w: &mut World, i: i32, j: i32) -> Habit { let id = w.domain(i, j).id; Habit::new(w.seed ^ 0xFEED).bend(hash(w.seed, id.0, id.1, 57), 0.85) }
+/// The habits of whoever holds the land round a cell: how they make things, and what they wear. They are the people who built there, one of the
+/// few that share a world, and each district bends them a little.
+pub fn people(w: &mut World, i: i32, j: i32) -> Habit { let d = w.domain(i, j); let (id, who) = (d.id, d.story.people); Habit::new(w.seed ^ 0xFEED).bend(hash(w.seed, who as i32, 0, 57), 0.85).bend(hash(w.seed, id.0, id.1, 58), 0.22) }
 
 /// What a people works in.
 struct Bench { metal: V3, dark: V3, wood: V3, cloth: V3, light: V3, sides: usize, /** bands of ornament, each cut in three as the last was */ rule: usize }
