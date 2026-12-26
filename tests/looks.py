@@ -13,7 +13,7 @@ at:[0,0],panes:[],
  show(world,kind,skip){const g=L.g;g.init(world,-1,-1,-1,-1,-1,-1,-1,-1);let at=null;const fits=(i,j)=>{if(typeof kind==='number')return g.site_kind(i,j)===kind;if(!g.site_kind(i,j)||g.site_kind(i,j)===2)return false;g.site(i,j);const s=JSON.parse(L.text());return s.form.replaceAll(' ','_')===kind||s.secrets.some(q=>q.how===kind)};for(let r=0;r<20&&!at;r++)for(let i=-r;i<=r&&!at;i++)for(let j=-r;j<=r&&!at;j++)if(Math.max(Math.abs(i),Math.abs(j))===r&&fits(i,j)&&skip--<=0)at=[i,j];g.site(...at);const json=JSON.parse(L.text()),blocks=L.floats(1),mesh=L.floats(0);
   if(L.grp){L.grp.removeFromParent()}const m=walk.me,y=600;L.y=y;L.s=json;L.at=[m.x,m.z];L.panes=L.shape.panes(blocks);const grp=L.grp=new THREE.Group();
   const floor=new Float32Array([0,-.52,0,0,90,.5,90,10,.1,.09,.06,0]);for(const q of L.shape.squares(floor,1e4,[0,0,0]).concat(L.shape.squares(blocks,24,[0,0,0]))){const b=blockMesh(q);b.mesh.geometry=b.geo[0];b.mesh.frustumCulled=false;grp.add(b.mesh)}
-  json.parts.forEach(p=>{if(p.n==='late'||p.v!==undefined)return;const q=madeGeom(L.shape.creased(mesh.subarray(p.o*7,(p.o+p.c)*7)));const o=new THREE.Mesh(q,WALLED.has(p.n)?M.wall:M.thing);o.position.set(...p.p);o.rotation.y=p.ry;grp.add(o)});
+  json.parts.forEach(p=>{if(p.n==='late'||p.n==='later'||p.v!==undefined)return;const q=madeGeom(L.shape.creased(mesh.subarray(p.o*7,(p.o+p.c)*7)));const o=new THREE.Mesh(q,WALLED.has(p.n)?M.wall:M.thing);o.position.set(...p.p);o.rotation.y=p.ry;grp.add(o)});
   walk.scene.add(grp);return [json.name,blocks.length/12]},
  /** Looks from one spot of the place to another. Lamps are lit as they are in the game: the nearest six. */
  look(e,a,hour){const m=walk.me,p=L.at;m.x=p[0];m.z=p[1];walk.day=hour;walk.place(p[0]+e[0],L.y+e[1]-1.62,p[1]+e[2]);walk.tick(.0001);walk.body.body.visible=false;const x=p[0]-org.x,z=p[1]-org.z;L.grp.position.set(x,L.y,z);L.grp.updateMatrixWorld(true);
@@ -26,7 +26,7 @@ def eyes(view,r,s,n):
     if view=='near': return [math.cos(a)*r*.98,7,math.sin(a)*r*.98],[0,3.5,0]
     if view=='low': return [math.cos(a)*r*1.5,2,math.sin(a)*r*1.5],[0,5,0]
     if view=='work':
-        ps=[p for p in s['parts'] if p.get('s') is not None and p['n'] not in('late','early','run','stream') and (kind in KINDS or s['secrets'][p['s']]['how']==kind)] or s['parts'] or [dict(ry=0,p=[0,1,0])]; p=ps[len(ps)//2]; dx,dz=math.sin(p['ry']),math.cos(p['ry']); q=p['p']; far=5.5 if s['secrets'] and s['secrets'][p.get('s') or 0]['how'] in('mirrors','rings','flow','shade') else 2.5; return [q[0]+dx*far+.4,max(q[1],1.3)+far*.12,q[2]+dz*far],[q[0],q[1],q[2]]
+        ps=[p for p in s['parts'] if p.get('s') is not None and p['n'] not in('late','later','early','earlier','run','stream') and (kind in KINDS or s['secrets'][p['s']]['how']==kind)] or s['parts'] or [dict(ry=0,p=[0,1,0])]; p=ps[len(ps)//2]; dx,dz=math.sin(p['ry']),math.cos(p['ry']); q=p['p']; far=5.5 if s['secrets'] and s['secrets'][p.get('s') or 0]['how'] in('mirrors','rings','flow','shade') else 2.5; return [q[0]+dx*far+.4,max(q[1],1.3)+far*.12,q[2]+dz*far],[q[0],q[1],q[2]]
     ways=[w for w in s['ways'] if len(w)>=6]
     if view=='street': # out of doors, before somebody's front door, looking across the street or along it
         firsts=[w for w in ways if w[1]<.05 and len(w)==6] or [[0,0,0,1,0,0]]; w=firsts[len(firsts)*(n+1)//4%len(firsts)]; dx,dz=w[0]-w[3],w[2]-w[5]; l=math.hypot(dx,dz) or 1

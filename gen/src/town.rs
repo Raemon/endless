@@ -41,11 +41,14 @@ pub fn lay(m: &mut Maker, rule: &str, half: f32, round: Option<f32>, q: usize, p
         match c.word { "plot" => match fit(r, 5.4) { Some(r) => plots.push((r, c.pen)), None => if let Some(r) = fit(r, 2.) { l.greens.push((r, c.pen)) } }, "green" => if let Some(r) = fit(r, 2.) { l.greens.push((r, c.pen)) }, "street" | "lane" | "square" | "quay" => l.ways.push((r, c.pen, c.word)), _ => l.calls.push(c) }
     }
     let rects: Vec<Rect> = plots.iter().map(|p| p.0).collect();
-    for (r, pen) in plots {
-        let mut best = (0f32, 0); let mut most = 0f32; for k in 0..4 { let (a, b) = run(&r, k); let mut along = 0f32; for (w, _, word) in &l.ways { let s = strip(k, line(&r, k), a, b, 0., 0.8); if !meets(&s, w, -0.05) { continue; } let (c, d) = run(w, k); most = most.max(b.min(d) - a.max(c)); along = along.max((b.min(d) - a.max(c)) / (b - a) * match *word { "square" | "quay" => 2.4, "street" => 1.5, _ => 1. }); } if along > best.0 + 0.01 { best = (along, k); } }
+    for (mut r, pen) in plots {
+        let faced = |r: &Rect, k: usize| { let (a, b) = run(r, k); let s = strip(k, line(r, k), a, b, 0.02, 2.); rects.iter().any(|o| meets(&s, o, -0.02)) };
+        let mut best = (0f32, 0); let mut most = 0f32; for k in 0..4 { let (a, b) = run(&r, k); let mut along = 0f32; for (w, _, word) in &l.ways { let s = strip(k, line(&r, k), a, b, 0., 0.8); if !meets(&s, w, -0.05) { continue; } let (c, d) = run(w, k); most = most.max(b.min(d) - a.max(c)); along = along.max((b.min(d) - a.max(c)) / (b - a) * match *word { "square" | "quay" => 2.4, "street" => 1.5, _ => 1. }); } if faced(&r, k) { along *= 0.4; } if along > best.0 + 0.01 { best = (along, k); } }
         if best.0 < 0.4 && most < 3. { l.greens.push((r, pen)); continue; }
+        // with a neighbour before part of its front, it is built only as wide as what is open
+        if faced(&r, best.1) { let k = best.1; let (a, b) = run(&r, k); let wide = l.ways.iter().filter(|(w, _, _)| meets(&strip(k, line(&r, k), a, b, 0., 0.8), w, -0.05)).map(|(w, _, _)| { let (c, d) = run(w, k); (a.max(c), b.min(d)) }).max_by(|p, q| (p.1 - p.0).total_cmp(&(q.1 - q.0))); let Some((lo, hi)) = wide.filter(|w| w.1 - w.0 > 5.) else { l.greens.push((r, pen)); continue; }; if k % 2 == 0 { (r[0], r[2]) = (lo, hi) } else { (r[1], r[3]) = (lo, hi) } }
         let mut party = [false; 4]; for o in &rects { if let Some((k, a, b)) = border(&r, o) { if b - a > 1. { party[k] = true; } } } party[best.1] = false;
-        let closed = [0, 1, 2, 3].map(|k| { let (a, b) = run(&r, k); let s = strip(k, line(&r, k), a, b, 0., 2.2); k != best.1 && rects.iter().any(|o| *o != r && meets(&s, o, -0.02)) });
+        let closed = [0, 1, 2, 3].map(|k| { let (a, b) = run(&r, k); let s = strip(k, line(&r, k), a, b, 0., 2.2); k != best.1 && rects.iter().any(|o| meets(&s, o, -0.02)) });
         let mid = [(r[0] + r[2]) / 2., (r[1] + r[3]) / 2.]; l.lots.push(Lot { r, face: best.1, party, closed, pen, out: mid[0].hypot(mid[1]) / rad });
     }
     l.lots.sort_by(|a, b| a.out.total_cmp(&b.out)); l

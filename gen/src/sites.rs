@@ -76,8 +76,13 @@ impl B {
         for (on, blocks) in std::mem::take(&mut self.m.waits) {
             if sid >= self.secrets.len() { if on { self.m.k.b.extend(blocks); } continue; }
             for b in &blocks { if b.solid != AIR && b.axis == 0 { self.wait_box(sid, on, sub(b.p, b.h), add(b.p, b.h)); } }
-            let low = blocks.iter().map(|b| b.p[1] - b.h[1]).fold(f32::MAX, f32::min); let mid = blocks.iter().fold([0f32; 3], |a, b| add(a, mul(b.p, 1. / blocks.len() as f32)));
-            self.add(if on { "late" } else { "early" }, [mid[0], low, mid[2]], 0., &format!(",\"s\":{sid}"), |m| for b in &blocks { if b.glow > 0. { m.glow(b.c, b.glow); } else { m.col(b.c); } let x = Xf::ID.mv(b.p[0] - mid[0], b.p[1] - low, b.p[2] - mid[2]); let x = match b.axis { 0 => x.ry(b.ang), 1 => x.rx(b.ang), _ => x.rz(b.ang) }; m.at(x.mv(0., -b.h[1], 0.), |m| m.bx(2. * b.h[0], 2. * b.h[1], 2. * b.h[2])); });
+            // what is stone, and what is anything else: the page draws the two differently
+            let (stone, other): (Vec<Block>, Vec<Block>) = blocks.into_iter().partition(|b| [STONE, BRICK, RUBBLE, CARVED, MAKER].contains(&b.mat));
+            for (name, blocks) in [(if on { "late" } else { "early" }, stone), (if on { "later" } else { "earlier" }, other)] {
+                if blocks.is_empty() { continue; }
+                let low = blocks.iter().map(|b| b.p[1] - b.h[1]).fold(f32::MAX, f32::min); let mid = blocks.iter().fold([0f32; 3], |a, b| add(a, mul(b.p, 1. / blocks.len() as f32)));
+                self.add(name, [mid[0], low, mid[2]], 0., &format!(",\"s\":{sid}"), |m| for b in &blocks { if b.glow > 0. { m.glow(b.c, b.glow); } else { m.col(b.c); } let x = Xf::ID.mv(b.p[0] - mid[0], b.p[1] - low, b.p[2] - mid[2]); let x = match b.axis { 0 => x.ry(b.ang), 1 => x.rx(b.ang), _ => x.rz(b.ang) }; m.at(x.mv(0., -b.h[1], 0.), |m| m.bx(2. * b.h[0], 2. * b.h[1], 2. * b.h[2])); });
+            }
         }
     }
     /// Follows a rule out of doors, and answers what it asks for.

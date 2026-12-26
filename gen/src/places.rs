@@ -19,17 +19,17 @@ pub fn place(b: &mut B, w: &mut World, p: &mut Place) {
     // once what to expect has been learned, now and then it is wrong
     b.as_folk(folk); let pen = b.m.pen(); let odd = if b.level > 1 { b.m.word("breaks", pen) } else { "none" }; if tag == "relic" || odd == "made" { folk = &old; }
     b.as_folk(folk); let from = b.m.k.b.len(); compose(b, p, rule, tag, folk, odd);
-    if odd == "giant" && b.secrets.is_empty() { giant(b, from); }
+    if odd == "giant" && tag != "farm" { giant(b, from); }
     if folk.look.made.is_some() { let c = folk.look.lamp; b.say("maker", &format!("[{},{},{}]", c[0], c[1], c[2])); }
 }
 
 /// Lays a place out by a rule, and builds what it asks for.
 fn compose(b: &mut B, p: &mut Place, rule: &str, tag: &str, folk: &Folk, odd: &str) {
-    let mut pen = b.m.tagged(b.m.pen(), &[tag]); let half = p.s.r * 0.72; let wear = b.m.number("wear", pen); let ruin = if p.gone > 0.1 { (p.gone * wear).min(0.9) } else { 0. }; if ruin > 0. { pen = b.m.tagged(pen, &["old"]); }
+    let mut pen = b.m.tagged(b.m.pen(), &[tag]); let large = odd == "giant" && tag != "farm"; let half = p.s.r * 0.72 / if large { GIANT } else { 1. }; let wear = b.m.number("wear", pen); let ruin = if p.gone > 0.1 { (p.gone * wear).min(0.9) } else { 0. }; if ruin > 0. { pen = b.m.tagged(pen, &["old"]); }
     let around = if ["farm", "ruin"].contains(&tag) { Some(p.s.r * 0.8) } else { None };
     b.m.k.g = Rng::new(p.s.seed); b.m.decay = Decay { ruin, seed: p.s.seed, mid: [0.; 2], half: [half; 2], turn: p.g.r(0., TAU), tall: 9. };
     let Layout { mut lots, ways, greens, calls } = lay(&mut b.m, rule, around.map_or(half, |r| r * 0.92), around, p.quarter, pen); b.m.decay = Decay::NONE; b.answer(calls); let held = std::mem::take(&mut b.m.waits);
-    let mut hides = b.m.number("secrets", pen).round() as usize; if b.benches.len() > hides { hides = b.benches.len().min(lots.len()); } let mut benches: Vec<Call> = std::mem::take(&mut b.benches); b.m.k.g.shuffle(&mut lots);
+    let mut hides = b.m.number("secrets", pen).round() as usize; if large { hides = 0; b.benches.clear(); } if b.benches.len() > hides { hides = b.benches.len().min(lots.len()); } let mut benches: Vec<Call> = std::mem::take(&mut b.benches); b.m.k.g.shuffle(&mut lots);
     let squat = tag == "ruin" && p.g.yes(0.35); let undone = odd == "undone";
     // no door opens on to something that already stands there
     let shut_in = |b: &B, lot: &Lot, k: usize| { let (lo, hi) = run(&lot.r, k); let s = strip(k, line(&lot.r, k), lo, hi, 0.05, 2.3); b.m.k.b.iter().any(|q| q.solid != AIR && q.p[1] + q.h[1] > 0.3 && q.p[1] - q.h[1] < 2. && { let h = if q.ang != 0. && q.axis == 0 { [q.h[0].max(q.h[2]); 2] } else { [q.h[0], q.h[2]] }; meets(&s, &[q.p[0] - h[0], q.p[2] - h[1], q.p[0] + h[0], q.p[2] + h[1]], 0.) }) };
@@ -108,12 +108,15 @@ fn road_lamps(b: &mut B, w: &mut World, p: &Place, sid: usize) {
         let d = d0 + k as f32 * 10.; let (e, off) = (-6..=6).map(|i| a + i as f32 * 1.2 / d).map(|a| (a, near(w, a, d))).min_by(|a, b| a.1.total_cmp(&b.1)).unwrap(); if off > 2.5 { break; } a = e;
         let e = a + if k % 2 == 0 { 2.4 } else { -2.4 } / d; let (x, z) = (e.cos() * d, e.sin() * d); let g = w.point(p.s.x + x as f64, p.s.z + z as f64, 0.); if g.h > g.level { spots.push([x, g.h - p.s.base, z]); }
     }
+    if spots.is_empty() { return; }
     let at = spots.clone(); b.part("post", [0.; 3], 0., |m| { m.col(mul(look.stone, 0.8)); for q in at { m.at(Xf::ID.mv(q[0], q[1] - 0.4, q[2]), |m| m.bx(0.24, 1.5, 0.24)); m.at(Xf::ID.mv(q[0], q[1] + 1.1, q[2]), |m| m.bx(0.36, 0.08, 0.36)); } });
     let at = spots.clone(); b.part_of(sid, "late", [0.; 3], 0., |m| { m.glow(glow, 1.); for q in at { m.at(Xf::ID.mv(q[0], q[1] + 1.18, q[2]), |m| m.bx(0.18, 0.3, 0.18)); } });
     b.say("lamps", &format!("[{sid},{}]", spots.iter().map(|q| format!("[{},{},{}]", q[0], q[1] + 1.4, q[2])).collect::<Vec<_>>().join(",")));
 }
+/// How much bigger they were.
+const GIANT: f32 = 1.55;
 /// The same place, built by somebody half as big again.
-fn giant(b: &mut B, from: usize) { let k = 1.55; for q in &mut b.m.k.b[from..] { for i in 0..3 { q.p[i] *= k; q.h[i] *= k; } } b.scaled(k); }
+fn giant(b: &mut B, from: usize) { let k = GIANT; for q in &mut b.m.k.b[from..] { for i in 0..3 { q.p[i] *= k; q.h[i] *= k; } } b.scaled(k); }
 
 /// A way through a wall that stands by itself, shut by something. For town walls and the like.
 pub fn postern(b: &mut B, gate: Space, how: Made, pen: Pen) { b.keep(crate::house::Secret { how, outcome: "way_out", gate, at: None, clues: vec![], loose: false, pen }); }

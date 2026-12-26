@@ -75,7 +75,7 @@ fn every_way_is_clear() {
 #[test]
 fn every_way_is_clear_where_houses_stand() {
     let (mut n, mut stuck, mut towns) = (0, vec![], 0);
-    for seed in 0..5 { let mut w = World::new(seed); for i in -7..7 { for j in -7..7 { let kind = w.kind(i, j); if matches!(kind, Kind::Empty | Kind::Table | Kind::Geyser | Kind::Camp) { continue; }
+    for seed in 0..5 { let mut w = World::new(seed); let far = if seed > 2 { 15 } else { 0 }; for i in far - 7..far + 7 { for j in -7..7 { let kind = w.kind(i, j); if matches!(kind, Kind::Empty | Kind::Table | Kind::Geyser | Kind::Camp) { continue; }
         let (mut v, mut b) = (vec![], vec![]); let t = gen::sites::build(&mut w, i, j, &mut v, &mut b); towns += (kind == Kind::Town) as usize; let part = |a: &str, z: &str| { let k = t.find(a).unwrap() + a.len(); t[k..k + t[k..].find(z).unwrap()].to_string() };
         let names: Vec<String> = part("\"pieces\":[", "]").split(',').map(|s| s.trim_matches('"').to_string()).collect(); let ways = part("\"ways\":[", ",\"pieces\"");
         let blocks: Vec<Block> = b.chunks(12).map(|q| { let k = q[7] as usize; Block { p: [q[0], q[1], q[2]], h: [q[4], q[5], q[6]], mat: k % 32, c: [q[8], q[9], q[10]], glow: q[11], axis: k % 128 / 32, ang: q[3], solid: k % 512 / 128, room: k / 512 } }).collect();
