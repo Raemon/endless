@@ -13,7 +13,8 @@ use crate::{outdoors, places, town};
 use std::f32::consts::{PI, TAU};
 use std::fmt::Write;
 
-pub const GIFTS: usize = 8; // feather, floats, greaves, coil, vine seed, slow glass, bell, glider: `GIFT` in site/game.js, in the same order
+/// What a block's one number is made of: its material, and this many times each of its axis, how solid it is, `room` and its name.
+pub const PACK: [usize; 4] = [32, 128, 512, 2048];
 
 /// A place being built: its blocks, its moving parts, and what the page needs to know about it, as JSON.
 pub struct B {
@@ -22,7 +23,7 @@ pub struct B {
     /** where the rules want something found, and where there is room for a puzzle */ pub finds: Vec<Call>, pub benches: Vec<Call>, /** the secret that lights the road */ pub lamps: Option<usize>, pub views: bool, parcel: bool, /** what must be done before what is being answered now can be touched */ by: Vec<usize>, /** what must be done before the parts being made now can be seen */ pub veil: Option<usize>, /** where each knob is */ works: Vec<V3>, /** how things are made here, and the number of what was made for this place */ hand: (Habit, u32),
 }
 impl B {
-    fn new(seed: u32, f: &Folk, level: usize, hand: (Habit, u32)) -> B { let t = String::new; B { mesh: Mesh::new(), m: Maker::new(seed, f.habit.clone(), f.look.clone()), parts: t(), hots: t(), solids: t(), folk: t(), smoke: t(), ways: t(), extra: t(), level, secrets: vec![], waits: t(), known: vec![], finds: vec![], benches: vec![], lamps: None, views: false, parcel: false, by: vec![], veil: None, works: vec![], hand } }
+    fn new(seed: u32, f: &Folk, level: usize, hand: (Habit, u32)) -> B { let t = String::new; B { mesh: Mesh::new(), m: Maker::new(seed, f.custom.clone(), f.look.clone()), parts: t(), hots: t(), solids: t(), folk: t(), smoke: t(), ways: t(), extra: t(), level, secrets: vec![], waits: t(), known: vec![], finds: vec![], benches: vec![], lamps: None, views: false, parcel: false, by: vec![], veil: None, works: vec![], hand } }
     fn add(&mut self, name: &str, p: V3, ry: f32, more: &str, f: impl FnOnce(&mut Mesh)) { let o = self.mesh.v.len() / 7; f(&mut self.mesh); let c = self.mesh.v.len() / 7 - o; if c == 0 { return; } let veil = self.veil.map_or(String::new(), |v| format!(",\"v\":{v}")); let _ = write!(self.parts, "{{\"n\":{},\"o\":{o},\"c\":{c},\"p\":[{},{},{}],\"ry\":{ry}{more}{veil}}},", q(name), p[0], p[1], p[2]); }
     /// A piece that moves, or that no block could make.
     pub fn part(&mut self, name: &str, p: V3, ry: f32, f: impl FnOnce(&mut Mesh)) { self.add(name, p, ry, "", f); }
@@ -52,7 +53,7 @@ impl B {
     }
     /// Puts up what shuts a door and what opens it.
     pub fn keep(&mut self, s: Secret) {
-        let sid = self.secrets.len(); let g = s.gate; let ry = g.q as f32 * PI / 2.; let look = self.m.look.clone(); let hidden = matches!(s.how, Made::Push); let thick = if hidden { g.d + 0.03 } else { (g.d * 0.6).min(0.2) }; let kind = self.m.k.g.n(4); let pen = self.m.pen(); let was = std::mem::replace(&mut self.m.decay, crate::grow::Decay::NONE);
+        let sid = self.secrets.len(); let g = s.gate; let ry = g.angle(); let look = self.m.look.clone(); let hidden = matches!(s.how, Made::Push); let thick = if hidden { g.d + 0.03 } else { (g.d * 0.6).min(0.2) }; let kind = self.m.k.g.n(4); let pen = self.m.pen(); let was = std::mem::replace(&mut self.m.decay, crate::grow::Decay::NONE);
         let base = g.at(g.w / 2., 0., g.d / 2.); let (w, h) = (g.w + 0.04, g.h);
         self.part_of(sid, if hidden { "slab" } else { "door" }, base, ry, |m| { let c = if hidden { mul(look.wallc, 0.93) } else { [mul(look.trim, 0.7), look.wood, mul(look.paint, 0.8), mul(look.stone, 0.6)][kind] }; m.col(c).bx(w, h, thick); if hidden { return; }
             let glow = look.made.unwrap_or(look.lamp); for side in [-1f32, 1.] { let z = side * (thick / 2. + 0.015); match kind { 0 => m.at(Xf::ID.mv(0., h * 0.55, z).rx(PI / 2.), |m| { m.glow(glow, 0.2).lathe(&[(0.34, -0.01), (0.34, 0.015), (0.26, 0.015)], 20); }), 1 => { m.col([0.09, 0.085, 0.09]); for y in [0.4, 1.1, 1.8] { m.at(Xf::ID.mv(0., y, z), |m| m.bx(w * 0.96, 0.09, 0.03)); } } 2 => { m.col(mul(look.second, 0.9)); for x in [-0.25f32, 0.25] { for y in [0.25, 1.15] { m.at(Xf::ID.mv(x, y, z), |m| m.bx(0.36, 0.72, 0.03)); } } } _ => { m.col(mul(look.trim, 0.85)); for i in 0..4 { m.at(Xf::ID.mv(0., 0.2 + i as f32 * 0.5, z), |m| m.bx(w * (0.9 - 0.16 * i as f32), 0.24, 0.03)); } } } } });
@@ -97,7 +98,7 @@ impl B {
             match c.word {
                 "someone" => self.person(p[0], p[2], f[0].atan2(f[1]), p[1]),
                 "smoke" => { let _ = write!(self.smoke, "[{},{},{}],", p[0], p[1], p[2]); }
-                "prize" => { let id = self.m.k.g.n(GIFTS); self.gift_at(p, id); }
+                "prize" => { let id = self.m.k.g.n(tools::TOOLS.len()); self.gift_at(p, id); }
                 "bag" => { let kind = self.m.k.g.n(4); self.carrier([p[0], p[1] + if kind < 2 { 0.1 } else { 0. }, p[2]], kind); }
                 // one to a place: the page keeps count by the place
                 "parcel" => if !std::mem::replace(&mut self.parcel, true) { let (hand, form) = self.hand.clone(); self.part("parcel", p, f[0].atan2(f[1]) + 0.4, |m| tools::parcel(m, &hand, form)); self.hot("errand", add(p, [0., 0.25, 0.]), 3., ""); },
@@ -110,16 +111,16 @@ impl B {
         }
     }
     /// Turns to a people's ways.
-    pub fn as_folk(&mut self, f: &Folk) { self.m.habit = f.habit.clone(); self.m.look = f.look.clone(); }
+    pub fn as_folk(&mut self, f: &Folk) { self.m.custom = f.custom.clone(); self.m.look = f.look.clone(); }
 }
 
 /// What everything built at one place goes by.
-pub struct Place<'a> { pub i: i32, pub j: i32, pub s: Site, pub st: &'a Story, pub g: crate::noise::Rng, pub lived: bool, /** how far gone it is, 0 to 1 */ pub gone: f32, pub quarter: usize, pub rock: V3, pub pale: V3, pub dark: V3, pub acc: V3, pub sand: V3, pub water: V3, pub soil: V3 }
+pub struct Place<'a> { pub i: i32, pub j: i32, pub s: Site, pub st: &'a Story, pub g: crate::noise::Rng, pub lived: bool, /** how far gone it is, 0 to 1 */ pub gone: f32, pub quarter: usize, pub rock: V3, pub pale: V3, pub dark: V3, pub acc: V3, pub sand: V3, pub water: V3 }
 impl<'a> Place<'a> {
     fn new(i: i32, j: i32, s: Site, st: &'a Story, gr: &Ground) -> Place<'a> {
         let mut g = crate::noise::Rng::new(s.seed ^ 77); let quarter = g.n(4); let pal = &gr.w[0].0.pal; let rock = World::blend(gr, 3);
         let gone = match st.fate { Fate::Living => 0., Fate::Fading => 0.12, Fate::Empty => 0.35, Fate::Fallen => 0.65 };
-        Place { i, j, s, st, lived: st.fate <= Fate::Fading, gone, quarter, rock, pale: lerp(rock, hex(0xf3ead8), 0.55), dark: mul(rock, 0.45), acc: pal[8], sand: World::blend(gr, 4), water: World::blend(gr, 12), soil: World::blend(gr, 2), g }
+        Place { i, j, s, st, lived: st.fate <= Fate::Fading, gone, quarter, rock, pale: lerp(rock, hex(0xf3ead8), 0.55), dark: mul(rock, 0.45), acc: pal[8], sand: World::blend(gr, 4), water: World::blend(gr, 12), g }
     }
     pub fn face(&self) -> f32 { self.quarter as f32 * PI / 2. }
     /// The founders, or whoever came after.
@@ -131,7 +132,7 @@ pub fn build(w: &mut World, i: i32, j: i32, out: &mut Vec<f32>, blocks: &mut Vec
 /// The same, and what there is to find there: how each thing is come by, and what it is.
 pub fn build_known(w: &mut World, i: i32, j: i32, out: &mut Vec<f32>, blocks: &mut Vec<f32>) -> (String, Vec<(&'static str, &'static str)>) {
     let s = w.site(i, j); let d = w.domain(i, j); let st = &d.story; let gr = w.ground(s.x, s.z);
-    let mut b = B::new(s.seed, &st.founders, ((i as f32).hypot(j as f32) / 6.) as usize, (tools::people(w, i, j), s.seed % 99991));
+    let mut b = B::new(s.seed, &st.founders, ((i as f32).hypot(j as f32) / 6.) as usize, (tools::people(w, i, j), s.seed % tools::SPECIMENS));
     let mut p = Place::new(i, j, s, st, &gr);
     match s.kind {
         Kind::Empty => {}
@@ -149,6 +150,6 @@ pub fn build_known(w: &mut World, i: i32, j: i32, out: &mut Vec<f32>, blocks: &m
         s.x, s.z, s.base, s.r, s.kind, s.seed, q(&words::place(w, i, j)), p.lived, b.secrets.join(","), t(&b.waits), t(&b.parts), t(&b.hots), t(&b.solids), t(&b.folk), t(&b.smoke), t(&b.ways), b.extra), b.known)
 }
 
-/// Blocks as the page takes them, twelve floats each: middle xyz, turn; half sizes xyz, material + 32 axis + 128 solid + 512 room + 2048 name; colour, glow.
+/// Blocks as the page takes them, twelve floats each: middle xyz, turn; half sizes xyz, material and more as PACK says; colour, glow.
 /// The names are in the JSON as `pieces`. The biggest blocks come first, so that far away the rest can be left out. Unpacked by `kindOf` in site/shape.js and `block()` in site/look.js.
-pub fn pack(v: &mut [Block], out: &mut Vec<f32>) { v.sort_by(|a, b| { let k = |q: &Block| { let mut h = q.h; h.sort_by(|x, y| y.total_cmp(x)); h[0] * h[1] }; k(b).total_cmp(&k(a)) }); for q in v.iter() { out.extend_from_slice(&[q.p[0], q.p[1], q.p[2], q.ang, q.h[0], q.h[1], q.h[2], (q.mat + 32 * q.axis + 128 * q.solid + 512 * q.room) as f32, q.c[0], q.c[1], q.c[2], q.glow]); } }
+pub fn pack(v: &mut [Block], out: &mut Vec<f32>) { v.sort_by(|a, b| { let k = |q: &Block| { let mut h = q.h; h.sort_by(|x, y| y.total_cmp(x)); h[0] * h[1] }; k(b).total_cmp(&k(a)) }); for q in v.iter() { out.extend_from_slice(&[q.p[0], q.p[1], q.p[2], q.ang, q.h[0], q.h[1], q.h[2], (q.mat + PACK[0] * q.axis + PACK[1] * q.solid + PACK[2] * q.room) as f32, q.c[0], q.c[1], q.c[2], q.glow]); } }

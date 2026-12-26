@@ -1,11 +1,12 @@
 //! A small mesh builder. Vertices are 7 floats: position, linear colour, glow. Faces are flat shaded by the renderer.
-use crate::noise::{hash, Rng};
+use crate::noise::hash;
 use std::f32::consts::{PI, TAU};
 
 pub type V3 = [f32; 3];
 pub fn add(a: V3, b: V3) -> V3 { [a[0] + b[0], a[1] + b[1], a[2] + b[2]] }
 pub fn sub(a: V3, b: V3) -> V3 { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
 pub fn mul(a: V3, k: f32) -> V3 { [a[0] * k, a[1] * k, a[2] * k] }
+pub fn dot(a: V3, b: V3) -> f32 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
 pub fn cross(a: V3, b: V3) -> V3 { [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }
 pub fn len(a: V3) -> f32 { (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt() }
 pub fn norm(a: V3) -> V3 { mul(a, 1.0 / len(a).max(1e-6)) }
@@ -116,5 +117,4 @@ impl Mesh {
         self.tri(a, add(mid, s), mid); self.tri(a, mid, sub(mid, s));
         self.tri(mid, add(mid, s), b); self.tri(sub(mid, s), mid, b);
     }
-    pub fn rock(&mut self, r: f32, rng: &mut Rng) { let s = rng.u(); let (a, b, c) = (rng.r(0.8, 1.2), rng.r(0.6, 1.1), rng.r(0.8, 1.2)); self.blob(r * a, r * b, r * c, 7, 0.17, s); }
 }

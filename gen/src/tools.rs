@@ -22,7 +22,13 @@ fn ring(m: &mut Mesh, y: f32, r: f32, w: f32, n: usize) { m.at(Xf::ID.mv(0., y -
 /// Part of a turned shape: from angle `a0` to `a1`.
 fn shell(m: &mut Mesh, prof: &[(f32, f32)], a0: f32, a1: f32, n: usize) { for w in prof.windows(2) { for i in 0..n { let a = |i: usize| a0 + (a1 - a0) * i as f32 / n as f32; let q = |p: (f32, f32), t: f32, o: f32| [(p.0 - o) * t.sin(), p.1, (p.0 - o) * t.cos()]; for o in [0., 0.012] { m.quad(q(w[0], a(i), o), q(w[0], a(i + 1), o), q(w[1], a(i + 1), o), q(w[1], a(i), o)); } } } }
 
-/// One of the eight, in the order of `GIFT` in site/game.js, about its middle and some 0.8 metres long.
+/// The eight, by number, and the ways a parcel is wrapped: what it looks to be made of, and what it is.
+pub const TOOLS: [&str; 8] = ["feather", "floats", "greaves", "coil", "vine seed", "slow glass", "bell", "glider"];
+pub const WRAPS: [[&str; 2]; 6] = [["paper", "parcel"], ["wood", "chest"], ["clay", "jar"], ["cloth", "sack"], ["wicker", "basket"], ["cloth", "roll"]];
+/// Things made for a place, or for an errand, are numbered by its seed, up to this many.
+pub const SPECIMENS: u32 = 99991;
+
+/// One of the eight, about its middle and some 0.8 metres long.
 pub fn tool(m: &mut Mesh, id: usize, people: &Habit, form: u32) {
     let h = people.bend(id as u32 + 40, 0.5).bend(form, 0.22); let w = bench(&people.bend(form, 0.1)); let r = |k: &str, a: f32, b: f32| h.r(k, a, b); let mut g = Rng::new(form ^ 0x700 ^ id as u32); let mut cut = vec![]; bands(0.08, 0.92, w.rule, r("split", 0.36, 0.64), &mut cut);
     match id {
@@ -54,10 +60,10 @@ pub fn tool(m: &mut Mesh, id: usize, people: &Habit, form: u32) {
     }
 }
 
-/// Something wrapped up to be carried: a box, a chest, a jar, a sack, a basket, a roll, as `form` says; shape.js counts on their order.
+/// Something wrapped up to be carried: one of WRAPS, as `form` says.
 pub fn parcel(m: &mut Mesh, people: &Habit, form: u32) {
     let h = people.bend(60, 0.5).bend(form, 1.); let w = bench(&people.bend(form, 0.2)); let r = |k: &str, a: f32, b: f32| h.r(k, a, b); let (a, b, c) = (r("wide", 0.34, 0.5), r("tall", 0.22, 0.42), r("deep", 0.26, 0.4)); let paper = h.colour("paper", 0xc89a63, 0xd8c8a0); let cord = |m: &mut Mesh, a: f32, b: f32, c: f32, w: f32| { m.at(Xf::ID.mv(0., -0.004, 0.), |m| { m.bx(w, b + 0.012, c + 0.012); m.bx(a + 0.012, b + 0.012, w); }); };
-    match form % 6 {
+    match form as usize % WRAPS.len() {
         0 => { m.col(paper).bx(a, b, c); m.col(w.cloth); cord(m, a, b, c, r("ribbon", 0.03, 0.08)); m.col(w.cloth); for s in [-1f32, 1.] { m.leaf([0., b, 0.], [s * 0.1, b + 0.05, 0.04 * s], 0.03, 0.04); } }
         1 => { m.col(w.wood).bx(a, b, c); m.col(mul(w.wood, 0.7)); for y in [0.02, b - 0.08] { m.at(Xf::ID.mv(0., y, 0.), |m| m.bx(a + 0.03, 0.05, c + 0.03)); } m.col(w.metal).at(Xf::ID.mv(0., b * 0.62, c / 2. + 0.01), |m| m.bx(0.06, 0.07, 0.02)); m.at(Xf::ID.mv(0., b, 0.), |m| m.torus(0.06, 0.012, 8, 4, 0., PI)); }
         2 => { let q = a * 0.42; m.col(lerp(w.cloth, hex(0xb89878), 0.4)).lathe(&[(0., 0.), (q * 0.7, 0.), (q, b * 0.45), (q * 0.9, b * 0.8), (q * 0.45, b * 1.05), (q * 0.5, b * 1.15)], 14); m.col(w.cloth).at(Xf::ID.mv(0., b * 1.12, 0.), |m| m.blob(q * 0.62, 0.035, q * 0.62, 12, 0.08, form)); m.col(w.dark); ring(m, b * 1.06, q * 0.5, 0.01, 10); }

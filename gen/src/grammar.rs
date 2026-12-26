@@ -1,5 +1,5 @@
 //! Reads `world.grammar`, and makes its choices. The file says how to read it.
-use crate::noise::{hash, Rng};
+use crate::noise::{chance, hash, named, Rng};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::OnceLock;
@@ -32,9 +32,8 @@ pub struct Grammar { rules: Vec<Rule>, alts: Vec<Alt>, ranges: Vec<(f32, f32, u3
 /// The words the file may use that are not rules in it, and the tags the generator sets.
 pub struct Vocabulary { pub uses: &'static [(&'static str, Use)], pub paints: &'static [&'static str], pub tags: &'static [&'static str] }
 
-fn text_hash(s: &str) -> u32 { s.bytes().fold(0x811C_9DC5, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193)) }
 /// 0..1, from a seed and a key.
-fn chance(seed: u32, key: u32) -> f32 { (hash(seed, key as i32, 17, 601) >> 8) as f32 / 16_777_216. }
+fn lean(seed: u32, key: u32) -> f32 { chance(seed, key as i32, 17, 601) }
 
 /// The grammar everything is built from.
 pub fn world() -> &'static Grammar {
@@ -90,7 +89,7 @@ impl Reader<'_> {
             if self.eat("..") {
                 let b = self.number()?;
                 if b < a { return self.wrong(&format!("{a}..{b} runs backwards")); }
-                let key = text_hash(&format!("{}{}", self.rule, self.g.ranges.len()));
+                let key = named(&format!("{}{}", self.rule, self.g.ranges.len()));
                 self.g.ranges.push((a, b, key));
                 Amount::Range(self.g.ranges.len() - 1)
             } else { Amount::Fixed(a) }
@@ -197,7 +196,7 @@ impl Reader<'_> {
         if !["|", end].contains(&self.peek()) { return self.wrong(&format!("I did not expect '{}' here", self.peek())); }
         if from == self.i { return self.wrong("there is nothing between two '|'. Write '-' for nothing"); }
         // known by what it says, so that adding another beside it changes no other choice
-        let key = self.t[after..self.i].iter().fold(text_hash(&self.rule), |h, t| h.rotate_left(5) ^ text_hash(&t.text));
+        let key = self.t[after..self.i].iter().fold(named(&self.rule), |h, t| h.rotate_left(5) ^ named(&t.text));
         self.g.alts.push(Alt { weight, must: !weighed && !conds.is_empty(), conds, body, key });
         Ok(self.g.alts.len() - 1)
     }
@@ -264,28 +263,30 @@ impl Grammar {
 /// The leaning of someone who builds. Each level it passes through (world, people, town, building) bends every choice in the file and
 /// narrows every range, from a seed of its own, so a people has its own way with every rule, those not yet written included.
 #[derive(Clone)]
-pub struct Habit { g: &'static Grammar, levels: Vec<Leaning>, pub tags: Tags }
+pub struct Custom { g: &'static Grammar, levels: Vec<Leaning>, pub tags: Tags }
 #[derive(Clone)]
 struct Leaning { seed: u32, weights: Rc<Vec<f32>>, ranges: Rc<Vec<(f32, f32)>> }
 
-impl Habit {
-    pub fn new(g: &'static Grammar) -> Habit { Habit { g, levels: vec![], tags: 0 } }
+impl Custom {
+    pub fn new(g: &'static Grammar) -> Custom { Custom { g, levels: vec![], tags: 0 } }
+    /// Of a people in one place: `who` is their number among the peoples of the world.
+    pub fn of(world: u32, who: i32, place: u32) -> Custom { Custom::new(self::world()).bent(hash(world, 0, 7, 504)).bent(hash(world, who, 7, 504)).bent(place) }
     /// This leaning, bent once more by the next level down.
-    pub fn bent(&self, seed: u32) -> Habit {
+    pub fn bent(&self, seed: u32) -> Custom {
         let l = &self.g.levels[self.levels.len()]; let last = self.levels.last();
-        let weights = self.g.alts.iter().enumerate().map(|(i, a)| last.map_or(a.weight, |q| q.weights[i]) * ((chance(seed, a.key) * 2. - 1.) * l.bend).exp()).collect();
-        let ranges = self.g.ranges.iter().enumerate().map(|(i, r)| { let (a, b) = last.map_or((r.0, r.1), |q| q.ranges[i]); let w = (b - a) * l.leave; let from = a + (b - a - w) * chance(seed, r.2); (from, from + w) }).collect();
+        let weights = self.g.alts.iter().enumerate().map(|(i, a)| last.map_or(a.weight, |q| q.weights[i]) * ((lean(seed, a.key) * 2. - 1.) * l.bend).exp()).collect();
+        let ranges = self.g.ranges.iter().enumerate().map(|(i, r)| { let (a, b) = last.map_or((r.0, r.1), |q| q.ranges[i]); let w = (b - a) * l.leave; let from = a + (b - a - w) * lean(seed, r.2); (from, from + w) }).collect();
         let mut h = self.clone(); h.levels.push(Leaning { seed, weights: Rc::new(weights), ranges: Rc::new(ranges) }); h
     }
     /// Every word a rule may answer with, whatever the conditions. For the tests, and for trying the others when one will not fit.
     pub fn words(&self, rule: &str) -> Vec<&'static str> { self.g.rules[self.g.rule(rule)].alts.iter().filter_map(|a| match &self.g.alts[*a].body { Body::Name(w) => Some(w.as_str()), _ => None }).collect() }
-    pub fn also(&self, tag: &str) -> Habit { let mut h = self.clone(); h.tags |= self.g.tag(tag); h }
+    pub fn also(&self, tag: &str) -> Custom { let mut h = self.clone(); h.tags |= self.g.tag(tag); h }
 
     /// Which way a rule goes. A rule that is settled `by` a level goes the same way every time within it, at each depth of nesting.
     fn choose(&self, rule: usize, tags: Tags, size: [f32; 3], deep: u32, g: &mut Rng) -> Option<usize> {
         let r = &self.g.rules[rule]; let level = r.by.unwrap_or(usize::MAX).min(self.levels.len() - 1); let bent = &self.levels[level].weights; let w = |i: usize| if r.plain { self.g.alts[i].weight } else { bent[i] };
         let fits = |a: &Alt| a.conds.iter().all(|c| match *c { Cond::Tag(t, want) => (tags & t != 0) == want, Cond::Measure(m, more, x) => (size[m] > x) == more });
-        let mut own; let g = if r.by.is_some() { own = Rng::new(hash(self.levels[level].seed, rule as i32, deep as i32, 602) ^ text_hash(&r.name)); &mut own } else { g };
+        let mut own; let g = if r.by.is_some() { own = Rng::new(hash(self.levels[level].seed, rule as i32, deep as i32, 602) ^ named(&r.name)); &mut own } else { g };
         let must = r.alts.iter().any(|i| self.g.alts[*i].must && fits(&self.g.alts[*i]));
         let all = r.alts.iter().copied().filter(|i| self.g.alts[*i].must == must && fits(&self.g.alts[*i])); let sum: f32 = all.clone().map(|i| w(i)).sum();
         let mut t = g.f() * sum; let mut last = None;
@@ -300,7 +301,7 @@ impl Habit {
     fn sized(&self, n: &Num, tags: Tags, size: [f32; 3], whole: f32, by: Option<usize>, g: &mut Rng) -> f32 {
         let v = match n.amount {
             Amount::Fixed(x) => x,
-            Amount::Range(i) => { let l = &self.levels[by.unwrap_or(usize::MAX).min(self.levels.len() - 1)]; let (a, b) = l.ranges[i]; a + (b - a) * if by.is_some() { chance(l.seed ^ 77, self.g.ranges[i].2) } else { g.f() } }
+            Amount::Range(i) => { let l = &self.levels[by.unwrap_or(usize::MAX).min(self.levels.len() - 1)]; let (a, b) = l.ranges[i]; a + (b - a) * if by.is_some() { lean(l.seed ^ 77, self.g.ranges[i].2) } else { g.f() } }
             Amount::Rule(r) => match self.choose(r, tags, size, 0, g).map(|a| &self.g.alts[a].body) { Some(Body::Value(n)) => return self.sized(n, tags, size, whole, self.g.rules[r].by.or(by), g), _ => 0. },
         };
         match n.part { Whole::No => v, Whole::Along => v * 0.01 * whole, Whole::Of(k) => v * 0.01 * size[k] }

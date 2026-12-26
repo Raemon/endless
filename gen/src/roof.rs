@@ -87,7 +87,7 @@ fn cloth(m: &mut Maker, pen: Pen, shape: &Shape, at: &Site) -> f32 {
         for i in 0..n {
             if m.k.g.yes(shape.eave * 0.3) { continue; } let c = match way { 0 if i % 2 == 0 => plain, 1 if i % 4 == 0 => other, _ => dye }; let c = if m.k.g.yes(0.1) { [other, plain, mul(dye, 0.7)][m.k.g.n(3)] } else { c }; let c = mul(c, m.k.g.r(0.86, 1.08)); let low = m.k.g.r(0., 0.14); let hang = sag * (0.6 + 0.8 * ((i as f32 + 0.5) / n as f32 * std::f32::consts::PI).sin());
             for j in 0..4 { let p = |t: f32| (t * run, top * (1. - t) + low * t - hang * 4. * t * (1. - t)); let ((o0, y0), (o1, y1)) = (p(j as f32 / 4.), p((j + 1) as f32 / 4.)); let (a, b) = (spot((i as f32 + 0.5) * each, o0, y0), spot((i as f32 + 0.5) * each, o1, y1)); let mid = crate::mesh::lerp(a, b, 0.5); let flat = (b[0] - a[0]) + (b[2] - a[2]); let l = flat.abs().hypot(y1 - y0) / 2. + 0.03; let ang = (y0 - y1).atan2(flat.abs());
-                let h = if deep { [each / 2. + 0.01, 0.012, l] } else { [l, 0.012, each / 2. + 0.01] }; m.k.of(CLOTH, c).how(if j == 3 { AIR } else { HAND }); m.k.name = pen.path as usize; m.k.span([mid[0] - h[0], mid[1] - h[1], mid[2] - h[2]], [mid[0] + h[0], mid[1] + h[1], mid[2] + h[2]]); let down = if flat > 0. { 1. } else { -1. }; m.k.turn(if deep { 1 } else { 2 }, if deep { ang * down } else { -ang * down }); }
+                let h = if deep { [each / 2. + 0.01, 0.012, l] } else { [l, 0.012, each / 2. + 0.01] }; m.k.of(CLOTH, c).how(if j == 3 { AIR } else { HAND }); m.k.name = pen.path as usize; m.k.round(mid, h); let down = if flat > 0. { 1. } else { -1. }; m.k.turn(if deep { 1 } else { 2 }, if deep { ang * down } else { -ang * down }); }
         }
         for u in [0.05, long - 0.05] { let (a, b) = (spot(u, 0., top + 0.12), spot(u, run + 0.05, 0.)); if !shape.shed { wood(m, a, b, 0.035); } let e = spot(u, run + 0.8, 0.02); if !shape.shed { rope(m, spot(u, run * 0.45, top * 0.6), e); } m.k.of(WOOD, look.wood).how(AIR).stand(e[0], -0.05, e[2], 0.025, 0.22, 0.025); }
     }
@@ -123,7 +123,7 @@ fn row(m: &mut Maker, pen: Pen, p: &Space, (u0, u1): (f32, f32), l: Leg, steps: 
         let deep = p.q % 2 == 0; // the slope runs along z
         if steps { let e = p.at(a, l.y0 - 0.12, -l.s0 + 0.04); let f = p.at(a + w, l.y1 + 0.02, -l.s1 - 0.1); m.k.span(e, f); continue; }
         let h = if deep { [w / 2., thick, len] } else { [len, thick, w / 2.] }; let c = [c[0], c[1] + thick * 0.4, c[2]];
-        m.k.span([c[0] - h[0], c[1] - h[1], c[2] - h[2]], [c[0] + h[0], c[1] + h[1], c[2] + h[2]]);
+        m.k.round(c, h);
         let ang = if p.q == 0 || p.q == 3 { slope } else { -slope }; m.k.turn(if deep { 1 } else { 2 }, ang);
     }
 }
@@ -168,7 +168,7 @@ fn rake(m: &mut Maker, pen: Pen, face: &Space, e: f32, (s0, y0): (f32, f32), (s1
     let (run, rise) = (s1 - s0, y1 - y0); let len = run.hypot(rise) / 2. + 0.04; let slope = rise.atan2(run); let u = |s: f32| if e > 0. { s } else { face.w - s }; let thick = 0.21;
     let c = face.at(u((s0 + s1) / 2.) + e * slope.sin() * thick * 0.9, (y0 + y1) / 2. - slope.cos() * thick * 0.9, -0.14); if !m.brush(Space { o: [c[0], c[1] - 0.5, c[2]], w: 0., h: 0., d: 0., ..*face }, Pen { paint: if m.look.frame { 23 } else { 1 }, solid: AIR, ..pen }) { return; }
     let z = face.q % 2 == 1; let h = if z { [0.17, thick, len] } else { [len, thick, 0.17] };
-    m.k.span([c[0] - h[0], c[1] - h[1], c[2] - h[2]], [c[0] + h[0], c[1] + h[1], c[2] + h[2]]); let way = if face.q < 2 { e } else { -e }; m.k.turn(if z { 1 } else { 2 }, slope * way);
+    m.k.round(c, h); let way = if face.q < 2 { e } else { -e }; m.k.turn(if z { 1 } else { 2 }, slope * way);
 }
 
 fn shed(m: &mut Maker, pen: Pen, shape: &Shape, at: Site) -> f32 {

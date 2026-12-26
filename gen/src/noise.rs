@@ -13,6 +13,13 @@ pub fn hash(seed: u32, x: i32, y: i32, salt: u32) -> u32 {
     h ^ (h >> 16)
 }
 
+/// 0..1, the same every time for the same seed, place and salt.
+pub fn chance(seed: u32, x: i32, y: i32, salt: u32) -> f32 { unit(hash(seed, x, y, salt)) }
+/// A hash as a number from 0 up to 1.
+pub fn unit(h: u32) -> f32 { (h >> 8) as f32 / 16_777_216. }
+/// A number for a name, to seed what is asked for by name.
+pub fn named(s: &str) -> u32 { s.bytes().fold(0x811C_9DC5, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193)) }
+
 #[derive(Clone, Default)]
 pub struct Rng(u64);
 impl Rng {
@@ -25,7 +32,7 @@ impl Rng {
         (z ^ (z >> 31)) as u32
     }
     /// 0..1
-    pub fn f(&mut self) -> f32 { (self.u() >> 8) as f32 / 16_777_216.0 }
+    pub fn f(&mut self) -> f32 { unit(self.u()) }
     pub fn r(&mut self, a: f32, b: f32) -> f32 { a + (b - a) * self.f() }
     pub fn n(&mut self, n: usize) -> usize { (self.u() as u64 * n as u64 >> 32) as usize }
     pub fn yes(&mut self, p: f32) -> bool { self.f() < p }

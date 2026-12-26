@@ -38,9 +38,13 @@ pub struct Region {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Kind { Empty, Landmark, Town, Farm, Mill, Quarry, Beacon, Shrine, Graves, Sky, Vault, Ruin, Relic, Camp, Table, Geyser }
 use Kind::*;
+impl Kind {
+    /// The kind with a number, and its name.
+    pub fn numbered(n: u8) -> Option<(String, u8)> { [Empty, Landmark, Town, Farm, Mill, Quarry, Beacon, Shrine, Graves, Sky, Vault, Ruin, Relic, Camp, Table, Geyser].get(n as usize).map(|k| (format!("{k:?}"), *k as u8)) }
+}
 
 #[derive(Clone, Copy)]
-pub struct Site { pub x: f64, pub z: f64, pub base: f32, pub r: f32, pub kind: Kind, pub sub: usize, pub seed: u32 }
+pub struct Site { pub x: f64, pub z: f64, pub base: f32, pub r: f32, pub kind: Kind, pub seed: u32 }
 pub struct Ground { pub w: Vec<(Rc<Region>, f32)> }
 impl Ground { fn sum(&self, f: impl Fn(&Region) -> f32) -> f32 { self.w.iter().map(|(r, w)| f(r) * w).sum() } fn land(&self, f: impl Fn(&Country) -> f32) -> f32 { self.sum(|r| f(&LAND[r.form])) } }
 
@@ -308,7 +312,7 @@ impl World {
         if let Some(s) = self.sites.get(&(i, j)) { return *s; }
         let seed = hash(self.seed, i, j, 21);
         let mut g = Rng::new(seed);
-        let kind = self.kind(i, j); let sub = g.u() as usize >> 4;
+        let kind = self.kind(i, j); g.u();
         let r = match kind { Town => 46., Landmark => 27., Relic => 20., Empty => 5., Farm => 21., Mill => 22., Quarry | Sky | Vault | Ruin => 17., Shrine => 15., Graves => 13., Beacon => 12., Camp => 9., _ => 11. };
         // Of a few places nearby, whoever built it chose the flattest dry one. A beacon wants height, a mill wants water.
         let mut best = (f32::MAX, 0., 0., 0.); let far = if kind == Town { 0.18 } else { 0.27 };
@@ -319,7 +323,7 @@ impl World {
             let bad = rough + if p.h < p.level + 1.5 || p.h < 1.5 { 200. } else { 0. } + smooth(r + 6., 0., p.bank) * 60. - match kind { Beacon | Landmark => p.h * 0.6, Mill => smooth(120., 20., p.bank) * 25., _ => 0. };
             if bad < best.0 { let mean = (around.iter().sum::<f32>() + p.h) / 5.; best = (bad, x, z, mix(p.h, mean, 0.5).max(p.level + 1.2).max(1.6)); }
         }
-        let s = Site { x: best.1, z: best.2, base: best.3, r, kind, sub, seed };
+        let s = Site { x: best.1, z: best.2, base: best.3, r, kind, seed };
         if self.sites.len() > 8000 { self.sites.clear(); }
         self.sites.insert((i, j), s);
         s
@@ -339,7 +343,6 @@ impl World {
         if sw > 0. { p.h = mix(sum / sw, h0, left); }
         p
     }
-    pub fn full(&mut self, x: f64, z: f64) -> (f32, Ground, f32) { let p = self.point(x, z, 0.); (p.h, p.g, p.edge) }
     pub fn height(&mut self, x: f64, z: f64) -> f32 { self.point(x, z, 0.).h }
 
     /// Every road close by: metres to it, which one it is, and how far along.

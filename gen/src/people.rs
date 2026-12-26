@@ -1,6 +1,6 @@
 //! Who lives here, why they came, and what has happened to them since. A domain is five cells square: one town, founded
 //! because something there was worth having, and the places that serve it. Its buildings come from its story.
-use crate::grammar::{self, Habit};
+use crate::grammar::Custom;
 use crate::kit::{AIR, BODY, HAND, SMOOTH};
 use crate::laws::Laws;
 use crate::mesh::{hex, lerp, mul, V3};
@@ -105,35 +105,37 @@ fn live(world: u32, laws: &Laws, seed: u32, home: bool, trade: Trade, l: &Lie, r
     let mut tags = vec![trade.tag(), if fate <= Fate::Fading { "lived" } else { "empty" }]; tags.extend(events.iter().map(|e| e.1.tag()));
     for (on, t) in [(l.m < 0.32, "dry"), (l.m > 0.7, "wet"), (l.trees > 0.35, "wooded"), (l.t < 0.44, "cold"), (l.rough > 11., "stony"), (age > 330, "old"), (luck > 0.8, "rich"), (luck < 0.35, "poor")] { if on { tags.push(t); } }
     let town = words::Tongue::of(world, first).name(&mut g);
-    Story { town, trade, born, now, events, fate, people: first, founders: Folk::new(world, first, seed, &tags, l, r), heirs: Folk::new(world, second, seed, &tags, l, r) }
+    Story { town, trade, born, now, events, fate, people: first, founders: Folk::new(world, first, seed, &tags, r), heirs: Folk::new(world, second, seed, &tags, r) }
 }
 
 pub const STONE: usize = 1; pub const BRICK: usize = 2; pub const PLASTER: usize = 3; pub const WOOD: usize = 4; pub const TILE: usize = 5; pub const THATCH: usize = 6; pub const METAL: usize = 7; pub const CLOTH: usize = 8; pub const GLASS: usize = 9; pub const SOIL: usize = 10; pub const RUBBLE: usize = 11; pub const MAKER: usize = 12; pub const CARVED: usize = 13;
+/// What each is called, by its number. There is no 0: it was the rock of the hills, which is no longer made of blocks.
+pub const MATTER: [&str; 14] = ["", "stone", "brick", "plaster", "wood", "tile", "thatch", "metal", "cloth", "glass", "earth", "rubble", "maker stone", "cut stone"];
 
 /// A people as they build in one town.
-pub struct Folk { pub habit: Habit, pub look: Style }
+pub struct Folk { pub custom: Custom, pub look: Style }
 impl Folk {
-    fn new(world: u32, n: usize, place: u32, tags: &[&str], l: &Lie, r: &Region) -> Folk {
-        let mut habit = Habit::new(grammar::world()).bent(hash(world, 0, 7, 504)).bent(hash(world, 1 + n as i32, 7, 504)).bent(place ^ n as u32);
-        for t in tags { habit = habit.also(t); }
-        let look = Style::of(&habit, l, r, place ^ 0xA1 ^ n as u32); Folk { habit, look }
+    fn new(world: u32, n: usize, place: u32, tags: &[&str], r: &Region) -> Folk {
+        let mut custom = Custom::of(world, 1 + n as i32, place ^ n as u32);
+        for t in tags { custom = custom.also(t); }
+        let look = Style::of(&custom, r, place ^ 0xA1 ^ n as u32); Folk { custom, look }
     }
 }
 
 /// Whoever was here before anyone. They build by the same rules as all others, with leanings of their own that are the same all over a world.
 pub fn makers(world: u32, place: u32) -> Folk {
-    let habit = Habit::new(grammar::world()).bent(hash(world, 0, 7, 504)).bent(hash(world, 99, 7, 504)).bent(place).also("made"); let mut g = Rng::new(hash(world, 5, 5, 506)); let c = mul(hsv(g.f(), g.r(0.2, 0.55), g.r(0.3, 0.6)), 0.8); let light = hex([0x7fe8ff, 0xffb46b, 0xb6ff9a, 0xff8ad0, 0xfff0a0][g.n(5)]);
-    let look = Style { wall: MAKER, wallc: c, trim: mul(c, 1.25), frame: false, wood: mul(c, 0.8), roofm: MAKER, roofc: mul(c, 0.7), proud: 0.12, paint: mul(c, 1.1), second: light, lamp: light, stone: mul(c, 1.1), soil: mul(c, 0.5), turf: mul(c, 0.5), made: Some(light) }; Folk { habit, look }
+    let custom = Custom::of(world, 99, place).also("made"); let mut g = Rng::new(hash(world, 5, 5, 506)); let c = mul(hsv(g.f(), g.r(0.2, 0.55), g.r(0.3, 0.6)), 0.8); let light = hex([0x7fe8ff, 0xffb46b, 0xb6ff9a, 0xff8ad0, 0xfff0a0][g.n(5)]);
+    let look = Style { wall: MAKER, wallc: c, trim: mul(c, 1.25), frame: false, wood: mul(c, 0.8), roofm: MAKER, roofc: mul(c, 0.7), proud: 0.12, paint: mul(c, 1.1), second: light, lamp: light, stone: mul(c, 1.1), turf: mul(c, 0.5), made: Some(light) }; Folk { custom, look }
 }
 
 /// What things are made of here, and in what colours.
 #[derive(Clone)]
-pub struct Style { pub wall: usize, pub wallc: V3, pub trim: V3, pub frame: bool, pub wood: V3, pub roofm: usize, pub roofc: V3, pub proud: f32, pub paint: V3, pub second: V3, pub lamp: V3, pub stone: V3, pub soil: V3, pub turf: V3, /** the light in what the Makers made, if they made this */ pub made: Option<V3> }
+pub struct Style { pub wall: usize, pub wallc: V3, pub trim: V3, pub frame: bool, pub wood: V3, pub roofm: usize, pub roofc: V3, pub proud: f32, pub paint: V3, pub second: V3, pub lamp: V3, pub stone: V3, pub turf: V3, /** the light in what the Makers made, if they made this */ pub made: Option<V3> }
 /// What a rule can ask to build with, as `@name`.
 pub const PAINTS: [&str; 26] = ["wall", "trim", "wood", "paint", "second", "roofing", "stone", "rubble", "brick", "plaster", "metal", "gold", "glass", "lamp", "ember", "cloth", "linen", "straw", "soil", "soot", "water", "leaf", "earthenware", "frame", "turf", "glow"];
 impl Style {
     /// Each people has its materials and colours, which each place bends to what is lying about.
-    pub fn of(h: &Habit, l: &Lie, r: &Region, seed: u32) -> Style {
+    pub fn of(h: &Custom, r: &Region, seed: u32) -> Style {
         let mut g = Rng::new(seed); let mut n = |rule: &str| h.number(rule, 0, &mut g);
         let rock = r.pal[3]; let clay = lerp(r.pal[2], hsv(n("clay_hue"), 0.55, 0.56), 0.6); let pale = mul(lerp(rock, hex(0xd8ccb2), n("stone_pale")), 0.85);
         let lime = lerp(hsv(n("wash_hue"), n("wash_strong"), n("wash_light")), r.pal[2], 0.1); let wood = hsv(n("wood_hue"), n("wood_strong"), n("wood_light"));
@@ -141,8 +143,7 @@ impl Style {
         let mut g = Rng::new(seed ^ 9); let (walling, covering) = (h.word("walling", 0, &mut g), h.word("covering", 0, &mut g));
         let (wall, wallc) = match walling { "brick" => (BRICK, clay), "rubble" => (RUBBLE, rock), "plank" => (WOOD, mul(wood, 1.25)), "stone" => (STONE, pale), "earth" => (PLASTER, lerp(r.pal[4], hsv(0.07, 0.45, 0.75), 0.35)), _ => (PLASTER, lime) };
         let (roofm, roofc) = match covering { "thatch" => (THATCH, hsv(0.11, 0.4, straw)), "slate" => (TILE, mul(lerp(rock, hex(0x5a6068), 0.6), slate)), "flags" => (STONE, mul(lerp(rock, hex(0x5a6068), 0.3), 0.9)), "shingle" => (TILE, mul(wood, 1.1)), "copper" => (METAL, hsv(0.44, 0.35, 0.45)), "earth" => (PLASTER, mul(wallc, 0.95)), "glazed" => (TILE, mul(lerp(second, clay, 0.25), 0.7)), _ => (TILE, clay) };
-        let _ = l;
-        Style { wall, wallc, trim: if wall == STONE { mul(pale, 1.18) } else { lerp(pale, hex(0xd9cdb4), 0.3) }, frame: walling == "timbered", wood, roofm, roofc, proud, paint, second, lamp, stone: pale, soil: mul(r.pal[2], 0.6), turf: mul(lerp(r.pal[0], r.pal[2], 0.25), 0.8), made: None }
+        Style { wall, wallc, trim: if wall == STONE { mul(pale, 1.18) } else { lerp(pale, hex(0xd9cdb4), 0.3) }, frame: walling == "timbered", wood, roofm, roofc, proud, paint, second, lamp, stone: pale, turf: mul(lerp(r.pal[0], r.pal[2], 0.25), 0.8), made: None }
     }
     /// Material, colour, glow, and how solid it is.
     pub fn paint(&self, k: usize, lived: bool) -> (usize, V3, f32, usize) {

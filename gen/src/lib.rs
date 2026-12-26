@@ -1,5 +1,5 @@
 //! The generator. Everything in the world comes from here as plain buffers; the page only draws it.
-pub mod crags; pub mod creatures; pub mod fauna; pub mod flora; pub mod grammar; pub mod grow; pub mod habit; pub mod house; pub mod kit; pub mod laws; pub mod mesh; pub mod mill; pub mod noise; pub mod outdoors; pub mod people; pub mod places; pub mod plan; pub mod puzzle; pub mod rocks; pub mod roof; pub mod room; pub mod shoot; pub mod sites; pub mod spray; pub mod tex; pub mod tools; pub mod town; pub mod tricks; pub mod words; pub mod world;
+pub mod crags; pub mod creatures; pub mod fauna; pub mod flora; pub mod grammar; pub mod grow; pub mod habit; pub mod house; pub mod kit; pub mod laws; pub mod mesh; pub mod mill; pub mod noise; pub mod outdoors; pub mod people; pub mod places; pub mod plan; pub mod puzzle; pub mod rocks; pub mod roof; pub mod room; pub mod shared; pub mod shoot; pub mod sites; pub mod spray; pub mod tex; pub mod tools; pub mod town; pub mod tricks; pub mod words; pub mod world;
 use mesh::norm;
 use noise::*;
 use std::fmt::Write;
@@ -19,6 +19,8 @@ static mut S: Option<State> = None;
 fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // one thread per instance
 
 #[no_mangle] pub extern "C" fn init(seed: u32, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32, g: f32, h: f32) { unsafe { S = Some(State { w: World::rolled(seed, &[a, b, c, d, e, f, g, h]), f: Default::default(), idx: Default::default(), b: vec![], txt: String::new(), crags: vec![] }) } }
+/// What page and generator must agree on, as text.
+#[no_mangle] pub extern "C" fn shared() { st().txt = shared::json(); }
 /// What the world is like, as text.
 #[no_mangle] pub extern "C" fn world() { let s = st(); s.txt = s.w.laws.json(s.w.seed); }
 #[no_mangle] pub extern "C" fn fptr(i: usize) -> *const f32 { st().f[i].as_ptr() }
@@ -34,7 +36,7 @@ fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // 
 #[no_mangle] pub extern "C" fn rough(x: f64, z: f64) -> f32 { st().w.point(x, z, 60.).h }
 /// Where the water's surface is, or -999 on dry land.
 #[no_mangle] pub extern "C" fn water(x: f64, z: f64) -> f32 { let p = st().w.point(x, z, 0.); if p.h < p.level && p.pan < 0.5 { p.level } else { -999. } }
-/// What a spot is like, for weather and animals: height, water level, metres to water, flow x, flow z, temperature, woods, slope.
+/// What a spot is like, for weather and animals, as shared::SPOT names it: height, water level, metres to water, flow, temperature, woods, slope and which way it falls.
 #[no_mangle] pub extern "C" fn spot(x: f64, z: f64) {
     let s = st(); let p = s.w.point(x, z, 20.); let (a, b) = (s.w.point(x + 4., z, 20.).h - p.h, s.w.point(x, z + 4., 20.).h - p.h); let sl = a.hypot(b) / 4.; let w = s.w.woods(x, z, &p, 1. / (1. + sl * sl).sqrt());
     s.f[1] = vec![p.h, p.level, p.bank, p.flow[0], p.flow[1], p.temp, w, sl, -a / 4., -b / 4.];
@@ -50,7 +52,7 @@ fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> {
 #[no_mangle] pub extern "C" fn rocky(cx: i32, cz: i32, size: f64) { let s = st(); s.f[0] = s.crag(cx, cz, size).span.to_vec(); }
 
 /// A square of ground, `size` metres across with `n` cells a side, hung with skirts to hide seams. `lod` 0 is the closest.
-/// Floats: 0 positions, 1 normals, 2 water as x y z depth flowx flowz, 3 plants as x y z turn scale slot region_i region_j age wind, 4 for each vertex what `spot` would say: water level (-999 in a salt pan), metres to water, flow x, flow z, temperature, woods (lod 0 to 2).
+/// Floats: 0 positions, 1 normals, 2 water as x y z depth flowx flowz, 3 plants as shared::PLANT, 4 for each vertex (lod 0 to 2) what `spot` would say, as shared::LIE; the water level is -999 in a salt pan.
 /// Bytes, 16 to a vertex: see world::Cover::bytes.
 #[no_mangle] pub extern "C" fn chunk(cx: i32, cz: i32, size: f64, n: usize, lod: u32) {
     let s = st();
@@ -148,7 +150,7 @@ fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> {
     let s = st();
     let g = s.w.ground(x, z);
     let r = &g.w[0].0; let (t, m) = g.w.iter().fold((0., 0.), |a, (r, w)| (a.0 + r.t * w, a.1 + r.m * w));
-    s.txt = format!("{{\"id\":\"{},{}\",\"w\":{},\"name\":\"{}\",\"form\":{},\"t\":{t},\"m\":{m},\"season\":{},\"feature\":{},\"seed\":{},\"pal\":[", r.cell.0, r.cell.1, g.w[0].1, words::region(r), r.form, r.season, r.feature, r.seed % 100000);
+    s.txt = format!("{{\"id\":\"{},{}\",\"w\":{},\"name\":\"{}\",\"t\":{t},\"m\":{m},\"season\":{},\"seed\":{},\"pal\":[", r.cell.0, r.cell.1, g.w[0].1, words::region(r), r.season, r.seed % 100000);
     for k in 0..13 { let c = World::blend(&g, k); let _ = write!(s.txt, "{}[{},{},{}]", if k > 0 { "," } else { "" }, c[0], c[1], c[2]); }
     s.txt += "]}";
 }
@@ -170,8 +172,8 @@ fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> {
 #[no_mangle] pub extern "C" fn site_kind(i: i32, j: i32) -> u32 { st().w.kind(i, j) as u32 }
 /// What stands in every cell of a domain, row by row, as bytes.
 #[no_mangle] pub extern "C" fn kinds(i: i32, j: i32) { let s = st(); s.b.clear(); for b in 0..people::SPAN { for a in 0..people::SPAN { let k = s.w.kind(i * people::SPAN + a, j * people::SPAN + b); s.b.push(k as u8); } } }
-/// One of the Makers' tools as the people round a cell make it, or from 8 up a parcel. `form` is the number of the specimen: a site's is its seed mod 99991.
-#[no_mangle] pub extern "C" fn gift(id: usize, form: u32, i: i32, j: i32) { let s = st(); let h = tools::people(&mut s.w, i, j); let mut m = mesh::Mesh::new(); if id < sites::GIFTS { tools::tool(&mut m, id, &h, form); } else { tools::parcel(&mut m, &h, form); } s.f[0] = m.v; }
+/// One of the Makers' tools as the people round a cell make it, or from 8 up a parcel. `form` is the number of the specimen: a site's is its seed mod tools::SPECIMENS.
+#[no_mangle] pub extern "C" fn gift(id: usize, form: u32, i: i32, j: i32) { let s = st(); let h = tools::people(&mut s.w, i, j); let mut m = mesh::Mesh::new(); if id < tools::TOOLS.len() { tools::tool(&mut m, id, &h, form); } else { tools::parcel(&mut m, &h, form); } s.f[0] = m.v; }
 /// Somebody who lives round a cell.
 #[no_mangle] pub extern "C" fn person(i: i32, j: i32, seed: u32) { let s = st(); let h = tools::people(&mut s.w, i, j); s.f[0] = creatures::person(&h, seed).v; }
 
@@ -199,7 +201,7 @@ mod tests {
     /// What a square of ground says about its vertices is what asking about each spot would say.
     #[test] fn squares_agree_with_spots() { for lod in 0..3u32 { init(7, -1., -1., -1., -1., -1., -1., -1., -1.); let size = 96. * (1 << lod) as f64; chunk(3, -2, size, 48, lod); let (h, lie) = (st().f[0].clone(), st().f[4].clone()); assert_eq!(lie.len(), 49 * 49 * 6); for k in 0..49 * 49 { let (x, z) = (3. * size + h[k * 3] as f64, -2. * size + h[k * 3 + 2] as f64); if lod == 0 { assert_eq!(h[k * 3 + 1], height(x, z)); } let p = st().w.point(x, z, 20.); assert!((p.h - h[k * 3 + 1]).abs() < 0.01); assert_eq!(lie[k * 6 + 1], p.bank); if p.pan < 0.5 { assert_eq!(lie[k * 6], p.level); } } } }
     /// Worlds really are different from one another.
-    #[test] fn worlds_differ() { let mut high = vec![]; for s in 0..12 { let mut w = World::new(s); let mut top = 0f32; for i in 0..40 { for j in 0..40 { top = top.max(w.height(i as f64 * 90., j as f64 * 90.)); } } high.push(top); println!("  {} {:?} top {top}", laws::Laws::name(s), w.laws.say()); } let (a, b) = (high.iter().copied().fold(f32::MAX, f32::min), high.iter().copied().fold(0., f32::max)); assert!(b > a * 1.8); }
+    #[test] fn worlds_differ() { let mut high = vec![]; for s in 0..12 { let mut w = World::new(s); let mut top = 0f32; for i in 0..40 { for j in 0..40 { top = top.max(w.height(i as f64 * 90., j as f64 * 90.)); } } high.push(top); println!("  {} {:?} top {top}", laws::Laws::name(s), w.laws.all()); } let (a, b) = (high.iter().copied().fold(f32::MAX, f32::min), high.iter().copied().fold(0., f32::max)); assert!(b > a * 1.8); }
     #[test] fn sites_build_everywhere() {
         let mut kinds = std::collections::BTreeMap::new(); let mut steep = 0f32;
         for seed in 0..4 { let mut w = World::new(seed); for i in -8..8 { for j in -8..8 { let mut v = vec![]; let mut bl = vec![]; let t = sites::build(&mut w, i, j, &mut v, &mut bl); assert!(bl.iter().all(|x| x.is_finite())); assert_eq!(bl.len() % 12, 0); assert_eq!(v.len() % 21, 0); assert!(v.iter().all(|x| x.is_finite()), "{t}"); assert!(!t.contains("NaN") && !t.contains("inf,") && ![",]", ",}", "[,", "{,", ",,"].iter().any(|q| t.contains(q)), "{t}"); let s = w.site(i, j); let p = w.point(s.x, s.z, 0.); if s.kind != Kind::Empty { assert!(p.h > p.level, "under water: {t:.90}"); steep = steep.max((p.h - w.height(s.x + s.r as f64, s.z)).abs()); } let e: &mut (usize, usize) = kinds.entry(format!("{:?}", s.kind)).or_default(); e.0 += 1; e.1 = e.1.max(bl.len() / 12); } } }

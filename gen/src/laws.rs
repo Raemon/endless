@@ -2,7 +2,9 @@
 use crate::noise::{hash, mix, Rng};
 use crate::words;
 
-/// Each from 0 to 1. The page lists them in this order too (`LAWS` in `site/worlds.js`).
+/// The laws in order: the letter each has in an address, and what the title page calls it.
+pub const NAMES: [[&str; 2]; 8] = [["r", "Relief"], ["c", "Cliffs"], ["h", "Warmth"], ["m", "Rain"], ["s", "Sea"], ["p", "People"], ["a", "Age"], ["x", "Strangeness"]];
+/// Each from 0 to 1.
 #[derive(Clone, Copy, Debug)]
 pub struct Laws { pub relief: f32, pub cliffs: f32, pub warmth: f32, pub wet: f32, pub sea: f32, pub people: f32, pub age: f32, pub strange: f32, /** which kinds of country there are, by lattice slot */ pub forms: [usize; 12] }
 
@@ -29,13 +31,5 @@ impl Laws {
     pub fn flood(&self) -> f32 { mix(-14., 26., self.sea) }
 
     pub fn name(seed: u32) -> String { let mut g = Rng::new(hash(seed, 1, 0, 502)); words::syll(&mut g) + g.pick(&["ar", "en", "ia", "os", "und", "eth", "ora", "im"]) }
-    /// What a traveller would say of it, the most striking things first.
-    pub fn say(&self) -> String {
-        const SAY: [[&str; 2]; 8] = [["Low, rolling country under a big sky", "Country on a giant's scale, with peaks that keep their snow"], ["The hills are smooth and easily walked", "Rock breaks out everywhere; the short way is always up a cliff"], ["Cold, with a low sun", "Hot, and slow in the afternoons"], ["Dry. Rivers are rare, and everything is built near one", "Wet and green, with water always in earshot"], ["The sea has drawn back and left its bed", "The sea has come in, and the hills are islands"], ["Hardly anyone lives here", "Well settled, with smoke on most horizons"], ["A young country, its walls still sharp", "Very old. Most of what was built has been built on, or left"], ["Nothing here would surprise a farmer", "Things grow here that have no business growing"]];
-        let mut v: Vec<(f32, usize, usize)> = self.all().iter().enumerate().map(|(i, x)| ((x - 0.5).abs(), i, (*x > 0.5) as usize)).collect();
-        v.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let s: Vec<&str> = v.iter().take(3).filter(|q| q.0 > 0.13).map(|q| SAY[q.1][q.2]).collect();
-        if s.is_empty() { "A temperate, middling sort of world, which is rarer than it sounds.".into() } else { s.join(". ") + "." }
-    }
-    pub fn json(&self, seed: u32) -> String { format!("{{\"name\":\"{}\",\"say\":\"{}\",\"laws\":{:?}}}", Laws::name(seed), self.say(), self.all()) }
+    pub fn json(&self, seed: u32) -> String { format!("{{\"name\":\"{}\",\"laws\":{:?}}}", Laws::name(seed), self.all()) }
 }

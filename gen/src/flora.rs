@@ -17,8 +17,6 @@ use Stock::*;
 /// A kind of plant: the numbers it grows by, its leaves, its colours.
 pub struct Species { pub stock: Stock, pub plan: Plan, pub dress: Dress, pub drawing: Drawing, pub odd: f32, habit: Habit }
 
-pub fn habit(r: &Region) -> Habit { Habit::new(r.world).bend(r.seed, 0.85) }
-
 fn suits(r: &Region, slot: usize) -> Vec<(f32, Stock)> {
     let (t, m) = (r.t, r.m); let warm = |a: f32, b: f32| smooth(a - 0.06, a + 0.04, t) * smooth(b + 0.06, b - 0.04, t); let wet = |a: f32, b: f32| smooth(a - 0.08, a + 0.05, m) * smooth(b + 0.08, b - 0.05, m); let marsh = (r.form == 7) as u32 as f32; let heath = (r.form == 9) as u32 as f32;
     match slot {
@@ -30,7 +28,7 @@ fn suits(r: &Region, slot: usize) -> Vec<(f32, Stock)> {
 }
 /// The kinds a region has in a slot, no two from one stock while there are others.
 fn stock(r: &Region, slot: usize, kin: usize) -> Stock {
-    let mut of = suits(r, slot); let h = habit(r); let turn = if slot < 3 { slot } else { kin };
+    let mut of = suits(r, slot); let h = Habit::of(r); let turn = if slot < 3 { slot } else { kin };
     for k in 0..=turn { let q = h.pick(&format!("stock {} {k}", slot.max(2)), &of); if k == turn { return q; } for e in &mut of { if e.1 == q { e.0 *= 0.02; } } }
     unreachable!()
 }
@@ -82,7 +80,7 @@ fn wild(h: &Habit) -> Plan {
 }
 
 pub fn species(r: &Region, slot: usize, kin: usize) -> Species {
-    let mut s = stock(r, slot, kin); let h = habit(r).bend(hash(s as u32, slot as i32, kin as i32, 55), 0.25);
+    let mut s = stock(r, slot, kin); let h = Habit::of(r).bend(hash(s as u32, slot as i32, kin as i32, 55), 0.25);
     let (mut p, mut tip, mut cut) = plan(s, &h); let grand = if r.feature == 1 && slot < 3 { 1.6 } else { 1. }; p.tall *= grand;
     let chance = r.strange * [0.55, 0.8, 1., 0.8, 0.8][slot.min(4)] - 0.12; let own = Rng::new(h.seed()).f(); let odd = if own < chance { mix(0.45, 1., own / chance.max(0.01)) * mix(0.6, 1., r.strange) } else { 0. };
     if odd > 0. && s != Fallen {
@@ -175,6 +173,6 @@ mod tests {
     #[test] fn regions_differ() {
         let mut w = World::new(5); let mut drawn = 0.; for i in 0..8 { let r = w.region(i * 3, 1); for slot in 0..5 { let s = species(&r, slot, 0); let px = spray::bake(&s.drawing, 512, 2); let n = 128 * 128; let full = (0..n).filter(|k| px[k * 2] & 31 > 13).count() as f32 / n as f32; assert!(full > 0.02 && full < 0.85, "{:?} covers {full}", s.stock); drawn += full; } } println!("pictures cover {} on average", drawn / 40.);
         let (mut a, mut b, mut n) = (0f32, 0f32, 0); let gap = |p: &Plan, q: &Plan| p.all().iter().zip(q.all()).map(|(x, y)| (x - y).abs() / (x.abs() + y.abs() + 0.05)).sum::<f32>() / p.all().len() as f32;
-        for i in 0..12 { let r = w.region(i, 5); let q = w.region(i + 40, -9); let h = |r: &Region, k| plan(Round, &habit(r).bend(k, 0.25)).0; a += gap(&h(&r, 1), &h(&r, 2)); b += gap(&h(&r, 1), &h(&q, 1)); n += 1; } println!("the same stock differs by {} within a region and {} between", a / n as f32, b / n as f32); assert!(b > a * 1.15);
+        for i in 0..12 { let r = w.region(i, 5); let q = w.region(i + 40, -9); let h = |r: &Region, k| plan(Round, &Habit::of(r).bend(k, 0.25)).0; a += gap(&h(&r, 1), &h(&r, 2)); b += gap(&h(&r, 1), &h(&q, 1)); n += 1; } println!("the same stock differs by {} within a region and {} between", a / n as f32, b / n as f32); assert!(b > a * 1.15);
     }
 }

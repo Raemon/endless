@@ -2,7 +2,6 @@
 //! are crossed, and in strange country the numbers go where no stock does. The page then gives every animal its own build, coat and horns.
 //! All face +z. Parts: 0 body, 1 upper leg, 2 lower leg, 3 neck and head, which pivots so it can graze, drink and look up, and 4 horns, about the crown of the head.
 //! A vertex's glow says how far the coat's pattern reaches there, 0 to 1.
-use crate::flora;
 use crate::habit::{numbers, Habit};
 use crate::mesh::*;
 use crate::noise::*;
@@ -65,7 +64,7 @@ fn skin(m: &mut Mesh, rings: &[(f32, f32, f32, f32)], n: usize, steps: usize, c:
 /// A horn is a branch: it goes on, bending, and bears smaller ones.
 fn horn(m: &mut Mesh, mut p: V3, mut d: V3, side: f32, l: f32, r: f32, b: &Build, order: usize, c: V3, tip: V3) {
     let tine = r < b.stout; let n = if tine { 4 } else if order > 0 || b.curl.abs() > 1.5 { 9 } else { 6 }; let mut pts = vec![p]; let mut w = vec![r]; let step = l / n as f32; let ax = norm([1., side * b.twist * 0.16, 0.12]); let tines = b.forks.round() as usize;
-    for k in 0..n { let t = (k + 1) as f32 / n as f32; let a = -b.curl / n as f32; let (s, co) = a.sin_cos(); let q = add(add(mul(d, co), mul(cross(ax, d), s)), mul(ax, (ax[0] * d[0] + ax[1] * d[1] + ax[2] * d[2]) * (1. - co))); let tw = b.twist * 0.05 * (t * b.twist.abs()).sin(); d = norm(add(q, [side * tw, 0., 0.])); p = add(p, mul(d, step)); pts.push(p); w.push(r * (1. - 0.85 * t.powf(1.4)) * if order == 0 && k % 2 == 0 { 1.1 } else { 0.96 });
+    for k in 0..n { let t = (k + 1) as f32 / n as f32; let a = -b.curl / n as f32; let (s, co) = a.sin_cos(); let q = add(add(mul(d, co), mul(cross(ax, d), s)), mul(ax, dot(ax, d) * (1. - co))); let tw = b.twist * 0.05 * (t * b.twist.abs()).sin(); d = norm(add(q, [side * tw, 0., 0.])); p = add(p, mul(d, step)); pts.push(p); w.push(r * (1. - 0.85 * t.powf(1.4)) * if order == 0 && k % 2 == 0 { 1.1 } else { 0.96 });
         if order > 0 && tines > 0 && k > 0 && k < n - 1 && (k * tines) / (n - 1) != ((k - 1) * tines) / (n - 1) { let e = norm(add(mul(d, 0.55), [side * 0.25 * ((k % 2) as f32 * 2. - 1.), 0.45, 0.75])); horn(m, p, e, side, l * (0.42 - 0.2 * t), w[k + 1] * 0.7, b, order - 1, c, tip); } }
     for k in 0..n { m.glow(lerp(c, tip, (k as f32 / n as f32).powi(2)), 0.).tube(&pts[k..k + 2], &w[k..k + 2], if tine { 4 } else { 6 }); }
 }
@@ -77,7 +76,7 @@ fn coats(r: &Region, h: &Habit) -> [V3; 3] {
 
 /// `role` 0 grazes, 1 hunts; `kin` is which of the region's grazers.
 pub fn build(r: &Region, role: usize, kin: usize) -> Beast {
-    let hunt = role == 1; let h = flora::habit(r).bend(900 + role as u32 * 10 + kin as u32, 0.6); let (t, m) = (r.t, r.m); let hot = smooth(0.55, 0.75, t); let cold = smooth(0.55, 0.4, t); let dry = smooth(0.45, 0.2, m); let wet = smooth(0.45, 0.8, m); let great = r.feature == 3 || r.strange > 0.7;
+    let hunt = role == 1; let h = Habit::of(r).bend(900 + role as u32 * 10 + kin as u32, 0.6); let (t, m) = (r.t, r.m); let hot = smooth(0.55, 0.75, t); let cold = smooth(0.55, 0.4, t); let dry = smooth(0.45, 0.2, m); let wet = smooth(0.45, 0.8, m); let great = r.strange > 0.7;
     let of: Vec<(f32, Stock)> = if hunt { vec![(1.4, Cat), (1.2 + cold, Dog), (0.4 + cold + wet * 0.5, Bear), (0.25 + hot * 0.7 + r.strange, Raptor), (0.1 + hot * dry + r.strange * 0.7, Drake)] } else { match kin {
         0 => vec![(1.4 * (1. - dry) + 0.1, Deer), (0.4 + hot * 1.2, Antelope), (0.4 + cold + dry * 0.6, Goat), (0.9, Horse), (0.5 * wet + 0.2, Pig), (hot * dry, Camel)],
         1 => vec![(1.2, Ox), (hot * 0.8 + great as u32 as f32, Giraffe), (0.3 + hot * 0.4 + great as u32 as f32 * 1.5, Trunk), (0.4 + dry * 0.5, Tank), (0.3 + hot * 0.5, Strider), (0.2 + hot * dry, Camel)],
@@ -128,10 +127,9 @@ fn make(r: &Region, role: usize, b: &Build, h: &Habit) -> Beast {
     let look = if b.size > 4.4 { "enormous" } else if horned && b.order.round() > 0. && b.forks.round() > 1. { "antlered" } else if horned && b.back < -0.8 { "tusked" } else if horned && b.curl.abs() > 1.6 { "curl-horned" } else if horned && b.horn > 1.5 { "long-horned" } else if horned { "horned" } else if b.plates > 0.35 { "plated" } else if biped { "two-legged" } else if b.pairs > 2.5 { "six-legged" } else if b.neck > 0.75 { "long-necked" } else if b.hump > 0.12 { "humped" } else if b.ear > 1.9 { "long-eared" } else if b.heavy > 1.2 { "thickset" } else { "slender" };
     let shade = if c[0] < 0.09 { "dark" } else if c[0] > 0.42 { "pale" } else if r.t > 0.68 { "sandy" } else { "brown" }; let name = format!("{look} {shade} animal");
     let kind = h.pick("pattern", &[(1.5, 0), (1., 1), (1., 2), (0.9, 3), (0.9, 4), (1., 5), (0.6, 6)]); let grain = h.r("pattern size", 0.6, 1.6); let strong = h.r("pattern strength", 0.35, 0.95);
-    let call: Vec<usize> = (0..1 + h.n("calls", 3)).map(|k| h.n(["call a", "call b", "call c"][k], 5)).collect();
     // how far the neck must swing for the mouth to reach the ground
     let reach = b.neck + hs * long * 0.6; let down = up + ((b.leg + 0.02).min(reach * 0.98) / reach).asin();
-    let mut json = format!("{{\"role\":{role},\"size\":{},\"leg\":{},\"wide\":{w},\"back\":{},\"count\":{},\"walk\":{},\"run\":{},\"call\":{call:?},\"down\":{down},\"neck\":[{},0.4],\"crown\":[{},{}],\"horned\":{},\"coat\":[{kind},{grain},{strong}],\"mark\":[{},{},{}],\"name\":\"{name}\",\"hips\":[", b.size, b.leg, 0.06 + d + b.hump, b.count.round().max(1.) as usize, (0.75 + 0.35 * b.size.sqrt()) * (0.7 + 0.35 * b.leg), b.run, 0.13 + b.hump * 0.5, crown[1], crown[2], if horned { if h.yes("both horned", 0.4) { 2 } else { 1 } } else { 0 }, mc[0], mc[1], mc[2]);
+    let mut json = format!("{{\"role\":{role},\"size\":{},\"leg\":{},\"wide\":{w},\"back\":{},\"count\":{},\"walk\":{},\"run\":{},\"down\":{down},\"neck\":[{},0.4],\"crown\":[{},{}],\"horned\":{},\"coat\":[{kind},{grain},{strong}],\"mark\":[{},{},{}],\"name\":\"{name}\",\"hips\":[", b.size, b.leg, 0.06 + d + b.hump, b.count.round().max(1.) as usize, (0.75 + 0.35 * b.size.sqrt()) * (0.7 + 0.35 * b.leg), b.run, 0.13 + b.hump * 0.5, crown[1], crown[2], if horned { if h.yes("both horned", 0.4) { 2 } else { 1 } } else { 0 }, mc[0], mc[1], mc[2]);
     let hips: &[(f32, f32, f32)] = if biped { &[(-1., -0.05, 0.), (1., -0.05, 0.5)] } else if b.pairs > 2.5 { &[(-1., 0.36, 0.), (1., 0.36, 0.5), (-1., 0., 0.66), (1., 0., 0.16), (-1., -0.37, 0.33), (1., -0.37, 0.83)] } else { &[(-1., 0.34, 0.), (1., 0.34, 0.5), (-1., -0.36, 0.75), (1., -0.36, 0.25)] };
     for (i, (x, z, p)) in hips.iter().enumerate() { let _ = write!(json, "{}[{},{z},{p}]", if i > 0 { "," } else { "" }, x * w * 0.62); } json += "]}";
     Beast { parts, json }
