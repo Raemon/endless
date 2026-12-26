@@ -489,7 +489,7 @@ outcome by nobody = 4* gift | 3* bag | 4* way_out | 4* home | 3* view | 3* erran
 loose_trick by nobody = 5* open | 3* cairn | 2* slab | 3* earth
 loose_outcome by nobody = 4* gift | 3* bag | 3* view | 3* errand | 2* water | 2* lamps | 3* spring | 3* looted | 3* history
 # far enough from home that one has learned what to expect
-breaks by nobody = 26* none | 1* made | 1* giant | 1* undone
+breaks by nobody = 45* none | 1* made | 1* giant | 1* undone
 wear by building = 0..1.1
 
 # what lies in the last room

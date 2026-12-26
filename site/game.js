@@ -104,7 +104,7 @@ function light_() {
   U.uSkyZ.value.copy(zen); U.uSkyH.value.copy(hor); lit_.copy(pal[11]).lerp(low, smooth(.32, -.02, y) * .92).multiplyScalar(sun * (1 - .5 * smooth(.3, .02, y)) * (1 - .93 * smooth(.62, 1, c))); U.uSunC.value.copy(lit_);
   U.uMoon.value.set(-cos(a), .9 * -sin(a), .3).normalize(); const byMoon = y < -.03, my = U.uMoon.value.y, L = byMoon ? U.uMoon.value : S; if (byMoon) lit_.setRGB(.13, .17, .27).multiplyScalar(smooth(.03, .2, my) * smooth(-.03, -.12, y) * (1 - .8 * c)); else lit_.multiplyScalar(3.5); U.uLit.value.copy(lit_);
   U.uAmbU.value.copy(zen).multiplyScalar(.85).add(ca.copy(hor).multiplyScalar(.62)).add(ca.setRGB(.006, .008, .014)).multiplyScalar(1 + .55 * smooth(.6, 1, c)); U.uAmbD.value.copy(pal[0]).lerp(pal[2], .5).multiplyScalar(.9).multiply(ca.copy(U.uAmbU.value).add(lit_.multiplyScalar(.22))); U.uWater.value.copy(pal[12]);
-  const eye_ = me.under = mix(me.under || 0, indoors ? 1 : 0, 1 - exp(-dt * 1.6)); U.uTurf.value.copy(pal[0]); U.uDry.value.copy(pal[1]); Film.uC.ex.value = (1 + eye_ * mix(1.1, .1, night)) * mix(mix(1.05, 1.22, smooth(.5, 1, c)), 4.1, night) * (1 + .35 * dusk); Film.uC.tint.value.set(1 + .02 * dusk, 1, 1 - .02 * dusk + .06 * night); U.uFog.value = Q.haze * max(1, 2 ** (6 - Q.view)) / mix(5200, 3300, smooth(.2, .9, moodNow.m)) * (1 + .7 * smooth(.6, 1, c));
+  const eye_ = me.under = mix(me.under || 0, indoors ? 1 : 0, 1 - exp(-dt * 1.6)); U.uRoofed.value = eye_; U.uTurf.value.copy(pal[0]); U.uDry.value.copy(pal[1]); Film.uC.ex.value = (1 + eye_ * mix(1.1, .1, night)) * mix(mix(1.05, 1.22, smooth(.5, 1, c)), 4.1, night) * (1 + .35 * dusk); Film.uC.tint.value.set(1 + .02 * dusk, 1, 1 - .02 * dusk + .06 * night); U.uFog.value = Q.haze * max(1, 2 ** (6 - Q.view)) / mix(5200, 3300, smooth(.2, .9, moodNow.m)) * (1 + .7 * smooth(.6, 1, c));
   // near shadows move with you every frame; the wide ones are redrawn now and then
   shadeT++; lamps.forEach((l, i) => { if (!l.due && shadeT % [1, 4, 20][i] !== [0, 1, 7][i]) return; l.due = false; const r = span[i], tx = r * 2 * U.uTexel.value, d = v4.copy(L).setY(max(L.y, .07)).normalize(), fw = i === 2 ? 180 : r * .55; const px = me.x - org.x - sin(me.yaw) * fw, pz = me.z - org.z - cos(me.yaw) * fw, q = max(tx * 8, .5); l.target.position.set(round(px / q) * q, round(me.y / q) * q, round(pz / q) * q); l.position.copy(l.target.position).addScaledVector(d, i === 2 ? 1700 : 480); l.target.updateMatrixWorld(); l.shadow.needsUpdate = true; if (!i) { lampDir.copy(L); dim(L.y < .45); } }); U.uLamp.value.copy(lampDir).setY(max(lampDir.y, .07)).normalize();
 }
@@ -160,8 +160,10 @@ function verbOf(h) {
   if (h.act === 'errand') { if (!errandOf(h) || s?.sent) return ''; return !job && full() ? 'full' : job ? 'swap' : 'take'; } if (h.act === 'take' && full()) return bag.items.length ? 'swap' : 'full'; return VERB[h.act];
 }
 const weigh = h => { if (!h || h.off) return; const dx = h.x - me.x, dy = h.y - me.y - me.eye * me.size, dz = h.z - me.z, d = hypot(dx, dy, dz); if (d > h.r * max(1, me.size * .6) + .4) return; const off = Math.acos(clamp((dx * dir.x + dy * dir.y + dz * dir.z) / d, -1, 1)) - min(.5, .55 / d); if (off < nearest) { nearest = off; best = h; } };
+/** Whether nothing solid stands between the eye and a thing, but for the last bit, which may be the thing itself. */
+const inSight = h => { const x = me.x, y = me.y + me.eye * me.size, z = me.z, dx = h.x - x, dy = h.y - y, dz = h.z - z, l = hypot(dx, dy, dz); return l < .9 || ground.raycast(x, y, z, dx * (1 - .8 / l), dy * (1 - .8 / l), dz * (1 - .8 / l)) >= 1; };
 function look() {
-  best = null; nearest = .2; for (const s of sites.values()) if (s.hots && hypot(s.x - me.x, s.z - me.z) < 110) s.hots.forEach(weigh); for (const t of temp) weigh(t.hot); for (const b of boulders) weigh(b.hot);
+  best = null; nearest = .2; for (const s of sites.values()) if (s.hots && hypot(s.x - me.x, s.z - me.z) < 110) s.hots.forEach(weigh); for (const t of temp) weigh(t.hot); for (const b of boulders) weigh(b.hot); if (best?.site && !inSight(best)) best = null;
   if (best !== hot) { hot = best; labelT = 0; if (hot && playing) Snd.puff(1500, .012, .05, 4); } label();
 }
 
