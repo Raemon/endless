@@ -23,9 +23,9 @@ const sheets = (() => {
 /* ---- One plant and the next. A few are grown of each kind; `own` (a random number, age, how the wind has bent it, its sheet) then makes one of each:
    every limb is swung about where it joins the stem, made longer or shorter, let droop, or lost; the whole leans, and is of its own colour. ---- */
 const TELL = /* glsl */`vec2 leaning(vec3 o){ return (fract(o.x*vec2(57.,91.))-.5)*.13+vec2(.82,.57)*o.z*.2; }
-vec3 tinge(vec3 c,vec3 o){ float r=o.x; return c*(.76+.46*r)*mix(vec3(1.),vec3(1.16,1.02,.8),clamp(fract(r*7.)*.75+(o.y-.5)*.5,0.,1.)); }`;
+vec3 tinge(vec3 c,vec3 o){ float r=o.x; return c*(.76+.46*r)*mix(vec3(.93,1.,1.06),vec3(1.12,1.,.84),clamp(fract(r*7.)*.75+(o.y-.5)*.5,0.,1.)); }`;
 const GROWN = /* glsl */`attribute vec4 aC,aD,aP,own; ${TELL}
-vec3 grown(vec3 p,inout vec3 n){ if(aP.w<.01) return p; vec3 b=aP.xyz*128.,d=p-b; vec4 h=fract(sin((aP.w+own.x*3.)*vec4(127.1,311.7,74.7,269.5))*4375.85); float a=(h.x-.5)*1.4,c=cos(a),s=sin(a); d.xz=mat2(c,s,-s,c)*d.xz; n.xz=mat2(c,s,-s,c)*n.xz; d*=h.w<.03+.2*own.y*own.y?0.:mix(.74,1.2,h.y); d.y+=(h.z-.5)*.36*length(d.xz); return b+d; }`;
+vec3 grown(vec3 p,inout vec3 n){ if(aP.w<.01) return p; vec3 b=aP.xyz*128.,d=p-b; vec4 h=fract(sin((aP.w+own.x*3.)*vec4(127.1,311.7,74.7,269.5))*4375.85); float a=(h.x-.5)*1.4,c=cos(a),s=sin(a); d.xz=mat2(c,s,-s,c)*d.xz; n.xz=mat2(c,s,-s,c)*n.xz; d*=h.w<.02+.1*own.y*own.y?0.:mix(.82,1.18,h.y); d.y+=(h.z-.5)*.36*length(d.xz); return b+d; }`;
 /** Wind moves a plant as one gust front crossing the country, then flutters its leaves. */
 const SWAYV = /* glsl */`{ vN=normal; vec3 q=grown(position,vN); vU=uv; vO=q; vOwn=own; mat3 im=mat3(instanceMatrix); float s2=dot(im[1],im[1]); vec3 ip=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz; vN=normalize(im*vN); float r=own.x;
     vC=vec4(tinge(aC.rgb*aC.rgb,own.xyz),clamp(length(q.xz)*.16+q.y*.03+.25,0.,1.)); vD=vec4(aD.rgb*aD.rgb,aD.a); vec3 w=vec3(0.);
@@ -35,7 +35,7 @@ const SWAYV = /* glsl */`{ vN=normal; vec3 q=grown(position,vN); vU=uv; vO=q; vO
     transformed=q+transpose(im)*w/s2; }`, SWAYH = `${GROWN} varying vec4 vC,vD,vOwn; varying vec2 vU; varying vec3 vN,vO; uniform float uTime,uGust; uniform vec2 uWind; uniform vec3 uMe;`;
 /** Bark, by its kind: furrowed, plated, smooth with dark flecks, ringed, or ribbed like a cactus. */
 const BARK = /* glsl */`void bark(vec2 u,float kind,inout vec3 alb,inout vec3 n,inout float ao,inout float gloss){ vec3 up=vec3(0.,1.,0.),r=normalize(cross(up,n)+1e-4); vec4 t=tx(5.,u*vec2(1.,.42)); vec2 tip=(t.xy-.5)*.9; float k=.3+t.a*1.4;
-    if(kind>3.5){ float e=cos(u.x*56.55); tip=vec2(sin(u.x*56.55)*.8,0.); k=.72+.4*e; k+=.9*smoothstep(.86,.97,e)*smoothstep(.35,.1,abs(fract(u.y*9.)-.5)); ao=.7+.3*e; gloss=.15; }
+    if(kind>3.5){ float ok=smoothstep(2.4,.8,fwidth(u.x)*56.55),e=cos(u.x*56.55)*ok; tip=vec2(sin(u.x*56.55)*.8*ok,0.); k=.72+.4*e; k+=.9*smoothstep(.86,.97,e)*smoothstep(.35,.1,abs(fract(u.y*9.)-.5)); ao=.7+.3*e; gloss=.15; }
     else if(kind>2.5){ float f=fract(u.y*5.5+t.a*.35); tip=vec2((t.x-.5)*.4,(f<.2?-1.:.25)*.9); k=mix(.5,1.15,smoothstep(0.,.3,f))*(.6+t.a*.7); }
     else if(kind>1.5){ vec4 s=tx(4.,u*.5); float f=smoothstep(.64,.74,vn(u*vec2(7.,46.)))*smoothstep(.35,.6,vn(u*vec2(3.,5.)+9.)); k=mix(.78+s.a*.35,.3,f)*(1.-.45*smoothstep(1.2,0.,u.y)*t.a); tip=(s.xy-.5)*.5; }
     else if(kind>.5){ vec4 s=tx(2.,u*vec2(1.,.62)); tip=(s.xy-.5)*1.1; k=.34+s.a*1.35; k*=.75+.35*t.a; ao=.55+.5*s.b; }
@@ -46,7 +46,7 @@ M.leaf = matter('leaf', {
     if(vU.x<-.9){ vec3 b=vec3(0.),b2=b; vec4 t,t2; vec3 Q=vO+vOwn.x*17.; stone(2.,Q,n,.42,b,t); stone(2.,Q,n,1.7,b2,t2); float D=distance(vW,cameraPosition),near=smoothstep(26.,5.,D); alb=vC.rgb*(.3+t.a*1.4)*mix(1.,.55+t2.a*.9,near); n=normalize(n+b*1.4+b2*near); ao=(.55+.5*t.b)*mix(.5,1.,smoothstep(-.5,.1,vO.y)); gloss=uWet*.45;
       float up=smoothstep(.45,.85,n.y+(t.b-.5)); alb=mix(alb,vec3(.13,.14,.05),up*.4*(1.-uFrost)); alb=mix(alb,vD.rgb*(.5+t2.a),vD.a*smoothstep(.56,.7,vn(vO.xz*5.+vO.y*3.)*.7+t2.b*.35)*.8); }
     else if(vU.x<0.){ alb=vC.rgb; if(vD.a>=.5){ float k=(vD.a-.5)*2.; alb*=.75+.35*sin(vU.x*180.)*sin(vU.x*180.); glow=alb*k*mix(.25,3.4,uNight); thin=.4; gloss=.3; } else { bark(vec2((-vU.x-.04)*20.,vU.y*32.),floor(vD.a*10.+.5),alb,n,ao,gloss); gloss+=uWet*.4; if(vD.a<.15) alb=mix(alb,vec3(.13,.15,.06)*(.6+vn(vO.xz*4.+vO.y)),smoothstep(.45,.9,n.x*.5+.5)*smoothstep(4.,0.,vO.y)*.55); } }
-    else { vec4 t=texture(uLeaf,vec3(vU,vOwn.w),-.6); float a=(t.b-.42)/max(fwidth(t.b),.0001)+.5; if(a<.08) discard; alpha=clamp(a,0.,1.); vec3 c=mix(vD.rgb*1.15,vC.rgb,t.r)*(t.g*1.72); alb=c; if(!gl_FrontFacing) alb*=1.08; thin=.75; ao=clamp(.5+vC.a*.6,.45,1.1); glow=vD.rgb*vD.a*(1.1-t.r)*t.g*mix(.1,3.,uNight); alpha*=smoothstep(.3,1.1,distance(vW,cameraPosition)); if(alpha<.04) discard; gloss=.05+uWet*.2; }
+    else { vec4 t=texture(uLeaf,vec3(vU,vOwn.w),-.6); float a=(t.b-.42)/max(fwidth(t.b),.0001)+.5; if(a<.08) discard; alpha=clamp(a,0.,1.); vec3 c=mix(vD.rgb*1.15,vC.rgb*mix(vec3(.84,.96,1.14),vec3(1.08,1.02,.88),smoothstep(.25,.85,t.g)),t.r)*(t.g*1.72); alb=c; if(!gl_FrontFacing) alb*=1.08; thin=.55; ao=clamp(.5+vC.a*.6,.45,1.1); glow=vD.rgb*vD.a*(1.1-t.r)*t.g*mix(.1,3.,uNight); alpha*=smoothstep(.3,1.1,distance(vW,cameraPosition)); if(alpha<.04) discard; gloss=.05+uWet*.2; }
     alb=mix(alb,vec3(.8,.85,.9),uFrost*.5*smoothstep(.2,.8,n.y)); }`,
 });
 M.leafShadow = new THREE.ShaderMaterial({ side: 2, uniforms: U, vertexShader: `${SWAYH} void main(){ vec3 transformed; ${SWAYV} gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(transformed,1.); }`,

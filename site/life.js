@@ -54,7 +54,7 @@ function startle(x, y, z, by, n = 14) { const a = atan2(x - by.x, z - by.z) + (r
 /* ---- Animals. Grazers eat, drink at dawn and dusk, rest at noon, and watch for trouble. Hunters watch them. ---- */
 const beasts = [], herds = [], fcache = new Map(); let herdT = 3;
 function fauna(id, role, kin) { const k = `${id}|${role}|${kin}`; if (!fcache.has(k)) { const [i, j] = id.split(',').map(Number); if (fcache.size > 16) fcache.delete(fcache.keys().next().value); fcache.set(k, Gen.ask('fauna', i, j, role, kin).then(r => ({ ...r.json, geo: r.parts.map(p => p && madeGeom(p)) }))); } return fcache.get(k); }
-const legIK = (b, l, hx, hy, hz, fx, fy, fz) => { const dx = fx - hx, dy = fy - hy, dz = fz - hz, L = b.L, d = min(hypot(dx, dy, dz), L * 1.995), yaw = atan2(dx, dz + 1e-6), flat = hypot(dx, dz), base = atan2(flat, -dy), k = Math.acos(clamp(d / (2 * L), -1, 1)) * (l.z > 0 ? 1 : 1); l.up.position.set(hx, hy, hz); l.up.rotation.set(-(base + k), yaw, 0); const kx = hx + sin(yaw) * sin(base + k) * L, ky = hy - cos(base + k) * L, kz = hz + cos(yaw) * sin(base + k) * L; l.lo.position.set(kx, ky, kz); l.lo.rotation.set(-(base - k), yaw, 0); };
+const legIK = (b, l, hx, hy, hz, fx, fy, fz) => { const dx = fx - hx, dy = fy - hy, dz = fz - hz, L = b.L, d = min(hypot(dx, dy, dz), L * 1.995), yaw = atan2(dx, dz + 1e-6), flat = hypot(dx, dz), base = atan2(flat, -dy), k = Math.acos(clamp(d / (2 * L), -1, 1)) * (l.z > 0 ? 1 : -1); l.up.position.set(hx, hy, hz); l.up.rotation.set(-(base + k), yaw, 0); const kx = hx + sin(yaw) * sin(base + k) * L, ky = hy - cos(base + k) * L, kz = hz + cos(yaw) * sin(base + k) * L; l.lo.position.set(kx, ky, kz); l.lo.rotation.set(-(base - k), yaw, 0); };
 async function gatherHerds() {
   if ((herdT -= dt) > 0 || !playing || travelling) return; herdT = 4;
   for (let i = herds.length; i--;) { const h = herds[i]; if (hypot(h.x - me.x, h.z - me.z) > 420) { h.all.forEach(b => { drop(b.g); beasts.splice(beasts.indexOf(b), 1); }); herds.splice(i, 1); } }
@@ -64,7 +64,7 @@ async function gatherHerds() {
   for (let i = 0; i < f.count; i++) { const a = random() * 6.28, d = sqrt(random()) * (4 + f.size * 2.2) * sqrt(f.count / 4); h.all.push(beast(f, h, spot.x + sin(a) * d, spot.z + cos(a) * d, i)); }
 }
 function beast(f, h, x, z, i) {
-  const own = oneAnimal(f, i), k = f.size * own.k, node = (order = 'YXZ') => { const o = new THREE.Object3D(); o.rotation.order = order; return o; }, g = node(), body = node(), head = node(), crown = node(), L = f.leg * k * .535 * own.leg, legs = []; g.matrixWorldAutoUpdate = false;
+  const own = oneAnimal(f, i), k = f.size * own.k, node = (order = 'YXZ') => { const o = new THREE.Object3D(); o.rotation.order = order; return o; }, g = node(), body = node(), head = node(), crown = node(), L = f.leg * k * .515 * own.leg, legs = []; g.matrixWorldAutoUpdate = false;
   body.scale.set(k * own.wide, k * own.deep, k * own.long); head.scale.setScalar(k * own.head); crown.scale.setScalar(own.horn); crown.position.set(0, f.crown[0], f.crown[1]); head.add(crown); g.add(body, head);
   for (const [hx, hz, ph] of f.hips) { const up = node(), lo = node(); up.scale.set(k * own.stout, L, k * own.stout); lo.scale.copy(up.scale); g.add(up, lo); legs.push({ up, lo, hx: hx * k * own.wide, hz: hz * k * own.long, ph, z: hz }); }
   put(g, x, 0, z); const pieces = [[body], legs.map(l => l.up), legs.map(l => l.lo), [head], f.horned && own.horn > .01 ? [crown] : []];

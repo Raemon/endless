@@ -1,6 +1,6 @@
 //! The generator. Everything in the world comes from here as plain buffers; the page only draws it.
 pub mod creatures; pub mod fauna; pub mod flora; pub mod grow; pub mod habit; pub mod kit; pub mod laws; pub mod mesh; pub mod noise; pub mod people; pub mod puzzle; pub mod rocks; pub mod sites; pub mod spray; pub mod tex; pub mod tools; pub mod words; pub mod world;
-use mesh::{lerp, norm};
+use mesh::norm;
 use noise::*;
 use std::fmt::Write;
 use world::*;

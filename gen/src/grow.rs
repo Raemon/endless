@@ -11,7 +11,7 @@ Plan {
     tall, girth, taper, flare, swell, bend, wind, coil, turns, stems, splay, roots, // the stem: how it thins, swells, leans, wanders, winds, how many there are
     clear, lead, limbs, whorl, turn, open, close, reach, low, high, rise, sag, kink, // limbs: from where to where, how many, how set, and the outline they fill
     boughs, bough_open, bough, flat, twigs, // shoots off the limbs, and off those
-    cards, card, spread, hang, // sprays at the ends
+    cards, card, spread, hang, sweep, // sprays at the ends, or with `sweep` as long as the limb and all along it
 } }
 
 /// What a shoot ends in.
@@ -63,8 +63,8 @@ pub struct Dress { pub leaf: V3, pub leaf2: V3, pub bark: V3, pub flower: V3, pu
 
 /// Fewer limbs, and fewer sprays on each, for a kind that would have too many to draw.
 fn within(mut p: Plan, tip: Tip) -> Plan {
-    let ends = match tip { Tip::Frond => 8., Tip::Cap => 60., Tip::Lantern => 45., _ => 2.2 }; let last = |p: &Plan| p.cards * ends + 5.; let cost = |p: &Plan| p.stems.max(1.) * (110. + p.limbs * (18. + if p.boughs >= 0.5 { (p.boughs + 1.) * (last(p) + 6.) } else { last(p) }));
-    for _ in 0..40 { if cost(&p) < 1250. { break; } p.limbs *= 0.93; p.cards = (p.cards * 0.95).max(p.cards.min(2.6)); p.boughs *= 0.97; if p.stems > 1. { p.stems = (p.stems * 0.95).max(2.); } } p
+    let ends = match tip { Tip::Frond => 8., Tip::Cap => 60., Tip::Lantern => 45., _ => 2.2 }; let last = |p: &Plan| p.cards * ends + 5.; let cost = |p: &Plan| p.stems.max(1.) * (110. + p.limbs * (18. + if p.sweep >= 0.5 { p.cards * 4. } else if p.boughs >= 0.5 { (p.boughs + 1.) * (last(p) + 2.) } else { last(p) }));
+    for _ in 0..40 { if cost(&p) < 1750. { break; } p.limbs *= 0.93; p.cards = (p.cards * 0.95).max(p.cards.min(2.6)); p.boughs *= 0.97; if p.stems > 1. { p.stems = (p.stems * 0.95).max(2.); } } p
 }
 
 /// One plant, growing.
@@ -107,10 +107,10 @@ impl<'a> Growth<'a> {
     }
     /// The rule itself.
     fn shoot(&mut self, from: V3, dir: V3, l: f32, rad: f32, order: usize, seed: f32) {
-        let p = self.p; let n = match order { 1 => if p.boughs >= 0.5 { 4 } else { 2 }, _ => if l > 1.3 { 2 } else { 1 } }; let (mut q, mut d) = (from, dir); let mut pts = vec![from]; let ease = 1. / order as f32;
+        let p = self.p; let n = match order { 1 => if p.boughs >= 0.5 { 3 } else { 2 }, _ => if l > 2.4 { 2 } else { 1 } }; let (mut q, mut d) = (from, dir); let mut pts = vec![from]; let ease = 1. / order as f32;
         for k in 0..n { let t = k as f32 / n as f32; let w = any(&mut self.g); d = norm(add(d, add([0., (p.rise * (0.4 + t) - p.sag * (1. - 0.3 * t)) * ease * 1.4 / n as f32, 0.], mul(w, p.kink * 0.9 / n as f32)))); q = add(q, mul(d, l / n as f32)); pts.push(q); }
         let r: Vec<f32> = (0..=n).map(|k| rad * mix(1., 0.22, k as f32 / n as f32)).collect();
-        if rad > 0.004 { self.bark(); self.m.tube(&pts, &r, if rad > 0.09 { 6 } else if rad > 0.045 { 4 } else { 3 }, 0.25); }
+        if rad > if p.sweep >= 0.5 { 0.03 } else { 0.006 } { self.bark(); self.m.tube(&pts, &r, if rad > 0.09 { 6 } else if rad > 0.045 { 4 } else { 3 }, 0.25); }
         let last = if p.twigs >= 0.5 { 3 } else if p.boughs >= 0.5 { 2 } else { 1 };
         let at = |t: f32| { let u = (t * n as f32).clamp(0., n as f32 - 0.001); let k = u as usize; (lerp(pts[k], pts[k + 1], u - k as f32), norm(sub(pts[k + 1], pts[k]))) };
         if order >= last { let (_, d) = at(1.); self.tips(&pts, d, seed); return; }
@@ -124,10 +124,17 @@ impl<'a> Growth<'a> {
     /// Whatever grows along the last shoots.
     fn tips(&mut self, pts: &[V3], end: V3, seed: f32) {
         let p = self.p; let e = pts[pts.len() - 1]; if self.dress.tip != Tip::Spray { self.tip(e, end, seed, false); return; }
+        if p.sweep >= 0.5 { self.swept(pts, end); return; }
         let n = p.cards.round().max(1.) as usize; let size = p.card * self.h;
         for i in 0..n { let t = if n == 1 { 1. } else { mix(0.22, 1., i as f32 / (n - 1) as f32) }; let u = t * (pts.len() - 1) as f32; let k = (u as usize).min(pts.len() - 2); let q = lerp(pts[k], pts[k + 1], u - k as f32); let d = norm(sub(pts[k + 1], pts[k]));
             let d = tipped(d, self.side(d, i, seed * 3. + i as f32 * 2.4), if i == n - 1 { 0.1 } else { p.spread }); let z = size * self.g.r(0.76, 1.22); self.spray(q, norm(add(d, [0., -p.hang, 0.])), z, p.flat); }
         if self.g.yes(self.dress.blossom) { let d = norm(add(end, mul(any(&mut self.g), 0.5))); let z = size * 0.3; let s = mul(norm(cross(d, any(&mut self.g))), z * 0.75); self.m.c = self.dress.leaf2; self.m.d = mul(self.dress.flower, self.g.r(0.85, 1.15)); self.m.k = 0.; self.m.strip(&[e, add(e, mul(d, z * 1.5))], &[s, s], spray::HEAD, false, 0.5); }
+    }
+    /// Sprays as long as the limb itself, lying along it and rolled about it, so that a limb is clothed from end to end.
+    fn swept(&mut self, pts: &[V3], end: V3) {
+        let p = self.p; let n = p.cards.round().max(1.) as usize; let (from, last) = (pts[0], pts[pts.len() - 1]); let l = len(sub(last, from)); let flat = level(end); let up = cross(flat, end);
+        for i in 0..n { let a = if n == 1 { 0. } else { (i as f32 / (n - 1) as f32 - 0.5) * p.spread * 2. } + self.g.r(-0.2, 0.2); let size = l * self.g.r(1.05, 1.3); let side = norm(add(mul(flat, a.cos()), mul(up, a.sin()))); let mid = lerp(from, last, 0.5);
+            let tip = add(last, add(mul(end, size - l), [0., -p.hang * l * 0.25, 0.])); let line = [lerp(from, mid, 0.05), add(pts[pts.len() / 2], mul(end, (size - l) * 0.4)), tip]; self.tint(lerp(mid, last, 0.5)); let w = mul(side, size * 0.3125); let flip = self.g.yes(0.5); self.m.strip(&line, &[w; 3], spray::SPRAY, flip, 0.3); }
     }
     fn tint(&mut self, q: V3) { let (a, b) = (self.dress.leaf, self.dress.leaf2); let out = (len(sub(q, self.heart)) / (self.h * 0.5)).min(1.); let k = self.g.f(); self.m.c = mul(lerp(a, b, k * k), 0.62 + 0.5 * out); self.m.d = self.dress.flower; self.m.k = self.dress.glow; self.m.mid = lerp(self.heart, q, 0.45); self.m.squash = 1.1; }
     fn spray(&mut self, q: V3, d: V3, size: f32, flat: f32) {
