@@ -4,7 +4,7 @@ const V = (x = 0, y = 0, z = 0) => ({ value: new Vector3(x, y, z) }), F = x => (
 const U = { // shared by every material
   uTime: F(0), uSun: V(0, 1, 0), uLamp: V(0, 1, 0), uLit: K(), uSunC: K(), uSkyZ: K(), uSkyH: K(), uAmbU: K(), uAmbD: K(), uNight: F(0), uDay: F(1),
   uFog: F(1 / 4200), uMist: F(0), uMistY: F(0), uCover: F(.35), uRain: F(0), uWet: F(0), uFrost: F(0), uWind: { value: new Vector2(1, 0) }, uGust: F(.4), uDrift: { value: new Vector2() }, uFlash: F(0), uOpen: F(1), uTexel: F(1 / 2048), uSoft: F(1), // of the shadow maps: one of their pixels, and how many to blur over
-  uMe: V(), uSize: F(1), /* the ground's textures repeat from uOrg mod 3072, so every repeat in metres must divide 3072 */ uOrg: { value: new Vector2() }, uTex: F(null), uLeaf: F(null), uPatchA: F(null), uPatchB: F(null), uPatch: { value: new Vector4(0, 0, 2, 96) },
+  uMe: V(), uSize: F(1), /* 1 when they are under a roof, where no grass comes up through the floor */ uRoofed: F(0), /* the ground's textures repeat from uOrg mod 3072, so every repeat in metres must divide 3072 */ uOrg: { value: new Vector2() }, uTex: F(null), uLeaf: F(null), uPatchA: F(null), uPatchB: F(null), uPatch: { value: new Vector4(0, 0, 2, 96) },
   uMoon: V(0, 1, 0), uWater: K(), uPrev: F(null), uPrevD: F(null), uView: { value: new Matrix4() }, uProj: { value: new Matrix4() }, uIProj: { value: new Matrix4() }, uStars: F(0), uBow: F(0), uRing: { value: new Vector4(0, 0, -1, 0) },
   uTurf: K(), uDry: K(), uLp: { value: Array.from({ length: 6 }, () => new Vector4(0, -999, 0, 0)) }, uLc: { value: Array.from({ length: 6 }, () => new Color(1, .6, .3)) },
 };
@@ -238,10 +238,10 @@ function makeGrass(tall, wide) {
   const g = new THREE.InstancedBufferGeometry(), y = [0, .3, .62], w = [1, .86, .56], p = []; y.forEach((v, i) => p.push(-w[i], v, 0, w[i], v, 0)); p.push(0, 1, 0);
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Array(7).fill([0, 1, 0]).flat(), 3)); g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]);
   const uSpan = { value: new Vector4(1, tall, wide, 0) }, m = matter('grass', { side: 2, u: { uSpan },
-    head: `attribute vec4 off; varying vec3 vC,vN; varying float vY; uniform vec4 uSpan; uniform float uTime,uGust,uSize; uniform vec2 uWind,uOrg; uniform vec3 uMe; ${MAP_V}`,
+    head: `attribute vec4 off; varying vec3 vC,vN; varying float vY; uniform vec4 uSpan; uniform float uTime,uGust,uSize; uniform vec2 uWind,uOrg; uniform vec3 uMe; uniform float uRoofed; ${MAP_V}`,
     vert: /* glsl */`{ float L=uSpan.x; vec2 b=off.xy*L-mod(uOrg,L); vec2 p=b+L*floor((uMe.xz-b)/L+.5); vec2 f; vec4 c=cellOf(p,f); vC=vec3(0.); vN=vec3(0.,1.,0.); vY=position.y; transformed=vec3(p.x,-9000.,p.y);
       if(c.x>=0.&&c.y>=0.&&c.z<uPatch.w&&c.w<uPatch.w){ vec4 A=tri(uPatchA,c,f),B=tri(uPatchB,c,f); float rr=distance(p,uMe.xz);
-        float d=A.y*smoothstep(L*.5,L*.36,rr)*smoothstep(uSpan.w*.55,uSpan.w+.01,rr); float keep=smoothstep(off.z-.1,off.z+.1,d*1.55);
+        float d=A.y*mix(1.,smoothstep(7.,12.,rr),uRoofed)*smoothstep(L*.5,L*.36,rr)*smoothstep(uSpan.w*.55,uSpan.w+.01,rr); float keep=smoothstep(off.z-.1,off.z+.1,d*1.55);
         if(keep>.02){ float cl=fract(sin(dot(floor(p/1.7),vec2(12.9,78.2)))*43758.5); float h=uSpan.y*B.w*(.5+off.w*.75)*(.75+.5*cl)*keep; float an=off.z*43.+cl*2.; vec2 s=vec2(cos(an),sin(an)); float y=position.y;
           float front=dot(p,uWind)*.11-uTime*2.2; float gu=uGust*(.5+.5*sin(front)+.35*sin(front*2.3+cl*5.)); vec2 bend=uWind*gu*.75+vec2(s.y,-s.x)*(.2+.55*off.w)+vec2(sin(uTime*3.+off.w*40.),cos(uTime*2.6+off.z*50.))*.07*uGust;
           vec2 a=p-uMe.xz; float q=length(a); bend+=a/max(q,.05)*smoothstep(.9*uSize,.1,q)*1.5; float bl=min(length(bend),1.5);

@@ -42,13 +42,13 @@ function holdParcel() {
 }
 async function layDown(id, x, y, z) { const m = await giftMesh(id), h = { act: 'take', d: id, r: 3.4, x, y: y + .9, z }, t = tempAdd(m, x, y + .9, z, 900, () => { m.rotation.y += dt * .8; m.position.y = y + .9 + sin(time * 1.6) * .08; }); t.what = ['', GIFT[id][0]]; t.hot = h; h.temp = t; return t; }
 /** Something they do not have yet, if there is anything. */
-const reward = (x, y, z) => { const free = GIFT.map((_, i) => i).filter(i => !has(i)); if (free.length) layDown(pick(free), x, y, z); };
+const reward = (x, y, z, seed) => { const free = GIFT.map((_, i) => i).filter(i => !has(i)); if (free.length) layDown(free[abs(seed) % free.length], x, y, z); };
 const setDown = () => { const id = bag.items.splice(bag.at, 1)[0]; bag.at = max(0, min(bag.at, bag.items.length - 1)); layDown(id, me.x + sin(me.yaw) * .5, me.y - .1, me.z + cos(me.yaw) * .5); };
 function take(h) {
   if (full()) { if (!bag.items.length) { refuse(); return; } setDown(); }
   bag.items.push(h.d); bag.at = bag.items.length - 1; Snd.note(5, .2, .4, 1); Snd.note(9, .16, .4, 1, .1); if (h.temp) tempKill(h.temp); else gone(h); show();
 }
-const mark = h => h.site.key + h.act + h.p.map(v => v.toFixed(1)), gone = h => { const s = h.site; opened.add(mark(h)); s.hots = s.hots.filter(q => q !== h); const m = nearestPart(s, h.act === 'wear' ? 'carrier' : 'gift', h.p); if (m) m.visible = false; };
+const mark = h => h.site.key + h.act + h.p.map(v => v.toFixed(1)), gone = h => { const s = h.site; opened.add(mark(h)); s.hots = s.hots.filter(q => q !== h); const m = nearestPart(s, h.act === 'wear' ? 'carrier' : 'gift', h.p); if (m) { m.visible = false; m.userData.gone = true; } };
 const nearestPart = (s, n, p) => (s.named[n] || []).reduce((a, m) => { const d = hypot(m.position.x - p[0], m.position.z - p[2], m.position.y - p[1]); return d < 1 && (!a || d < a.d) ? { m, d } : a; }, null)?.m;
 const gain = d => { const [, more, where] = WEAR[d], old = bag.worn[where]; return more - (old === null ? 0 : WEAR[old][1]); };
 function wear(h) { if (gain(h.d) <= 0) return; bag.worn[WEAR[h.d][2]] = h.d; gone(h); Snd.puff(700, .2, .3, 2); pips(); }
@@ -57,10 +57,9 @@ function useHand(down) {
   pulse = down; if (!down || cool > time) return; const id = inHand(); if (id === null || !GIFT[id][1]) return; cool = time + [0, 0, 0, .4, 2.2, 0, 5, 1][id]; const c = body.climber;
   if (id === 3) { if (c.mode === 'loco' && (c.onGround || me.ride)) { c.vel.y = 17.5; c.vel.x += -sin(me.yaw) * 9; c.vel.z += -cos(me.yaw) * 9; c.onGround = c.jumping = false; me.ride = null; me.sit = 0; Snd.puff(300, .2, .4, 1, 1500); Snd.note(7, .1); } else cool = 0; }
   if (id === 4) stalk();
-  if (id === 6) { Snd.note(9, .26, 0, 1); Snd.note(12, .12, 0, 1, .3); wave(me.x, me.z, .5); let n = 0; for (const s of sites.values()) if (!s.wait && !s.done && secret(s) && hypot(s.x - me.x, s.z - me.z) < 420) { n++; const [x, z] = secretAt(s); pillar(x, z, 9); Snd.note(5 + n * 2, .06, clamp((x - me.x) / 100, -1, 1), 1, .5 + n * .22); } if (!n) later(.6, refuse); }
+  if (id === 6) { Snd.note(9, .26, 0, 1); Snd.note(12, .12, 0, 1, .3); wave(me.x, me.z, .5); let n = 0; for (const s of sites.values()) if (!s.wait) for (const q of s.secrets) { const x = s.x + q.p[0], z = s.z + q.p[2]; if (q.done || n > 8 || hypot(x - me.x, z - me.z) > 420) continue; n++; pillar(x, z, 9); Snd.note(5 + n * 2, .06, clamp((x - me.x) / 100, -1, 1), 1, .5 + n * .22); } if (!n) later(.6, refuse); }
   if (id === 7) { if (bird || c.onGround) fly(); else cool = 0; }
 }
-const secret = s => ['Vault', 'Sky', 'Table', 'Mill', 'Relic'].includes(s.kind); const secretAt = s => s.kind === 'Table' ? [s.x + s.treasure[0], s.z + s.treasure[2]] : [s.x, s.z];
 function pillar(x, z, life, c = 0xffe6a0) { const g = new THREE.CylinderGeometry(.7, .7, 90, 10, 1, true); g.translate(0, 45, 0); const m = new THREE.Mesh(g, beamMat(c, 0)); tempAdd(m, x, surf(x, z), z, life, t => { m.material.uniforms.o.value = .55 * min(1, t.t * 2) * smooth(life, life - 2, t.t); }); }
 let stalks = [];
 async function stalk() {
@@ -73,7 +72,6 @@ async function stalk() {
 let bird = null;
 async function fly() { if (bird) { bird.t = 99; return; } const m = await giftMesh(7), d = { x: -sin(me.yaw), z: -cos(me.yaw) }; m.scale.setScalar(1); Snd.puff(700, .1, 1.2, 1, 2000); bird = { x: me.x, y: me.y + 2, z: me.z, yaw: me.yaw, t: 0, d, m: put(m, me.x, me.y + 2, me.z) }; }
 let waveNow = null; function wave(x, z, s) { waveNow = { x, z, t: 0, s }; }
-function solve(s, x, z) { if (s.done) return; s.done = true; opened.add(s.key); Snd.chord(); wave(x, z, .8); s.solvedAt = time; const a = me.yaw; if (!s.door) reward(x + sin(a) * 1.6, groundH(x, z), z + cos(a) * 1.6); finishLook(s); }
 
 /* ---- Errands ---- */
 let job = null, person = null, jobT = 0, aimAt = null;
@@ -89,7 +87,7 @@ async function waitHere(s, j) {
   const t = tempAdd(m, x, y, z, 1e9, t => { m.rotation.y = atan2(me.x - x, me.z - z); m.position.y = y + abs(sin(time * 5)) * .12 * smooth(26, 8, hypot(me.x - x, me.z - z)) * (j.done ? 0 : 1); if (j.done && hypot(me.x - x, me.z - z) > 160) t.t = 2e9; }); t.end = () => { if (!j.done) j.met = false; if (person === t) person = null; }; t.what = ['person', 'waiting']; person = t; t.hot = { act: 'deliver', r: 3.6, x, y: y + 1.3, z, temp: t, s, job: j };
 }
 async function deliver(h) {
-  const j = h.job, t = h.temp; j.done = true; if (j.from) opened.add(j.from + 'sent'); if (job === j) job = null; jobT = 0; pips(); Snd.chord(1); wave(h.x, h.z, .6); const a = me.yaw; reward(h.x - cos(a) * 3, h.y - 1.3, h.z + sin(a) * 3);
+  const j = h.job, t = h.temp; j.done = true; if (j.from) opened.add(j.from + 'sent'); if (job === j) job = null; jobT = 0; pips(); Snd.chord(1); wave(h.x, h.z, .6); const a = me.yaw; reward(h.x - cos(a) * 3, h.y - 1.3, h.z + sin(a) * 3, h.s.seed);
   t.hot = null; t.what = ['person'];
   const box = (await creature(10, 1))[0]; for (const turn of [0, 1]) { const m = new THREE.Mesh(box, M.thing), sd = (turn ? 1 : -1), x = h.x + cos(a) * sd * 1.5 - sin(a) * .9, z = h.z - sin(a) * sd * 1.5 - cos(a) * .9, y = surf(x, z); m.castShadow = true; m.rotation.y = random() * 3; const b = tempAdd(m, x, y, z, 900, () => {}); b.what = ['wood', 'parcel']; b.hot = { act: 'errand', r: 3, x, y: y + .4, z, i: h.s.i, j: h.s.j, sd: abs(h.s.seed + 77) % 4e9, turn, temp: b }; errandOf(b.hot); }
 }
@@ -106,7 +104,7 @@ function light_() {
   U.uSkyZ.value.copy(zen); U.uSkyH.value.copy(hor); lit_.copy(pal[11]).lerp(low, smooth(.32, -.02, y) * .92).multiplyScalar(sun * (1 - .5 * smooth(.3, .02, y)) * (1 - .93 * smooth(.62, 1, c))); U.uSunC.value.copy(lit_);
   U.uMoon.value.set(-cos(a), .9 * -sin(a), .3).normalize(); const byMoon = y < -.03, my = U.uMoon.value.y, L = byMoon ? U.uMoon.value : S; if (byMoon) lit_.setRGB(.13, .17, .27).multiplyScalar(smooth(.03, .2, my) * smooth(-.03, -.12, y) * (1 - .8 * c)); else lit_.multiplyScalar(3.5); U.uLit.value.copy(lit_);
   U.uAmbU.value.copy(zen).multiplyScalar(.85).add(ca.copy(hor).multiplyScalar(.62)).add(ca.setRGB(.006, .008, .014)).multiplyScalar(1 + .55 * smooth(.6, 1, c)); U.uAmbD.value.copy(pal[0]).lerp(pal[2], .5).multiplyScalar(.9).multiply(ca.copy(U.uAmbU.value).add(lit_.multiplyScalar(.22))); U.uWater.value.copy(pal[12]);
-  const eye_ = me.under = mix(me.under || 0, indoors ? 1 : 0, 1 - exp(-dt * 1.6)); U.uTurf.value.copy(pal[0]); U.uDry.value.copy(pal[1]); Film.uC.ex.value = (1 + eye_ * mix(1.1, .1, night)) * mix(mix(1.05, 1.22, smooth(.5, 1, c)), 4.1, night) * (1 + .35 * dusk); Film.uC.tint.value.set(1 + .02 * dusk, 1, 1 - .02 * dusk + .06 * night); U.uFog.value = Q.haze * max(1, 2 ** (6 - Q.view)) / mix(5200, 3300, smooth(.2, .9, moodNow.m)) * (1 + .7 * smooth(.6, 1, c));
+  const eye_ = me.under = mix(me.under || 0, indoors ? 1 : 0, 1 - exp(-dt * 1.6)); U.uRoofed.value = eye_; U.uTurf.value.copy(pal[0]); U.uDry.value.copy(pal[1]); Film.uC.ex.value = (1 + eye_ * mix(1.1, .1, night)) * mix(mix(1.05, 1.22, smooth(.5, 1, c)), 4.1, night) * (1 + .35 * dusk); Film.uC.tint.value.set(1 + .02 * dusk, 1, 1 - .02 * dusk + .06 * night); U.uFog.value = Q.haze * max(1, 2 ** (6 - Q.view)) / mix(5200, 3300, smooth(.2, .9, moodNow.m)) * (1 + .7 * smooth(.6, 1, c));
   // near shadows move with you every frame; the wide ones are redrawn now and then
   shadeT++; lamps.forEach((l, i) => { if (!l.due && shadeT % [1, 4, 20][i] !== [0, 1, 7][i]) return; l.due = false; const r = span[i], tx = r * 2 * U.uTexel.value, d = v4.copy(L).setY(max(L.y, .07)).normalize(), fw = i === 2 ? 180 : r * .55; const px = me.x - org.x - sin(me.yaw) * fw, pz = me.z - org.z - cos(me.yaw) * fw, q = max(tx * 8, .5); l.target.position.set(round(px / q) * q, round(me.y / q) * q, round(pz / q) * q); l.position.copy(l.target.position).addScaledVector(d, i === 2 ? 1700 : 480); l.target.updateMatrixWorld(); l.shadow.needsUpdate = true; if (!i) { lampDir.copy(L); dim(L.y < .45); } }); U.uLamp.value.copy(lampDir).setY(max(lampDir.y, .07)).normalize();
 }
@@ -155,33 +153,37 @@ async function fallen() {
 /* ---- Looking ---- */
 let hot = null, best = null, nearest = 0; const dir = new Vector3();
 /** What each thing you can use has done to it, in a word. What the generator offers that is not here is passed over. */
-const VERB = { take: 'take', wear: 'wear', rest: 'rest', dial: 'turn', mirror: 'turn', gate: 'turn', push: 'push', errand: 'take', deliver: 'give', dig: 'dig' };
+const VERB = { take: 'take', wear: 'wear', rest: 'rest', work: 'turn', hear: 'touch', view: 'look', push: 'push', errand: 'take', deliver: 'give' };
 /** What using a thing would do now, or nothing. */
 function verbOf(h) {
-  const s = h.site; if (s?.done && (h.act === 'dial' || h.act === 'mirror' || h.act === 'dig')) return ''; if (h.act === 'take' && has(h.d) || h.act === 'wear' && gain(h.d) <= 0 || h.act === 'deliver' && job !== h.job) return '';
+  const s = h.site; if (h.by && !h.by.some(k => s.secrets[k].done) && !inSight(h, .1)) return ''; /* whoever got in some other way has got in */ if (h.act === 'work') return verbWork(s.secrets[h.s], h.d); if (h.act === 'view' && !s.sight) return ''; if (h.act === 'take' && has(h.d) || h.act === 'wear' && gain(h.d) <= 0 || h.act === 'deliver' && job !== h.job) return '';
   if (h.act === 'errand') { if (!errandOf(h) || s?.sent) return ''; return !job && full() ? 'full' : job ? 'swap' : 'take'; } if (h.act === 'take' && full()) return bag.items.length ? 'swap' : 'full'; return VERB[h.act];
 }
 const weigh = h => { if (!h || h.off) return; const dx = h.x - me.x, dy = h.y - me.y - me.eye * me.size, dz = h.z - me.z, d = hypot(dx, dy, dz); if (d > h.r * max(1, me.size * .6) + .4) return; const off = Math.acos(clamp((dx * dir.x + dy * dir.y + dz * dir.z) / d, -1, 1)) - min(.5, .55 / d); if (off < nearest) { nearest = off; best = h; } };
+/** Whether nothing solid stands between the eye and a thing, but for the last bit, `but` metres of it, which may be the thing itself. */
+const inSight = (h, but = .8) => { const x = me.x, y = me.y + me.eye * me.size, z = me.z, dx = h.x - x, dy = h.y - y, dz = h.z - z, l = hypot(dx, dy, dz); if (l < but + .1) return true; const k = 1 - but / l; return ground.raycast(x, y, z, dx * k, dy * k, dz * k) >= 1; };
 function look() {
-  best = null; nearest = .2; for (const s of sites.values()) if (s.hots && hypot(s.x - me.x, s.z - me.z) < 110) s.hots.forEach(weigh); for (const t of temp) weigh(t.hot); for (const b of boulders) weigh(b.hot);
+  best = null; nearest = .2; for (const s of sites.values()) if (s.hots && hypot(s.x - me.x, s.z - me.z) < 110) s.hots.forEach(weigh); for (const t of temp) weigh(t.hot); for (const b of boulders) weigh(b.hot); if (best?.site && !inSight(best)) best = null;
   if (best !== hot) { hot = best; labelT = 0; if (hot && playing) Snd.puff(1500, .012, .05, 4); } label();
 }
 
 function act() {
-  if (bird) { bird.t = 99; return; } const h = hot; if (!h) return; const s = h.site, n = s?.named;
+  if (bird) { bird.t = 99; return; } const h = hot; if (!h || !verbOf(h)) return; const s = h.site, n = s?.named;
   switch (h.act) {
     case 'take': if (!has(h.d)) take(h); break;
     case 'wear': wear(h); break;
     case 'rest': restAt(me.x, me.z); me.sit = .01; Snd.puff(300, .1, .8, 1); Snd.note(0, .1, 0, 2); break;
-    case 'dial': turnDial(s, h.d); break;
-    case 'mirror': turnMirror(s, h.d); break;
+    case 'work': workOn(s, h.s, h.d); break;
+    case 'hear': hear(s.secrets[h.s]); break;
+    case 'view': lookOut(s); break;
     case 'errand': { const e = errandOf(h); if (!e || s?.sent) break; if (!job && full()) { refuse(); break; } job = { i: e.i, j: e.j, from: s?.key }; jobT = 0; Snd.note(4, .15, 0, 0); Snd.note(8, .12, 0, 0, .12); pips(); if (s) { s.sent = true; n.parcel.forEach(m => { m.visible = false; }); } else { const o = temp.filter(t => t.hot?.act === 'errand'); o.forEach(tempKill); } break; }
     case 'deliver': if (job === h.job) deliver(h); break;
     case 'push': { const b = h.b, a = atan2(b.x - me.x, b.z - me.z); b.go = true; b.t = 0; b.vx = sin(a) * 1.7; b.vz = cos(a) * 1.7; Snd.puff(120, .3, .5, 1); break; }
-    case 'gate': turnGate(s, h.d); break;
-    case 'dig': if (!s.done) { Snd.puff(300, .25, .5); solve(s, h.x, h.z); h.off = true; } break;
   }
 }
+
+/** The glass has been left pointing at something: the eye follows, and a light stands there for a while. */
+function lookOut(s) { const [x, y, z] = s.sight, from = me.yaw, p0 = me.pitch, turn = angTo(from, atan2(me.x - x, me.z - z)), up = atan2(y + 12 - me.y - 1.6, hypot(x - me.x, z - me.z)) - p0, t0 = time; Snd.note(7, .1, 0, 2); pillar(x, z, 16); const swing = () => { const k = smooth(0, 1.1, time - t0); me.yaw = from + turn * k; me.pitch = p0 + up * k; if (k < 1) later(.001, swing); }; swing(); }
 
 /* ---- What places do on their own ---- */
 let dayT = 0;
@@ -195,8 +197,7 @@ function places() {
     n.gift?.forEach((m, i) => { m.rotation.y += dt * .7; m.position.y = m.userData.p.p[1] + sin(time * 1.5 + i) * .05; });
     n.flame?.forEach(m => { m.scale.set(1 + .12 * sin(time * 11), 1 + .16 * sin(time * 9.1), 1 + .12 * cos(time * 13)); m.rotation.y = time * 2; }); if (s.smoke) s.smoke.tick(14, 2.6, .3, .1); if (n.traveller) { n.traveller[0].rotation.z = sin(time * .8) * .02; if (d < 12 && random() < dt * 5) Snd.puff(1200 + random() * 2500, .03, .03, 6); }
     for (const q of s.people) { const x = s.x + q.m.position.x, z = s.z + q.m.position.z, e = hypot(me.x - x, me.z - z), to = e < 6 ? atan2(me.x - x, me.z - z) : q.ry + sin(time * .13 + q.ry * 9) * .7; q.m.rotation.y += angTo(q.m.rotation.y, to) * min(1, dt * 2.5); q.m.rotation.z = sin(time * .9 + q.ry * 5) * .015; }
-    if (s.works) waterworks(s, n); if (s.lock) lockLook(s, n); if (s.light) lightLook(s, n);
-    if (n.door) { s.fall = mix(s.fall || 0, s.done ? 1 : 0, 1 - exp(-dt * .9)); const m = n.door[0]; m.position.y = .12 - s.fall * 2.35; m.position.x = m.userData.p.p[0] + (s.fall > .02 && s.fall < .95 ? sin(time * 60) * .006 : 0); m.visible = s.fall < .985; }
+    secretsLook(s, d);
   }
   Snd.hum(near, pan);
 }
@@ -293,4 +294,4 @@ const lift = e => { if (drag && e.pointerType === 'mouse') { if (dragged < 5 && 
 const pad = (id, d, u) => { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); d(); }); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(k, () => u?.()); }; pad('pj', () => { key.Space = true; press.jump = true; }, () => { key.Space = false; }); pad('pe', act); pad('pd', () => { key.crouch = !key.crouch; press.crouch = key.crouch; }); pad('pc', sit); pad('pq', () => useHand(true), () => useHand(false)); pad('pr', nextItem);
 addEventListener('contextmenu', e => { if (playing) e.preventDefault(); });
 
-window.walk = { me, sites, tick, draw, travel, place, rehearse, frame, pause, resume, Q, KNOBS, PRESETS, choose, choosePreset, climbDown, later, bag, body, limb, ground, settle, press, key, act, take, show, pips, rest, turnDial, turnMirror, U, W, R, Film, scene, cam, nodes, beasts, herds, boulders, fires, temp, flocks: () => flocks, roost, dead, lightning, fire, alarm, kill, doing, solve, get time() { return time; }, get paused() { return paused; }, get playing() { return playing; }, get day() { return day; }, set day(v) { day = v; }, get hot() { return hot; }, get mood() { return moodNow; }, get job() { return job; }, get person() { return person; }, stream: now => { stream(now); Rocks.stream(now); }, rocks: Rocks, want: () => want.length + Rocks.left(), away: () => travelling || !!dying };
+window.walk = { me, sites, tick, draw, travel, place, rehearse, frame, pause, resume, Q, KNOBS, PRESETS, choose, choosePreset, climbDown, later, bag, body, limb, ground, settle, press, key, act, take, show, pips, rest, workOn, shadeTip, U, W, R, Film, scene, cam, nodes, beasts, herds, boulders, fires, temp, flocks: () => flocks, roost, dead, lightning, fire, alarm, kill, doing, solve, get time() { return time; }, get paused() { return paused; }, get playing() { return playing; }, get day() { return day; }, set day(v) { day = v; }, get hot() { return hot; }, get mood() { return moodNow; }, get job() { return job; }, get person() { return person; }, stream: now => { stream(now); Rocks.stream(now); }, rocks: Rocks, want: () => want.length + Rocks.left(), away: () => travelling || !!dying };

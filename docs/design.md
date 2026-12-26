@@ -22,7 +22,7 @@ Questions asked while building, and what was decided. If you disagree with an an
 
 **What should a rolled world change?** Things you notice from the first hill: relief, cliffs, warmth, wet, sea, how many people, how old, how strange. All are in the address, so a world can be shared. (`laws.rs`)
 
-**Do puzzles belong?** Each is a working part of its place: a mill's sluices, a barrow's wheels, an observatory's mirrors. The last two come from a generator that makes candidates at random and solves them by search. Wheels are scored on how often the right move looks wrong, mirrors on how few settings work, and the best of many is kept. None needs a word of explanation, and none blocks a road. (`puzzle.rs`)
+**Do puzzles belong?** Each shuts a door that somebody had a reason to shut, or a stone laid over something. None needs a word of explanation, and none blocks a road or anything one must have. See "How the world keeps its secrets", below. (`puzzle.rs`, `tricks.rs`)
 
 **Why does nothing speak?** Writing that explains a world makes it feel smaller. What a player must know is shown: a dot that grows, a mark where a hand would hold, a parcel in the arm, an arrow, a sound that refuses. The one line of text is an inspector, like a debugger's: material, piece, distance, name. It finds what it names by running a ray against what is already loaded, ten times a second, and never asks the generator. (`label.js`)
 
@@ -68,8 +68,34 @@ pitch by town = 0.5..1.25 | 1* ?cold 1.0..1.5
 
 To add a kind of building, add a way to `house_plan`, and draw it with `cargo run --release --example look -- a.ppm Town 1,2,3 1`. To add a word that draws something new, add it to `VOCABULARY` and `Maker::word_` in `grow.rs`.
 
-**What is not in the grammar?** What has to be worked out rather than chosen. Which walls two rooms share, where a door can go, stairs that fit and leave headroom, and a place for a table that blocks nobody (`plan.rs`, `room.rs`): each is tried and checked, and thought out again if it shuts anything in. And what the years did: fire, siege stones, bricked-up doors (`town.rs`, `house.rs`).
+**What is not in the grammar?** Besides the few fixed things listed at the end, what has to be worked out rather than chosen. Which walls two rooms share, where a door can go, stairs that fit and leave headroom, and a place for a table that blocks nobody (`plan.rs`, `room.rs`): each is tried and checked, and thought out again if it shuts anything in. And what the years did: fire, siege stones, bricked-up doors (`town.rs`, `house.rs`).
 
 **How is a wall climbable?** About one stone to each square metre stands out far enough to hold, spread evenly. Those stones, and all that dresses a front, are for hands only, and never catch somebody falling. (`Kit::wall`)
 
 **How does the page know what a thing is?** Each block carries the number of its name, and the place's JSON lists the names as `pieces`: the rules that led to it, as `house/wing/roof/ridge`.
+
+## How the world keeps its secrets
+
+This follows [Designing for a Sense of Mystery and Wonder](https://blog.runevision.com/2021/02/designing-for-sense-of-mystery-and.html): mystery is not knowing what one will find, and it dies as soon as the world can be read as a system.
+
+**What is a secret?** Three things chosen apart: something shut (a door in a building, a slab, a cairn, a bank of earth), what opens it, and what is behind. `trick`, `bench_trick` and `loose_trick` in the grammar say what opens things, `outcome` and `loose_outcome` what is there. They are marked `by nobody`, which means that no people bends them, so knowing a people tells you nothing. Any opens any, and hides any: gifts and bags, but also somebody's home, another way out, a glass left pointing at some other place, a parcel to carry, water that runs again, lamps that light down the road, a spring to rest at, a room with a history, or a chest somebody else got to first.
+
+**Why is it not a lottery?** It is all settled by the seed. What you learn about a place stays true of that place, today and in a saved game. (`sites.rs`)
+
+**How can a place not say what it is?** What a place is for (`vault`, `sky`, `holy`, `great` …) only leans on the choices. All draw on the same forms, under `place:`: mounds, towers, courts, rings of stone, causeways, and on the same buildings, under `stands`. The label names what can be seen, never the purpose. A farm may have a mound behind it, or a stretch of wall in its barn that is not quite the colour of the rest.
+
+**What must stay plain?** How to act. The dot grows, the label says what the thing under it is and what a hand would do to it. What a puzzle wants is shown in the place: a picture whole on one wall and in pieces on another, bells drawn in the order they are struck, a plate of the same shape and colour with the marks to count, a balance that leans.
+
+**How is a puzzle added?** Give it `Works` in `puzzle.rs`: where it starts, what a knob does, when it is done. `prove` goes through every state one can get into, gives the fewest moves, and says if any state is a trap. Build it in `tricks.rs`, saying how much room it takes and what clues it needs; the building finds room for both where one can get to before the door opens. Act it out in `WORK` in `site/puzzles.js`. Then give it a weight in the grammar.
+
+**How is an outcome added?** Write a rule `found_…` for a room and `lies_…` for out of doors, and name it in `outcome` and `loose_outcome`. `find` in any rule asks for something to be found there; `after` holds back whatever follows it until the place's secret is done, and `until` takes it away, so a bridge, a fountain or a row of lamps needs nothing but the grammar.
+
+**How is there anything underground, when the ground is one surface?** There is not. Rooms stand on the ground like any others, and a body tagged `buried` has earth or stone heaped against and over it, in steps, with a cutting to every door. So a barrow is a house with a plan of its own, and a stepped pyramid is a barrow heaped in stone. (`House::heap`)
+
+**How do inside and outside meet?** A room behind a shut door may have another door that opens only from inside. Town walls have such doors too, or a few stones that can be pushed. Houses may have a back door. Towers and mounds can be got on to from outside.
+
+**When is a pattern broken?** Some two and a half kilometres from home and further, in about one place in sixteen: the Makers' own hand in an ordinary farm, a place built for somebody half as big again, one where nothing is shut that should be. `breaks` in the grammar says how often.
+
+**How do we know?** `cargo test --release --test places -- --nocapture` prints which outcome came of which curiosity, which form was which kind, how well the best guess does, and how many places have more than one way in, and fails if any of it slips. It also walks, and climbs, to everything that can be used in some hundreds of places.
+
+**What is still fixed by hand?** The beacon a walk begins at, the table with the land carved on it, hot springs, the shapes of bags, gifts and the moving parts of puzzles, and what the years do to a town. A place has one parcel at most, because the page keeps count by the place.

@@ -13,12 +13,12 @@ pub enum Edge { Free, Flush, Into }
 #[derive(Clone, Copy)]
 struct Leg { s0: f32, s1: f32, y0: f32, y1: f32, wall: bool }
 #[derive(Default, Clone)]
-pub struct Shape { legs: Vec<(f32, f32)>, eave: f32, hip: f32, tile: f32, steps: bool, shed: bool, dome: bool, pub terrace: bool, gable_steps: f32, dormers: usize }
+pub struct Shape { legs: Vec<(f32, f32)>, eave: f32, hip: f32, tile: f32, steps: bool, shed: bool, dome: bool, pub terrace: bool, gable_steps: f32, dormers: usize, /** cloth over poles */ sheet: bool }
 
 impl Shape {
     pub fn read(calls: &[Call]) -> Shape {
         let mut s = Shape { tile: 0.42, ..Default::default() };
-        for c in calls { let a = c.args; match c.word { "leg" => s.legs.push((a[0], a[1])), "lift" => s.legs.push((-a[0], 0.)), "eave" => s.eave = a[0], "hip" => s.hip = a[0], "tiles" => s.tile = a[0], "steps" => s.steps = true, "shed" => s.shed = true, "dome" => s.dome = true, "terrace" => s.terrace = true, "gable_steps" => s.gable_steps = a[0], "dormers" => s.dormers = a[0] as usize, _ => {} } }
+        for c in calls { let a = c.args; match c.word { "leg" => s.legs.push((a[0], a[1])), "lift" => s.legs.push((-a[0], 0.)), "eave" => s.eave = a[0], "hip" => s.hip = a[0], "tiles" => s.tile = a[0], "steps" => s.steps = true, "shed" => s.shed = true, "dome" => s.dome = true, "terrace" => s.terrace = true, "sheet" => s.sheet = true, "gable_steps" => s.gable_steps = a[0], "dormers" => s.dormers = a[0] as usize, _ => {} } }
         if s.legs.is_empty() { s.legs.push((0.6, 1.)); }
         s
     }
@@ -47,6 +47,7 @@ pub fn small(m: &mut Maker, at: Space, pen: Pen) {
 
 /// Lays a roof. Gives the height of its top.
 pub fn cover(m: &mut Maker, pen: Pen, shape: &Shape, at: Site) -> f32 {
+    if shape.sheet { let was = m.look.clone(); (m.look.roofm, m.look.roofc) = (CLOTH, was.paint); let top = cover(m, pen, &Shape { sheet: false, ..shape.clone() }, at); m.look = was; return top; }
     let pen = m.named(pen, "roof");
     if shape.terrace { return terrace(m, pen, &at); }
     if shape.dome && !shape.shed { return domes(m, pen, shape, &at); }
@@ -67,8 +68,7 @@ fn domes(m: &mut Maker, pen: Pen, shape: &Shape, at: &Site) -> f32 {
         for l in shape.legs(half, at.most) {
             let k = (((l.y1 - l.y0) / 0.42).max((l.s1 - l.s0) / 0.42).ceil() as usize).max(1);
             for j in 0..k { let f = |t: f32| (half - mix(l.s0, l.s1, t), at.y + mix(l.y0, l.y1, t)); let ((r0, y0), (r1, y1)) = (f(j as f32 / k as f32), f((j + 1) as f32 / k as f32)); let r = (r0 + r1) / 2.; if r < 0.05 || y1 - y0 < 0.02 { continue; }
-                covering(m, p, l.wall, c[0], c[2]); for a in [0., 0.7854] { m.k.stand(c[0], y0, c[2], r, y1 - y0, r); if a > 0. { m.k.how(AIR).turn(0, a); } } }
-            top = top.max(at.y + l.y1);
+                covering(m, p, l.wall, c[0], c[2]); for a in [0., 0.7854] { m.k.stand(c[0], y0, c[2], r, y1 - y0, r); if a > 0. { m.k.how(AIR).turn(0, a); } } top = top.max(y1); }
         }
         m.grow("finial", Space { o: [c[0] - 0.2, top, c[2] - 0.2], q: 0, w: 0.4, h: 1.4, d: 0.4 }, pen);
     }
@@ -81,13 +81,21 @@ fn covering(m: &mut Maker, pen: Pen, wall: bool, x: f32, z: f32) -> bool {
     m.decay.ruin <= 0. || m.decay.stands(x, z) > m.decay.tall
 }
 
+/// How wide a stretch of a ruined roof falls or stays as one.
+const CELL: f32 = 1.4;
+/// Whether everything under a stretch of roof still stands, from its wall up to `s` metres in.
+fn hangs(m: &Maker, p: &Space, u: f32, s: f32) -> bool { let u = u.clamp(0.1, (p.w - 0.1).max(0.1)); (0..=(s.max(0.) / 0.4) as usize + 1).all(|k| { let c = p.at(u, 0., -(k as f32 * 0.4).min(s.max(0.1))); m.decay.stands(c[0], c[2]) > m.decay.tall }) }
+
 /// One row of tiles or stones over the wall `p`, from u0 to u1 along it and s0 to s1 in from it, rising from y0 to y1.
 fn row(m: &mut Maker, pen: Pen, p: &Space, (u0, u1): (f32, f32), l: Leg, steps: bool) {
     if u1 - u0 < 0.05 { return; }
-    let cells = if m.decay.ruin > 0. { ((u1 - u0) / 1.4).ceil() as usize } else { 1 }; let thick = match m.look.roofm { THATCH => 0.17, STONE => 0.075, _ => 0.05 }; let (run, rise) = (l.s1 - l.s0, l.y1 - l.y0); let slope = rise.atan2(run); let len = run.hypot(rise) * 0.56;
-    for i in 0..cells {
-        let w = (u1 - u0) / cells as f32; let a = u0 + i as f32 * w; let sm = (l.s0 + l.s1) / 2.; let c = p.at(a + w / 2., (l.y0 + l.y1) / 2., -sm);
-        if !covering(m, pen, false, c[0], c[2]) { continue; }
+    let ruined = m.decay.ruin > 0.; let thick = match m.look.roofm { THATCH => 0.17, STONE => 0.075, _ => 0.05 }; let (run, rise) = (l.s1 - l.s0, l.y1 - l.y0); let slope = rise.atan2(run); let len = run.hypot(rise) * 0.56;
+    // in a ruin the same stretches fall in every row, so that whatever is left still reaches down to its wall
+    let (from, to) = if ruined { ((u0 / CELL).floor() as i32, (u1 / CELL).ceil() as i32) } else { (0, 1) };
+    for i in from..to {
+        let (a, b) = if ruined { (u0.max(i as f32 * CELL), u1.min((i + 1) as f32 * CELL)) } else { (u0, u1) }; let w = b - a; if w < if ruined { 0.4 } else { 0.05 } { continue; }
+        let sm = (l.s0 + l.s1) / 2.; let c = p.at(a + w / 2., (l.y0 + l.y1) / 2., -sm); if ruined && !hangs(m, p, (i as f32 + 0.5) * CELL, l.s1) { continue; }
+        covering(m, pen, false, c[0], c[2]);
         let deep = p.q % 2 == 0; // the slope runs along z
         if steps { let e = p.at(a, l.y0 - 0.12, -l.s0 + 0.04); let f = p.at(a + w, l.y1 + 0.02, -l.s1 - 0.1); m.k.span(e, f); continue; }
         let h = if deep { [w / 2., thick, len] } else { [len, thick, w / 2.] }; let c = [c[0], c[1] + thick * 0.4, c[2]];
@@ -103,7 +111,7 @@ fn plane(m: &mut Maker, pen: Pen, shape: &Shape, legs: &[Leg], at: &Site, q: usi
     let mut all = vec![]; if eave > 0.05 { all.push(Leg { s0: -eave, s1: 0., y0: -eave * slope, y1: 0., wall: false }); }
     all.extend(legs);
     for l in all {
-        if l.wall { let x = l.s0; let (a, b) = ends(x); if b - a > 0.2 { let c = p.at((a + b) / 2., 0., -x); if covering(m, pen, true, c[0], c[2]) { m.k.span(p.at(a, l.y0 - 0.3, -x), p.at(b, l.y1, -x - 0.25)); } } continue; }
+        if l.wall { let x = l.s0; let (a, b) = ends(x); if b - a > 0.2 { let c = p.at((a + b) / 2., 0., -x); if (m.decay.ruin <= 0. || [0.1, 0.35, 0.6, 0.9].iter().all(|t| hangs(m, &p, mix(a, b, *t), x))) && covering(m, pen, true, c[0], c[2]) { m.k.span(p.at(a, l.y0 - 0.3, -x), p.at(b, l.y1, -x - 0.25)); } } continue; }
         let n = ((l.s1 - l.s0) / shape.tile).ceil().max(1.) as usize;
         for i in 0..n {
             let f = |k: usize| { let t = k as f32 / n as f32; (mix(l.s0, l.s1, t), mix(l.y0, l.y1, t)) }; let ((s0, y0), (s1, y1)) = (f(i), f(i + 1));
@@ -119,14 +127,15 @@ fn gable(m: &mut Maker, pen: Pen, shape: &Shape, legs: &[Leg], at: &Site, q: usi
     let inward = |y: f32| legs.iter().find(|l| y < l.y1 - 1e-4).map_or(half, |l| if l.wall { l.s0 } else { mix(l.s0, l.s1, ((y - l.y0) / (l.y1 - l.y0).max(0.01)).clamp(0., 1.)) });
     // one-sided: true when the low edge is on the left
     let across = |s: f32| match one { None => (s, face.w - s), Some(true) => (s, face.w), Some(false) => (0., face.w - s) };
-    let n = (top / if stepped { shape.gable_steps } else { 0.55 }).ceil().max(1.) as usize; let h = top / n as f32;
+    let mut whole = true; let n = (top / if stepped { shape.gable_steps } else { 0.55 }).ceil().max(1.) as usize; let h = top / n as f32;
     for i in 0..n {
         let y = i as f32 * h; let (a, b) = across(if stepped { inward(y) - 0.05 } else { inward(y + h - 0.01) }); if b - a < 0.12 { continue; }
-        let c = face.at((a + b) / 2., 0., 0.); if m.decay.ruin > 0. && m.decay.stands(c[0], c[2]) < at.y + y + h { break; }
+        let c = face.at((a + b) / 2., 0., 0.); if m.decay.ruin > 0. && m.decay.stands(c[0], c[2]) < at.y + y + h { whole = false; break; }
         covering(m, pen, true, 0., 0.); if m.look.wall == PLASTER && m.look.frame { m.k.mat = PLASTER; }
         if stepped { m.k.span(face.at(a, y, 0.02), face.at(b, y + h + 0.25, -0.42)); let t = m.named(pen, "step"); for e in if b - a > 1.2 { vec![(a - 0.06, a + 0.5), (b - 0.5, b + 0.06)] } else { vec![(a - 0.06, b + 0.06)] } { m.block(Space { h: 0.1, w: e.1 - e.0, d: 0.56, ..face.part(e.0, y + h + 0.25, -0.48, 0., 0., 0.) }, Pen { paint: 1, ..t }); } }
         else { m.k.span(face.at(a, y, 0.), face.at(b, y + h, -0.3)); }
     }
+    if !whole { return; }
     if !stepped { for l in legs { if !l.wall && l.s0 < upto - 0.05 { let s1 = l.s1.min(upto); let y1 = mix(l.y0, l.y1, (s1 - l.s0) / (l.s1 - l.s0)); let sides: &[f32] = match one { None => &[1., -1.], Some(true) => &[1.], Some(false) => &[-1.] }; for &e in sides { rake(m, pen, &face, e, (l.s0, l.y0), (s1, y1)); } } } }
     let ornament = Space { d: 0., ..face.part(face.w * 0.25, 0.25, 0.012, face.w * 0.5, top * 0.62 - 0.1, 0.) }; if one.is_none() && ornament.h > 0.5 { m.grow("gable_face", ornament, pen); }
 }
@@ -143,7 +152,7 @@ fn shed(m: &mut Maker, pen: Pen, shape: &Shape, at: Site) -> f32 {
     let (right, left) = (over(1), over(3)); let top = legs.iter().map(|l| l.y1).fold(0., f32::max);
     plane(m, pen, shape, &legs, &at, q, &|_| (-left, s.w + right));
     for (k, low_left) in [(1, true), (3, false)] { gable(m, pen, shape, &legs, &at, (q + k) % 4, s.d, s.d, Some(low_left)); }
-    if at.edges[(q + 2) % 4] == Edge::Free && top > 0.2 { covering(m, pen, true, 0., 0.); m.k.span(s.at(0.3, 0., 0.004), s.at(s.w - 0.3, top - 0.02, 0.25)); }
+    if at.edges[(q + 2) % 4] == Edge::Free && top > 0.2 && m.decay.ruin <= 0. { covering(m, pen, true, 0., 0.); m.k.span(s.at(0.3, 0., 0.004), s.at(s.w - 0.3, top - 0.02, 0.25)); }
     at.y + top
 }
 
@@ -166,7 +175,7 @@ fn ridged(m: &mut Maker, pen: Pen, shape: &Shape, at: Site) -> f32 {
     }
     let (a, b) = { let i = |e: Edge| match e { Edge::Free if hip > 0. => hip * half, Edge::Free => -verge, Edge::Into => -half, Edge::Flush => 0. }; (i(at.edges[(q + 3) % 4]), s.w - i(at.edges[(q + 1) % 4])) };
     let ridge = s.part(a, top + 0.02, half - 0.15, (b - a).max(0.), 0.6, 0.3); let mid = ridge.middle();
-    if m.decay.ruin <= 0. || m.decay.ruin < 0.5 && m.decay.stands(mid[0], mid[2]) > m.decay.tall { if ridge.w > 0.6 { m.grow("ridge", ridge, pen); } else { m.grow("finial", Space { o: [mid[0] - 0.2, mid[1], mid[2] - 0.2], q: 0, w: 0.4, h: 1.2, d: 0.4 }, pen); } }
+    if m.decay.ruin <= 0. || [0.05, 0.3, 0.5, 0.7, 0.95].iter().all(|t| hangs(m, &s, mix(a, b, *t), s.d)) { if ridge.w > 0.6 { m.grow("ridge", ridge, pen); } else { m.grow("finial", Space { o: [mid[0] - 0.2, mid[1], mid[2] - 0.2], q: 0, w: 0.4, h: 1.2, d: 0.4 }, pen); } }
     if shape.dormers > 0 && m.decay.ruin <= 0. && s.w > 3.4 { dormers(m, pen, shape, &legs, &at, q, half); }
     at.y + top
 }
