@@ -2,8 +2,10 @@
 // the blocks, the plants, whatever moves), nearest first, so that each kind only has to look as far as the last thing found. It makes next to nothing new.
 const ray = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, t: 0, a: '', b: '', c: '', site: null, block: null, at: 0 };
 const found = (t, a, b = '', c = '', site = null) => { ray.t = t; ray.a = a; ray.b = b; ray.c = c; ray.site = site; ray.block = null; };
-const MATTER = ['rock', 'stone', 'brick', 'plaster', 'wood', 'tile', 'thatch', 'metal', 'cloth', 'glass', 'earth', 'rubble', 'maker stone', 'cut stone'], PLACE = { Vault: 'barrow', Sky: 'observatory', Table: 'map table', Graves: 'graveyard' };
-const PART = { gift: ['tool'], carrier: ['bag'], door: ['stone', 'door'], dial: ['stone', 'wheel'], bar: ['metal', 'bar'], mirror: ['glass', 'mirror'], bulb: ['glass', 'lamp'], prism: ['crystal'], gate: ['wood', 'gate'], lever: ['wood', 'lever'], wheel: ['wood', 'wheel'], lid: ['stone', 'lid'], parcel: ['wood', 'parcel'], flame: ['fire'], lamp: ['glass', 'lamp'], table: ['stone', 'table'], traveller: ['person'], camp: ['cloth', 'tent'], mound: ['earth', 'mound'], drain: ['stone', 'drain'], frame: ['stone', 'frame'], vault: ['stone', 'chest'], run: ['stone', 'channel'], legs: ['stone', 'trestle'], spring: ['stone', 'spring'], stream: ['water', 'channel'], vent: ['stone', 'vent'] };
+const MATTER = ['rock', 'stone', 'brick', 'plaster', 'wood', 'tile', 'thatch', 'metal', 'cloth', 'glass', 'earth', 'rubble', 'maker stone', 'cut stone'];
+const PART = { gift: ['tool'], carrier: ['bag'], door: ['door'], slab: ['stone', 'wall'], latch: ['wood', 'bar'], lid: ['stone', 'cover'], cairn: ['stone', 'cairn'], heap: ['earth', 'mound'], late: ['stone'], early: ['stone'], later: ['wood'], earlier: ['wood'], mark: ['stone', 'mark'], dial: ['stone', 'wheel'], bar: ['metal', 'bar'], tile: ['stone', 'tile'], sign: ['stone', 'carving'], bell: ['metal', 'bell'], plate: ['stone', 'plate'], pip: ['stone', 'mark'], crank: ['metal', 'crank'], beam: ['wood', 'balance'], needle: ['metal', 'needle'], pan: ['metal', 'pan'], stone: ['stone', 'weight'], ring: ['stone', 'wall'], sunmark: ['stone', 'disc'], mirror: ['glass', 'mirror'], bulb: ['glass', 'lamp'], prism: ['crystal'], gate: ['wood', 'gate'], lever: ['wood', 'lever'], wheel: ['wood', 'wheel'], post: ['stone', 'post'], parcel: ['wood', 'parcel'], flame: ['fire'], lamp: ['glass', 'lamp'], table: ['stone', 'table'], mound: ['stone', 'ring'], run: ['stone', 'channel'], stream: ['water', 'channel'], vent: ['stone', 'vent'] };
+/** What a hand is laid on, for each kind of working. */
+const KNOB = { wheels: PART.dial, figure: PART.tile, rings: PART.lever, mirrors: PART.mirror, flow: PART.gate, bells: PART.bell, tally: PART.crank, scales: PART.stone, push: PART.slab, latch: PART.latch, cairn: PART.cairn, slab: PART.lid, earth: PART.heap };
 
 /** Along the ground, in steps that lengthen, then closing in on where it went under. */
 function rayGround() {
@@ -49,7 +51,8 @@ function nameBlock() {
   if (piece && path) { const p = path.split('/'); ray.b = p.length > 2 ? p[p.length - 1] + ' · ' + p[p.length - 2] : p[p.length - 1]; ray.c = p.length > 1 ? p[0] : ''; return; }
   const [x, y, z] = [a[i + 4], a[i + 5], a[i + 6]], long = max(x, z), thin = min(x, z); ray.b = y > .5 && long > .6 && thin < .5 ? 'wall' : y > thin * 3 && long < .5 ? 'post' : long > thin * 4 && y < .4 ? 'beam' : long > 1 && y < .4 ? 'floor' : 'block'; ray.c = placeOf(ray.site);
 }
-const placeOf = s => PLACE[s.kind] || s.kind.toLowerCase();
+/** Only what can be seen: what a place is for is not to be read off a label. */
+const placeOf = s => s.form || (['Town', 'Farm', 'Camp', 'Beacon'].includes(s.kind) ? s.kind.toLowerCase() : 'works');
 
 const back = new Matrix4(), from = new Vector3(), along = new Vector3(), mid = new Vector3();
 /** How far along the ray passes within `r` of a spot, or -1. */
@@ -105,11 +108,11 @@ function pickOut() {
   if (ray.t === Infinity) nameSky(); else if (ray.block) nameBlock(); else if (ray.a === 'ground') nameGround();
 }
 /** What it is called when there is something to do with it, which reaches a little wider than the ray does. */
-const HOT = { rest: PART.camp, dial: PART.dial, mirror: PART.mirror, gate: PART.gate, push: ['stone', 'boulder'], errand: PART.parcel, deliver: ['person', 'waiting'], dig: PART.mound };
+const HOT = { rest: ['seat'], hear: PART.sign, view: ['metal', 'glass'], push: ['stone', 'boulder'], errand: PART.parcel, deliver: ['person', 'waiting'] };
 let labelT = 0, line1 = '', line2 = '', verb = null; const isName = n => n && n[0] !== n[0].toLowerCase(); // `an old camp` is a description, not a name
 function label() {
   if ((labelT -= dt) > 0) return; labelT = .1; pickOut(); const v = hot ? verbOf(hot) : '';
-  if (hot) { const [a, b = ''] = hot.act === 'take' ? GIFT[hot.d] : hot.act === 'wear' ? [WEAR[hot.d][0]] : HOT[hot.act]; found(hypot(hot.x - ray.x, hot.y - ray.y, hot.z - ray.z), a, b === true ? '' : b, '', hot.site); }
+  if (hot) { const [a, b = ''] = hot.act === 'take' ? GIFT[hot.d] : hot.act === 'wear' ? [WEAR[hot.d][0]] : hot.act === 'work' ? KNOB[hot.site.secrets[hot.s].how] : HOT[hot.act]; found(hypot(hot.x - ray.x, hot.y - ray.y, hot.z - ray.z), a, b === true ? '' : b, '', hot.site); }
   const { t, a, b, c } = ray; let site = ray.site; if (!site && t < 1e4) { const x = ray.x + ray.dx * t, z = ray.z + ray.dz * t; for (const s of sites.values()) if (s.grp && hypot(s.x - x, s.z - z) < s.r) site = s; }
   const name = site ? site.name : t < 500 ? moodNow.name : '', far = t === Infinity ? '' : t < 10 ? t.toFixed(1) + ' m' : t < 1000 ? round(t) + ' m' : (t / 1000).toFixed(1) + ' km', one = a + (b && ' · ' + b) + (c && ' · ' + c), two = far + (isName(name) ? ' · ' + name : '');
   const [e1, e2, e3] = $('label').children; if (one !== line1) e1.textContent = line1 = one; if (two !== line2) e2.textContent = line2 = two; if (v !== verb) { verb = v; e3.textContent = v && (touch ? 'tap ' : 'e ') + v; $('dot').classList.toggle('near', !!v && v !== 'full'); }
