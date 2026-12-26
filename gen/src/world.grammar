@@ -360,7 +360,7 @@ doorstep: 3 - | 3 ?home { by_wall 1.4 0.5 0.4 bench by_wall 0.4 0.7 0.4 pot } | 
 
 # ---------------------------------------------------------------- indoors
 
-paving by building: 3 @wood tone 1.1..1.5 block | 2 @stone tone 0.9 block | 1 @soil block | 1 @earthenware tone 1.1 block
+paving by building: 3 @wood tone 1.1..1.5 block | 2 @stone tone 0.9 block | 1 @rubble tone 0.9 block | 1 @earthenware tone 1.1 block
 ceiling: maybe 0.85 bays 1.4..1.9 across { ~ -, 0.14 clear @wood tone 0.75 grip block, ~ - }
 rail by people: @wood up { ~ bays 0.8 across { ~ -, 0.05 grip block, ~ - }, 0.06 grip block } | @frame up { ~ bays 0.4 across { ~ -, 0.045 soft block, ~ - }, 0.06 grip block }
 hearth:

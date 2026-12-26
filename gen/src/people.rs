@@ -134,7 +134,7 @@ impl Style {
         let paint = hsv(n("paint_hue"), n("paint_strong"), n("paint_light")); let second = hsv(n("second_hue"), n("paint_strong"), n("paint_light")); let lamp = hsv(n("lamp_hue"), n("lamp_strong"), 1.); let proud = n("proud_stones"); let (slate, straw) = (n("slate_light"), n("straw_light"));
         let mut g = Rng::new(seed ^ 9); let (walling, covering) = (h.word("walling", 0, &mut g), h.word("covering", 0, &mut g));
         let (wall, wallc) = match walling { "brick" => (BRICK, clay), "rubble" => (RUBBLE, rock), "plank" => (WOOD, mul(wood, 1.25)), "stone" => (STONE, pale), "earth" => (PLASTER, lerp(r.pal[4], hsv(0.07, 0.45, 0.75), 0.35)), _ => (PLASTER, lime) };
-        let (roofm, roofc) = match covering { "thatch" => (THATCH, hsv(0.11, 0.4, straw)), "slate" => (TILE, mul(lerp(rock, hex(0x5a6068), 0.6), slate)), "flags" => (STONE, mul(lerp(rock, hex(0x5a6068), 0.3), 0.9)), "shingle" => (TILE, mul(wood, 1.1)), "copper" => (METAL, hsv(0.44, 0.35, 0.45)), "earth" => (PLASTER, mul(wallc, 0.95)), "glazed" => (TILE, mul(second, 0.8)), _ => (TILE, clay) };
+        let (roofm, roofc) = match covering { "thatch" => (THATCH, hsv(0.11, 0.4, straw)), "slate" => (TILE, mul(lerp(rock, hex(0x5a6068), 0.6), slate)), "flags" => (STONE, mul(lerp(rock, hex(0x5a6068), 0.3), 0.9)), "shingle" => (TILE, mul(wood, 1.1)), "copper" => (METAL, hsv(0.44, 0.35, 0.45)), "earth" => (PLASTER, mul(wallc, 0.95)), "glazed" => (TILE, mul(lerp(second, clay, 0.25), 0.7)), _ => (TILE, clay) };
         let _ = l;
         Style { wall, wallc, trim: if wall == STONE { mul(pale, 1.18) } else { lerp(pale, hex(0xd9cdb4), 0.3) }, frame: walling == "timbered", wood, roofm, roofc, proud, paint, second, lamp, stone: pale, soil: mul(r.pal[2], 0.6) }
     }
