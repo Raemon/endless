@@ -1,0 +1,5 @@
+gen/target/
+tests/.cache/
+__pycache__/
+*.png
+*.ppm

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>The long way round</title>
+<meta name="claude:search" content="An endless first-person walking simulator, a game played in the browser. You wander naturalistic 3D country of mountains, rivers, canyons, dunes, coasts and woods, under weather that moves with the wind, among animals that graze, drink and hunt. You choose where to go, which two odd objects to carry, and which stranger's parcel to deliver, and solve quiet puzzles by looking. Also: exploration game, procedural world, infinite landscape, walking sim.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,500;0,700;1,500&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#fffaf0;--deep:#1b2338;--sun:#ffd76e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:#8fbfd0;color:var(--ink);font:500 18px/1.45 Alegreya,Georgia,serif;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+.say{text-shadow:0 0 2px #0b1226,0 0 5px #0b1226cc,0 1px 14px #0b1226cc,0 0 26px #0b122699}
+</style></head><body>
+<canvas id="view" tabindex="0" aria-label="The world. Move with W A S D, look with the mouse."></canvas>
+
+<style>
+#title{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:max(24px,env(safe-area-inset-top)) max(6vw,20px) max(6vh,28px,env(safe-area-inset-bottom));background:linear-gradient(to top,#141c33e0,#141c3380 42%,#141c3300 72%);transition:opacity .9s;overflow:auto}
+#title.off{opacity:0;pointer-events:none}
+h1{font-size:clamp(40px,8vw,84px);font-weight:700;line-height:.98;margin:0 0 .22em;letter-spacing:-.015em}
+#title p{margin:0 0 1em;max-width:34em;font-size:19px}
+#title dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:4px 26px;margin:0 0 1.3em;max-width:820px;font-size:17px}
+#title dl div{display:flex;gap:.6em}dt{font-weight:700;color:var(--sun);white-space:nowrap}dd{margin:0}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+button{font:700 18px/1 Alegreya,Georgia,serif;min-height:48px;padding:0 24px;border:0;border-radius:999px;background:var(--sun);color:var(--deep);cursor:pointer}
+button.alt{background:#fffaf026;color:var(--ink);backdrop-filter:blur(6px)}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}button:disabled{opacity:.75;cursor:progress}
+</style>
+<main id="title">
+  <h1>The long way round</h1>
+  <p>A walk with no end. Everything you can see, you can reach. Things here happen for reasons, and mostly without you. Look at one for a while and it will tell you more.</p>
+  <dl id="keys"></dl>
+  <div class="row"><button id="go" disabled>Growing the hills…</button><button id="new" class="alt" hidden>Walk somewhere new</button></div>
+</main>
+
+<style>
+#hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .8s}#hud.on{opacity:1}
+#dot{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fffaf0cc;box-shadow:0 0 4px #0008;transition:transform .2s}#dot.near{transform:scale(2.6);background:var(--sun)}
+#place{position:absolute;left:0;right:0;top:15%;padding:0 20px;text-align:center;font-size:clamp(30px,5.4vw,54px);line-height:1.05;font-weight:700;opacity:0;transition:opacity 1.6s}
+#low{position:absolute;left:50%;transform:translateX(-50%);bottom:max(9vh,64px);width:min(620px,calc(100% - 40px));text-align:center}
+#text{font-size:21px;line-height:1.35;opacity:0;transition:opacity .35s;text-wrap:balance}#act{margin-top:.4em;font-size:18px;color:var(--sun);font-weight:700;min-height:1.5em}
+.on1{opacity:1!important}
+.hand{position:absolute;bottom:max(16px,env(safe-area-inset-bottom));font-size:16px;line-height:1.25;max-width:42%}#lh{left:max(18px,env(safe-area-inset-left))}#rh{right:max(18px,env(safe-area-inset-right));text-align:right}.hand b{color:var(--sun)}
+#job{position:absolute;left:max(18px,env(safe-area-inset-left));top:max(16px,env(safe-area-inset-top));max-width:min(330px,72%);font-size:16px;line-height:1.3}
+#fade{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .45s}
+#pads{display:none}
+.touch #pads{display:block}#pads button{position:absolute;width:62px;height:62px;padding:0;font-size:15px;background:#1b233866;color:var(--ink);pointer-events:auto;touch-action:none}
+.touch #low{bottom:150px}.touch .hand{display:none}
+#stick{position:absolute;width:110px;height:110px;margin:-55px;border-radius:50%;border:2px solid #fffaf066;display:none}#stick i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:#fffaf088}
+</style>
+<div id="fade"></div>
+<div id="hud" aria-live="polite">
+  <div id="dot"></div><div id="place" class="say"></div>
+  <div id="low"><div id="text" class="say"></div><div id="act" class="say"></div></div>
+  <div id="job" class="say"></div>
+  <div id="lh" class="hand say"></div><div id="rh" class="hand say"></div>
+  <div id="pads"><div id="stick"><i></i></div>
+    <button id="pj" style="right:18px;bottom:96px">Jump</button><button id="pe" style="right:92px;bottom:56px">Touch</button><button id="pc" style="right:18px;bottom:24px">Sit</button>
+    <button id="pq" style="left:18px;bottom:24px">Left hand</button><button id="pr" style="left:90px;bottom:24px">Right hand</button></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="generator.js"></script>
+<script src="gen.js"></script>
+<script src="look.js"></script>
+<script src="sound.js"></script>
+<script src="land.js"></script>
+<script src="life.js"></script>
+<script src="game.js"></script>
+</body></html>

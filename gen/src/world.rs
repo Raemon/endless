@@ -1,0 +1,380 @@
+//! The land: provinces with their own geology, rock worn into gullies, rivers that find their way downhill, and where things stand.
+use crate::mesh::{hex, lerp, mul, V3};
+use crate::noise::*;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+pub const REGION: f64 = 1150.0; // metres between province centres
+pub const CELL: f64 = 210.0; // metres between sites
+const NODE: f64 = 330.0; // metres between the points rivers run through
+pub const FORMS: usize = 12;
+
+/// What a kind of country is like: temperature and moisture ranges, how hard water has cut it, over what distance, how wide its valleys are,
+/// rock colours, soil, sand, and what the trees are doing.
+struct Country { t: (f32, f32), m: (f32, f32), wear: f32, span: f32, valley: f32, rock: [u32; 3], soil: u32, sand: u32, trees: (f32, f32) }
+const LAND: [Country; FORMS] = [
+    Country { t: (0.45, 0.65), m: (0.5, 0.8), wear: 0.35, span: 190., valley: 170., rock: [0x9a978c, 0x8b8a80, 0xb5ad98], soil: 0x7a6247, sand: 0xc9b78f, trees: (0.25, 0.7) }, // downs
+    Country { t: (0.4, 0.5), m: (0.5, 0.8), wear: 1.0, span: 330., valley: 120., rock: [0x7f7f80, 0x73777c, 0x8a8178], soil: 0x6a5a48, sand: 0xa39c8e, trees: (0.5, 0.9) }, // mountains
+    Country { t: (0.75, 0.95), m: (0.08, 0.25), wear: 0.6, span: 95., valley: 110., rock: [0xb5633a, 0xc07a4c, 0xa95a42], soil: 0xb0714a, sand: 0xd6a577, trees: (0.05, 0.2) }, // mesas
+    Country { t: (0.85, 1.0), m: (0.0, 0.1), wear: 0.0, span: 100., valley: 120., rock: [0xb98d5e, 0xa67a55, 0xc7a077], soil: 0xcfa56c, sand: 0xe0bd84, trees: (0.0, 0.04) }, // dunes
+    Country { t: (0.45, 0.75), m: (0.5, 0.85), wear: 0.45, span: 120., valley: 90., rock: [0xd4cdbd, 0x8d8b86, 0x9c8f7e], soil: 0x86704f, sand: 0xe2d2a8, trees: (0.15, 0.55) }, // coast
+    Country { t: (0.7, 0.9), m: (0.12, 0.3), wear: 0.4, span: 110., valley: 34., rock: [0xb8704a, 0xc98f63, 0xa8583c], soil: 0xa87550, sand: 0xcfa47c, trees: (0.05, 0.22) }, // canyon
+    Country { t: (0.7, 0.9), m: (0.75, 1.0), wear: 0.3, span: 60., valley: 70., rock: [0x9b9d94, 0x878c85, 0xaaa79a], soil: 0x6b5a3c, sand: 0xb8a582, trees: (0.6, 1.0) }, // karst
+    Country { t: (0.4, 0.75), m: (0.85, 1.0), wear: 0.0, span: 100., valley: 60., rock: [0x77756b, 0x84806f, 0x6d6e68], soil: 0x4e4231, sand: 0x8f8263, trees: (0.1, 0.4) }, // wetland
+    Country { t: (0.45, 0.8), m: (0.3, 0.7), wear: 0.8, span: 150., valley: 90., rock: [0x3f3d40, 0x4a4442, 0x54413c], soil: 0x3d3532, sand: 0x35343a, trees: (0.05, 0.35) }, // volcano
+    Country { t: (0.33, 0.45), m: (0.6, 0.9), wear: 0.3, span: 210., valley: 150., rock: [0x86857f, 0x969288, 0x7a7c7d], soil: 0x4a3c2e, sand: 0x9d9381, trees: (0.0, 0.12) }, // moor
+    Country { t: (0.65, 0.9), m: (0.1, 0.28), wear: 1.25, span: 120., valley: 70., rock: [0xc2a88a, 0xb39a86, 0xa98e7c], soil: 0xb59b7d, sand: 0xcdb898, trees: (0.0, 0.1) }, // badlands
+    Country { t: (0.38, 0.5), m: (0.6, 0.9), wear: 0.8, span: 230., valley: 170., rock: [0x74777a, 0x82827d, 0x696f76], soil: 0x5d4f3f, sand: 0x99958a, trees: (0.45, 0.9) }, // trough
+];
+
+pub struct Region {
+    pub cell: (i32, i32), pub x: f64, pub z: f64, pub seed: u32, pub form: usize, pub amp: f32,
+    pub t: f32, pub m: f32, /** 0 spring, 1 summer, 2 autumn */ pub season: usize, pub pal: [V3; 13], pub trees: f32, pub grass: f32, pub feature: usize, axis: f64,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Kind { Empty, Landmark, Doors, Gifts, Figure, Riddle, Chimes, Odd, Map, Sundial, Camp, Hum, Vignette, Works, Geyser, Ruin }
+use Kind::*;
+const DECK: [Kind; 16] = [Landmark, Doors, Gifts, Figure, Riddle, Chimes, Odd, Map, Sundial, Camp, Works, Vignette, Ruin, Ruin, Hum, Empty];
+
+#[derive(Clone, Copy)]
+pub struct Site { pub x: f64, pub z: f64, pub base: f32, pub r: f32, pub kind: Kind, pub sub: usize, pub seed: u32 }
+pub struct Ground { pub w: Vec<(Rc<Region>, f32)> }
+impl Ground { fn sum(&self, f: impl Fn(&Region) -> f32) -> f32 { self.w.iter().map(|(r, w)| f(r) * w).sum() } fn land(&self, f: impl Fn(&Country) -> f32) -> f32 { self.sum(|r| f(&LAND[r.form])) } }
+
+#[derive(Clone, Copy)]
+struct Node { x: f64, z: f64, level: f32, next: (i32, i32), acc: u32, wet: bool }
+
+/// Everything known about one spot. `level` is where the water surface is here, `rim` the surface of the nearest river or lake; `bank` is metres from its edge.
+pub struct Point { pub h: f32, pub g: Ground, pub edge: f32, pub level: f32, pub rim: f32, pub bank: f32, pub flow: [f32; 2], pub pan: f32, pub temp: f32 }
+/// What the ground is made of there.
+pub struct Cover { pub grass: V3, pub rock: V3, pub loose: V3, pub bare: f32, pub sand: f32, pub snow: f32, pub floor: f32, pub wet: f32, pub turf: f32, pub strata: f32 }
+
+pub struct World { pub seed: u32, regions: HashMap<(i32, i32), Rc<Region>>, sites: HashMap<(i32, i32), Site>, nodes: HashMap<(i32, i32), Node>, floors: HashMap<(i32, i32), (f64, f64, f32, bool)> }
+
+/// The six neighbours in a staggered grid, so rivers have no square corners to turn.
+fn sides(j: i32) -> [(i32, i32); 6] { let o = j.rem_euclid(2); [(1, 0), (-1, 0), (o - 1, 1), (o, 1), (o - 1, -1), (o, -1)] }
+
+impl World {
+    pub fn new(seed: u32) -> Self { World { seed, regions: HashMap::new(), sites: HashMap::new(), nodes: HashMap::new(), floors: HashMap::new() } }
+
+    pub fn region(&mut self, i: i32, j: i32) -> Rc<Region> {
+        if let Some(r) = self.regions.get(&(i, j)) { return r.clone(); }
+        let seed = hash(self.seed, i, j, 11);
+        let mut g = Rng::new(seed);
+        let home = i == 0 && j == 0;
+        let k = if home { 0. } else { 0.3 };
+        let shift = hash(self.seed, i.div_euclid(5), j.div_euclid(5), 12) as i64 >> 3;
+        let mut form = (i as i64 * 3 + j as i64 * 5 + shift).rem_euclid(FORMS as i64) as usize; // neighbours always differ
+        match (i, j) { (0, 0) => form = 0, (0, -1) => form = 1, (1, 0) => form = 4, (-1, 0) => form = 6, (0, 1) => form = 2, _ => {} }
+        let c = &LAND[form];
+        let (t, m) = (g.r(c.t.0, c.t.1), g.r(c.m.0, c.m.1));
+        let season = if t > 0.68 { 1 } else { *g.pick(&[0, 1, 1, 2]) };
+        let v = |g: &mut Rng, h: u32, q: f32| { let c = hex(h); let k = g.r(1. - q, 1. + q); let w = g.r(-0.04, 0.04); [c[0] * k * (1. + w), c[1] * k, c[2] * k * (1. - w)] };
+        let grass = |m: f32| { // straw, sage, meadow, moss, tundra
+            let hot = lerp(hex(0xb8a067), hex(0x6b7a3c), smooth(0.2, 0.75, m)); let cool = lerp(hex(0x97916a), hex(0x6c7d45), smooth(0.25, 0.7, m)); let cold = lerp(hex(0x948a6c), hex(0x747650), smooth(0.4, 0.9, m));
+            lerp(cold, lerp(cool, hot, smooth(0.55, 0.85, t)), smooth(0.3, 0.48, t)) };
+        let mut a = grass(m); let mut b = grass((m - 0.22).max(0.));
+        if form == 9 { b = lerp(hex(0x7b5a63), hex(0x8a6a4a), g.f()); } // heather, or last year's
+        if season == 2 { a = lerp(a, hex(0x9c8444), 0.4); b = lerp(b, hex(0xa07c42), 0.5); } else if season == 0 { a = lerp(a, hex(0x7f9a4a), 0.3); }
+        let leaf = if season == 2 { *g.pick(&[0xb8651f, 0xc4892a, 0xa8441e]) } else if season == 0 { 0x8a9e52 } else if m > 0.7 { 0x56713a } else { 0x6c7d42 };
+        let leaf2 = if season == 2 { *g.pick(&[0xd0a63a, 0x93351c, 0x7f7a2c]) } else { 0x82904f };
+        let flower = *g.pick(&[0xc9a02c, 0xe9e2d0, 0x8a70b0, 0xb8453c, 0xc9849f, 0x5f7bb8]);
+        let ri = g.n(3);
+        let haze = match (t > 0.68, m > 0.5) { (true, false) => 0xe3d3b8, (true, true) => 0xd3dfdc, (false, true) => 0xc4d3dc, _ => 0xcdd6da };
+        let pal = [v(&mut g, 0xffffff, 0.05).iter().zip(a).map(|(x, y)| x * y).collect::<Vec<_>>().try_into().unwrap(), b, v(&mut g, c.soil, 0.08), v(&mut g, c.rock[ri], 0.08), v(&mut g, c.sand, 0.06),
+            v(&mut g, leaf, 0.1), v(&mut g, leaf2, 0.1), hex(0x5e4a3a), hex(flower), hex(if t > 0.68 { 0x2f6fae } else { 0x3a74b4 }), hex(haze), hex(0xfff1dc), hex(if m < 0.3 { 0x3f6b62 } else { 0x1f4a50 })];
+        let trees = g.r(c.trees.0, c.trees.1);
+        let reg = Rc::new(Region { cell: (i, j), seed, form, t, m, season, pal, x: (i as f64 + g.r(-k, k) as f64) * REGION, z: (j as f64 + g.r(-k, k) as f64) * REGION,
+            amp: g.r(0.8, 1.2), trees: if home { 0.5 } else { trees }, grass: smooth(0.03, 0.4, m) * g.r(0.75, 1.), feature: if home { 0 } else { *g.pick(&[0, 0, 0, 1, 2, 3, 4, 5]) }, axis: g.r(0., 3.14) as f64 });
+        if self.regions.len() > 3000 { self.regions.clear(); }
+        self.regions.insert((i, j), reg.clone());
+        reg
+    }
+
+    /// The provinces that shape a point, with weights that sum to 1. The heaviest comes first.
+    pub fn ground(&mut self, x: f64, z: f64) -> Ground {
+        let s = self.seed;
+        let px = x + 190. * noise(s ^ 91, x / 640., z / 640.) as f64 + 40. * noise(s ^ 93, x / 170., z / 170.) as f64;
+        let pz = z + 190. * noise(s ^ 92, x / 640., z / 640.) as f64 + 40. * noise(s ^ 94, x / 170., z / 170.) as f64;
+        let (ci, cj) = ((px / REGION).round() as i64 as i32, (pz / REGION).round() as i64 as i32);
+        let mut d = [(0i32, 0i32, 0f32); 9];
+        let mut best = f32::MAX;
+        for (n, e) in d.iter_mut().enumerate() {
+            let (i, j) = (ci.wrapping_add(n as i32 % 3 - 1), cj.wrapping_add(n as i32 / 3 - 1));
+            let r = self.region(i, j);
+            let q = ((r.x - px).powi(2) + (r.z - pz).powi(2)).sqrt() as f32;
+            *e = (i, j, q);
+            best = best.min(q);
+        }
+        let mut w = Vec::with_capacity(3);
+        let mut sum = 0.;
+        for (i, j, q) in d { let t = smooth(360., 0., q - best); if t > 0. { w.push((self.region(i, j), t)); sum += t; } }
+        for e in &mut w { e.1 /= sum; }
+        w.sort_by(|a, b| b.1.total_cmp(&a.1));
+        Ground { w }
+    }
+
+    /// Bare geology of one kind of country, before water has been at it.
+    fn shape(&self, r: &Region, x: f64, z: f64) -> f32 {
+        let s = self.seed; let a = r.amp;
+        let n = |k: u32, d: f64| noise(s ^ (100 + k), x / d, z / d);
+        let f = |k: u32, d: f64, o: u32| fbm(s ^ (200 + k), x / d, z / d, o);
+        let ab = |v: f32, e: f32| (v * v + e * e).sqrt() - e * 0.6; // rounded, so ridgelines have a top
+        match r.form {
+            0 => 48. + 105. * a * f(0, 880., 3),
+            1 => { let (p, q) = (1. - ab(n(1, 1500.), 0.05), 1. - ab(n(2, 560.), 0.09)); 75. + 470. * a * (p * p * (0.4 + 0.6 * q * q)).powf(1.2) }
+            2 => { let v = f(3, 760., 3) + 0.02 * n(3, 60.); 34. + 14. * n(4, 300.) + 20. * smooth(-0.07, 0.03, v) + a * (52. * smooth(0.03, 0.055, v) + 48. * smooth(0.13, 0.152, v) + 45. * smooth(0.235, 0.255, v)) }
+            3 => { let (c, t) = (r.axis.cos(), r.axis.sin()); let u = (x * c + z * t) / 105. + 1.5 * n(5, 420.) as f64 + 0.4 * n(6, 140.) as f64; let q = (u - u.floor()) as f32; let p = if q < 0.74 { smooth(0., 0.74, q) } else { 1. - smooth(0.74, 1., q) }; 26. + 46. * f(7, 900., 2) + 25. * a * p * (0.62 + 0.6 * n(8, 330.)).max(0.12) }
+            4 => { let v = 105. * a * f(9, 640., 4) - 6.; v + 20. * smooth(0., 2.5, v) * smooth(-0.15, 0.2, n(10, 430.)) }
+            5 => 128. + 34. * f(11, 700., 3) + 16. * smooth(0.18, 0.21, f(12, 420., 2)),
+            6 => { let c = n(13, 150.) + 0.3 * n(14, 62.); 9. + 12. * n(15, 420.) + a * (smooth(0.3, 0.46, c) * (52. + 34. * n(16, 330.)) + (c - 0.36).max(0.).powf(0.8) * 190.) }
+            7 => 4.5 + 9. * f(17, 520., 3) + 1.3 * n(18, 46.),
+            8 => { let d = (((r.x - x).powi(2) + (r.z - z).powi(2)).sqrt() / 560.) as f32 * (1. + 0.1 * n(19, 300.)); let c = (1. - d).max(0.); 26. + 340. * a * c.powf(1.75) - 150. * a * smooth(0.13, 0.03, d) + 13. * (1. - ab(n(20, 85.), 0.12)) * smooth(0.25, 0.8, d) }
+            9 => 165. + 95. * a * f(21, 1100., 3) + 15. * smooth(0.46, 0.6, n(22, 125.)),
+            10 => { let q = 1. - ab(n(23, 210.), 0.1); 48. + 70. * f(24, 700., 2) + 62. * a * q * q }
+            _ => { let (c, t) = (r.axis.cos(), r.axis.sin()); let d = ((x - r.x) * c + (z - r.z) * t) as f32 + 150. * n(25, 800.); let u = ((d.abs() - 95.) / 430.).clamp(0., 1.3); 22. + 10. * n(26, 380.) + 350. * a * u.powf(1.35) * (0.78 + 0.3 * n(27, 520.)) }
+        }
+    }
+    /// The height rivers think they are flowing over. Only canyon country hides a much lower floor.
+    fn floor(&self, r: &Region, x: f64, z: f64) -> f32 { if r.form == 5 { 34. + 24. * fbm(self.seed ^ 211, x / 700., z / 700., 2) } else if r.form == 6 { 9. + 12. * noise(self.seed ^ 115, x / 420., z / 420.) } else { self.shape(r, x, z) } }
+
+    fn spot(&mut self, i: i32, j: i32) -> (f64, f64, f32, bool) {
+        if let Some(n) = self.floors.get(&(i, j)) { return *n; }
+        let mut g = Rng::new(hash(self.seed, i, j, 61));
+        let (x, z) = ((i as f64 + 0.5 * j.rem_euclid(2) as f64 + g.r(-0.32, 0.32) as f64) * NODE, (j as f64 + g.r(-0.32, 0.32) as f64) * NODE * 0.87);
+        let gr = self.ground(x, z);
+        let h: f32 = gr.w.iter().map(|(r, w)| w * self.floor(r, x, z)).sum();
+        let v = (x, z, h, gr.sum(|r| r.m) > 0.3 || gr.w[0].0.form == 5);
+        if self.floors.len() > 30000 { self.floors.clear(); }
+        self.floors.insert((i, j), v);
+        v
+    }
+    fn downhill(&mut self, i: i32, j: i32) -> (i32, i32) {
+        let mut best = (self.spot(i, j).2, (i, j));
+        for (a, b) in sides(j) { let q = (i.wrapping_add(a), j.wrapping_add(b)); let h = self.spot(q.0, q.1).2; if h < best.0 { best = (h, q); } }
+        best.1
+    }
+    fn feeds(&mut self, i: i32, j: i32, depth: u32) -> u32 {
+        let mut n = 1;
+        if depth > 0 { for (a, b) in sides(j) { let q = (i.wrapping_add(a), j.wrapping_add(b)); if self.downhill(q.0, q.1) == (i, j) { n += self.feeds(q.0, q.1, depth - 1); } } }
+        n
+    }
+    fn node(&mut self, i: i32, j: i32) -> Node {
+        if let Some(n) = self.nodes.get(&(i, j)) { return *n; }
+        let (x, z, h, wet) = self.spot(i, j);
+        let n = Node { x, z, level: h - 4., next: self.downhill(i, j), acc: self.feeds(i, j, 5), wet };
+        if self.nodes.len() > 30000 { self.nodes.clear(); }
+        self.nodes.insert((i, j), n);
+        n
+    }
+
+    fn pool(&self, id: (i32, i32)) -> f32 { 42. + 70. * (hash(self.seed, id.0, id.1, 62) & 255) as f32 / 255. }
+    /// Nearest running or standing water: surface level, distance to its edge, direction of flow, how deep, how dry.
+    fn water(&mut self, x: f64, z: f64) -> (f32, f32, [f32; 2], f32, f32) {
+        let s = self.seed;
+        let qx = x + 60. * noise(s ^ 75, x / 340., z / 340.) as f64 + 40. * noise(s ^ 71, x / 150., z / 150.) as f64 + 13. * noise(s ^ 73, x / 55., z / 55.) as f64;
+        let qz = z + 60. * noise(s ^ 76, x / 340., z / 340.) as f64 + 40. * noise(s ^ 72, x / 150., z / 150.) as f64 + 13. * noise(s ^ 74, x / 55., z / 55.) as f64;
+        let (ci, cj) = ((qx / NODE - 0.25).round() as i64 as i32, (qz / NODE / 0.87).round() as i64 as i32);
+        let (mut lv, mut sw, mut near, mut flow, mut deep, mut pan) = (0f32, 0f32, 9e3f32, [0f32; 2], 1f32, 0f32);
+        for a in -2..=2 { for b in -2..=2 {
+            let id = (ci.wrapping_add(a), cj.wrapping_add(b));
+            let n = self.node(id.0, id.1);
+            let (d, l, w, dep, dir, dry);
+            if n.next == id {
+                if n.level < 0.2 || n.acc < 2 { continue; }
+                let r = self.pool(id); // nowhere lower to go: a lake, or a salt pan
+                let e = (((n.x - qx).powi(2) + (n.z - qz).powi(2)).sqrt()) as f32;
+                (d, l, w, dep, dir, dry) = (e - r, n.level, 0f32, 1.2 + (r - e).max(0.) * 0.11, [0.; 2], !n.wet);
+            } else {
+                let min = if n.wet { 2 } else { 4 };
+                if n.acc < min { continue; }
+                let m = self.node(n.next.0, n.next.1);
+                let (ux, uz) = (m.x - n.x, m.z - n.z);
+                let t = (((qx - n.x) * ux + (qz - n.z) * uz) / (ux * ux + uz * uz)).clamp(0., 1.);
+                let e = (n.x + ux * t - qx).hypot(n.z + uz * t - qz) as f32;
+                let wd = mix(1.1 * (n.acc as f32).sqrt(), 1.1 * (m.acc as f32).sqrt(), t as f32).min(11.) + 0.6;
+                let len = ux.hypot(uz) as f32;
+                let down = if m.next == n.next && m.acc > 1 { (t as f32 / (1. - self.pool(n.next) / len).max(0.25)).min(1.) } else { t as f32 }; // a stream has come down to the lake's level by the time it reaches the shore
+                (d, l, w, dep, dir, dry) = (e - wd, mix(n.level, m.level, down).max(0.), wd, 0.5 + wd * 0.17, [ux as f32 / len, uz as f32 / len], !n.wet && !m.wet);
+            }
+            let k = smooth(320., 225., d) / (d + w + 6.).max(1.).powi(4); if k <= 0. { continue; }
+            lv += l * k; sw += k;
+            if d < near { near = d; flow = dir; deep = dep; pan = if dry { 1. } else { 0. }; }
+        } }
+        if sw == 0. { (-99., 9e3, [0.; 2], 1., 0.) } else { (lv / sw, near, flow, deep, pan) }
+    }
+
+    /// Rain runs down the slope and cuts gullies; each finer set follows the slope the last one left. Evaluated per point, so it works anywhere.
+    pub fn wear(&self, x: f64, z: f64, mut gx: f32, mut gz: f32, strength: f32, span: f32, finest: f32) -> f32 {
+        let (mut dh, mut lam) = (0f32, 300f32); // one set of scales everywhere: a spacing that varied from place to place would shear the pattern
+        for o in 0..5u32 {
+            if lam < finest || lam < 18. { break; }
+            let slope = (gx * gx + gz * gz).sqrt();
+            if slope < 0.015 { break; }
+            let (sx, sz) = (-gz / slope, gx / slope); // across the slope
+            let (px, pz) = (x / lam as f64, z / lam as f64);
+            let (fx, fz) = (px.floor(), pz.floor());
+            let (ix, iz) = (fx as i64 as i32, fz as i64 as i32);
+            let (u, v) = ((px - fx) as f32, (pz - fz) as f32);
+            let (mut c, mut s, mut t) = (0f32, 0f32, 0f32);
+            for a in -1..=1 { for b in -1..=1 {
+                let q = hash(self.seed ^ 81, ix.wrapping_add(a), iz.wrapping_add(b), o);
+                let (dx, dz) = (u - a as f32 - 0.15 - 0.7 * (q & 0xffff) as f32 / 65535., v - b as f32 - 0.15 - 0.7 * (q >> 16) as f32 / 65535.);
+                let w = (1. - (dx * dx + dz * dz) / 1.6).max(0.); if w == 0. { continue; } let w = w * w * w;
+                let ph = (dx * sx + dz * sz) * 6.2832 * 0.95; let (si, co) = ph.sin_cos();
+                c += co * w; s += si * w; t += w;
+            } }
+            if t < 1e-4 { break; }
+            let len = (c * c + s * s).sqrt().max(0.62 * t); let (c, s) = (c / len, s / len);
+            let amp = [0.105, 0.13, 0.155, 0.16, 0.16][o as usize] * lam * slope.min(1.1) * strength * smooth(span * 1.7, span * 0.95, lam) * 0.86f32.powi(o as i32) * smooth(0.03, 0.34, slope);
+            dh += amp * (c - 0.35);
+            let k = -s * amp * 6.2832 * 0.95 / lam;
+            gx += 0.55 * k * sx; gz += 0.55 * k * sz; // partial, so side gullies join at an angle instead of running along the contour
+            lam *= 0.47;
+        }
+        dh
+    }
+
+    /// Height without sites. `finest` skips detail smaller than the caller can show.
+    fn raw(&mut self, x: f64, z: f64, finest: f32) -> Point {
+        let g = self.ground(x, z);
+        let at = |w: &World, g: &Ground, x: f64, z: f64| -> f32 { g.w.iter().map(|(r, k)| k * w.shape(r, x, z)).sum() };
+        let mut h = at(self, &g, x, z);
+        let (ga, gb) = (self.ground(x + 13., z), self.ground(x, z + 13.)); // slopes between provinces count too
+        let (gx, gz) = ((at(self, &ga, x + 13., z) - h) / 13., (at(self, &gb, x, z + 13.) - h) / 13.);
+        let strength = g.land(|c| c.wear); let slope = gx.hypot(gz);
+        if strength > 0.05 && h > -8. { h += self.wear(x, z, gx, gz, strength, g.land(|c| c.span), finest) * smooth(-4., 6., h); }
+        if finest < 40. { h += 0.7 * fbm(self.seed ^ 20, x / 23., z / 23., 2) + 5. * smooth(0.5, 1.2, slope) * (0.4 - noise(self.seed ^ 21, x / 31., z / 31.).abs()); }
+        let vw = g.land(|c| c.valley); let canyon: f32 = g.sum(|r| (r.form == 5) as u32 as f32);
+        let (l, d, flow, deep, pan) = self.water(x, z);
+        let (mut level, mut rim, mut bank) = (0f32, -99f32, 9e3f32);
+        let land = smooth(0.5, 5., h).max(smooth(1.5, 4., l)).max(if flow == [0., 0.] && l > 0.3 { smooth(60., 20., d) } else { 0. }); // rivers stop where the sea starts; lakes well above it are lakes
+        if d < 330. && land > 0. {
+            let reach = vw.max((h - l).abs() * mix(1.15, 0.3, canyon)).min(290.);
+            let mut t = ((d - 1.5) / reach).clamp(0., 1.);
+            if canyon > 0.1 { let q = t * 5. + 0.4 * noise(self.seed ^ 22, x / 40., z / 40.); let k = q.floor(); t = mix(t, ((k + smooth(0.5, 0.85, q - k)) / 5.).clamp(0., 1.), canyon * smooth(1., 0.9, t)); }
+            let t = t * t * (3. - 2. * t);
+            let side = l + 0.55 + (d.max(0.) * 0.045).min(5.);
+            let bed = l - (deep * smooth(1.5, -4., d)).max(0.) + 0.55 * smooth(-0.8, 1.5, d);
+            let h0 = h; if d < 1.5 { h = if pan > 0.5 { l + 0.4 } else { bed }; } else { h = mix(side, h, t); }
+            h = mix(h0, h, land);
+            if pan < 0.5 { bank = d; rim = l.max(0.) * land; if d < 2.2 { level = rim; } }
+        }
+        let temp = g.sum(|r| r.t) - h.max(0.) / 1000.;
+        Point { h, g, edge: 999., level, rim, bank, flow, pan: if d < 30. { pan * smooth(26., 6., d) } else { 0. }, temp }
+    }
+
+    /// Every 4x4 block of cells deals the whole deck, so nothing is ever far away and nothing comes twice in a row.
+    pub fn site(&mut self, i: i32, j: i32) -> Site {
+        if let Some(s) = self.sites.get(&(i, j)) { return *s; }
+        let seed = hash(self.seed, i, j, 21);
+        let mut g = Rng::new(seed);
+        let (bi, bj) = (i.div_euclid(4), j.div_euclid(4));
+        let mut deck = DECK;
+        Rng::new(hash(self.seed, bi, bj, 22)).shuffle(&mut deck);
+        let mut kind = deck[(j.rem_euclid(4) * 4 + i.rem_euclid(4)) as usize];
+        let bs = hash(self.seed, bi.div_euclid(3), bj.div_euclid(3), 23) as i64;
+        let mut sub = if kind == Landmark { (bi as i64 * 2 + bj as i64 * 5 + bs).rem_euclid(9) as usize } else { g.u() as usize >> 4 };
+        if kind == Landmark && g.yes(0.6) { sub = 9; }
+        match (i, j) { (0, 0) => kind = Gifts, (1, -1) => { kind = Landmark; sub = (hash(self.seed, 0, 0, 24) % 3) as usize; } (0, -1) => kind = Camp, (1, 0) => kind = Works, (-1, 0) => kind = Ruin, (-1, -1) => kind = Figure, (0, 1) => kind = Odd, _ => {} }
+        if kind == Ruin && self.ground(i as f64 * CELL, j as f64 * CELL).w[0].0.form == 8 { kind = Geyser; } // hot ground
+        let r = match kind { Landmark => 24., Figure => 19., Empty => 5., Vignette => 8., Riddle | Odd | Chimes => 14., Works => 20., Ruin => 15., Doors => 11., _ => 12. };
+        // Of a few places nearby, whoever built it chose the flattest dry one.
+        let mut best = (f32::MAX, 0., 0., 0.);
+        for _ in 0..7 {
+            let (x, z) = ((i as f64 + g.r(-0.27, 0.27) as f64) * CELL, (j as f64 + g.r(-0.27, 0.27) as f64) * CELL);
+            let p = self.raw(x, z, 30.); let q = r as f64 * 0.8;
+            let rough: f32 = [(q, 0.), (-q, 0.), (0., q), (0., -q)].iter().map(|(a, b)| (self.raw(x + a, z + b, 30.).h - p.h).abs()).sum();
+            let bad = rough + if p.h < p.level + 1.5 || p.h < 1.5 { 200. } else { 0. } + smooth(r + 6., 0., p.bank) * 60. - if kind == Landmark { p.h * 0.05 } else { 0. };
+            if bad < best.0 { best = (bad, x, z, p.h.max(p.level + 1.2).max(1.6)); }
+        }
+        let s = Site { x: best.1, z: best.2, base: best.3 + if kind == Landmark { 4. } else { 0. }, r, kind, sub, seed };
+        if self.sites.len() > 8000 { self.sites.clear(); }
+        self.sites.insert((i, j), s);
+        s
+    }
+
+    pub fn point(&mut self, x: f64, z: f64, finest: f32) -> Point {
+        let mut p = self.raw(x, z, finest); let h0 = p.h; let (mut left, mut sum, mut sw) = (1f32, 0f32, 0f32); // where platforms meet, the nearer one wins gradually
+        let (i, j) = ((x / CELL).round() as i64 as i32, (z / CELL).round() as i64 as i32);
+        for a in -1..=1 { for b in -1..=1 {
+            let s = self.site(i.wrapping_add(a), j.wrapping_add(b));
+            if s.kind == Empty { continue; }
+            let d = ((s.x - x).powi(2) + (s.z - z).powi(2)).sqrt() as f32;
+            let out = s.r * 2.1 + ((h0 - s.base).abs() * 0.8).min(34.);
+            if d < out { let k = 1. - smooth(s.r, out, d); left *= 1. - k; let q = k / (1.0001 - k); sum += q * s.base; sw += q; }
+            p.edge = p.edge.min(d - s.r);
+        } }
+        if sw > 0. { p.h = mix(sum / sw, h0, left); }
+        p
+    }
+    pub fn full(&mut self, x: f64, z: f64) -> (f32, Ground, f32) { let p = self.point(x, z, 0.); (p.h, p.g, p.edge) }
+    pub fn height(&mut self, x: f64, z: f64) -> f32 { self.point(x, z, 0.).h }
+
+    /// Distance to the nearest worn path. Paths join neighbouring sites.
+    pub fn path(&mut self, x: f64, z: f64) -> f32 {
+        let s = self.seed;
+        let qx = x + 14. * noise(s ^ 31, x / 48., z / 48.) as f64;
+        let qz = z + 14. * noise(s ^ 32, x / 48., z / 48.) as f64;
+        let (i, j) = ((x / CELL).round() as i64 as i32, (z / CELL).round() as i64 as i32);
+        let mut best = 999f64;
+        for a in -1..=1 { for b in -1..=1 {
+            let (i, j) = (i.wrapping_add(a), j.wrapping_add(b));
+            let p = self.site(i, j);
+            for (k, (di, dj)) in [(1, 0), (0, 1)].into_iter().enumerate() {
+                if hash(s, i, j, 33 + k as u32) % 10 > 4 { continue; }
+                let q = self.site(i.wrapping_add(di), j.wrapping_add(dj));
+                let (ux, uz) = (q.x - p.x, q.z - p.z);
+                let t = (((qx - p.x) * ux + (qz - p.z) * uz) / (ux * ux + uz * uz)).clamp(0., 1.);
+                best = best.min((p.x + ux * t - qx).hypot(p.z + uz * t - qz));
+            }
+        } }
+        best as f32
+    }
+
+    pub fn blend(g: &Ground, k: usize) -> V3 {
+        let mut c = [0.; 3];
+        for (r, w) in &g.w { for q in 0..3 { c[q] += r.pal[k][q] * w; } }
+        c
+    }
+    /// How wooded a place is, 0 to 1. Trees like shelter, water and not being on cliffs.
+    pub fn woods(&self, x: f64, z: f64, p: &Point, ny: f32) -> f32 {
+        let c = fbm(self.seed ^ 61, x / 260., z / 260., 3) + 0.35 * noise(self.seed ^ 62, x / 60., z / 60.);
+        let t = p.g.sum(|r| r.trees); let river = smooth(60., 8., p.bank) * 0.45 * smooth(0.02, 0.2, p.g.sum(|r| r.m));
+        ((t * smooth(0.36 - t * 0.75, 0.62 - t * 0.6, c + 0.12) + river).min(1.)) * smooth(0.13, 0.24, p.temp) * smooth(0.7, 0.84, ny) * smooth(p.level + 0.5, p.level + 1.4, p.h)
+    }
+    pub fn surface(&mut self, x: f64, z: f64, p: &Point, ny: f32) -> Cover {
+        let s = self.seed; let g = &p.g;
+        let n = fbm(s ^ 41, x / 70., z / 70., 3); let n2 = noise(s ^ 42, x / 380., z / 380.);
+        let m = g.sum(|r| r.m); let river = smooth(45., 2., p.bank);
+        let mut grass = lerp(Self::blend(g, 0), Self::blend(g, 1), smooth(-0.4, 0.45, n + 0.5 * n2 - river * 0.6 + smooth(0.95, 0.8, ny) * 0.4));
+        grass = lerp(grass, [0.17, 0.15, 0.085], 0.6 * smooth(0.3, 0.18, p.temp));
+        let path = self.path(x, z); let worn = smooth(2.6, 0.9, path + 0.8 * n) * smooth(-2., 3., p.bank);
+        let turf0 = g.sum(|r| r.grass);
+        let stand = smooth(-1., -8., p.edge) * 0.4;
+        let dune: f32 = g.sum(|r| (r.form == 3) as u32 as f32 + 0.75 * (r.form == 2 || r.form == 5) as u32 as f32 * smooth(0.0, 0.5, n));
+        let shore = if p.bank < 14. { p.rim.max(0.) } else { 0. };
+        let sand = smooth(shore + 1.5, shore + 0.3, p.h).max(dune).max(p.pan) * smooth(0.6, 0.8, ny);
+        let mut bare = (worn * 0.95).max(stand).max(1. - smooth(-0.42, 0.18, n + turf0 * 1.35 - 0.62)).max(smooth(0.9, 0.78, ny) * 0.65);
+        if g.w[0].0.form == 8 { bare = bare.max(smooth(-0.1, 0.35, n) * 0.9 * g.w[0].1); }
+        let snow = smooth(0.155, 0.075, p.temp + 0.05 * n) * smooth(0.5, 0.72, ny);
+        let floor = self.woods(x, z, p, ny) * smooth(0.15, 0.4, m);
+        let layers: f32 = g.sum(|r| [0.1, 0.12, 1., 0.3, 0.35, 1., 0.1, 0., 0.15, 0.05, 1., 0.12][r.form]);
+        let mut rock = Self::blend(g, 3);
+        if layers > 0.2 { // beds of different stone, seen edge on
+            let y = p.h as f64 + 4. * noise(s ^ 43, x / 220., z / 220.) as f64; let b = noise(s ^ 44, y / 7.5, 0.5) + 0.5 * noise(s ^ 45, y / 2.6, 0.5);
+            rock = lerp(rock, if b > 0. { mul(lerp(rock, hex(0xe8d3b4), 0.5), 1.05) } else { mul(rock, 0.62) }, (b.abs() * 1.3).min(0.85) * layers);
+        }
+        let turf = turf0 * (1. - worn) * (1. - snow) * (1. - sand) * (1. - 0.7 * stand / 0.4) * smooth(0.72, 0.86, ny) * (1. - 0.8 * bare) * (1. - 0.55 * floor);
+        let mut loose = lerp(Self::blend(g, 2), Self::blend(g, 4), smooth(0.2, 0.7, sand)); if p.pan > 0.3 { loose = lerp(loose, [0.72, 0.68, 0.62], p.pan); }
+        Cover { grass, rock, loose, bare, sand, snow, floor, wet: smooth(7., 0., p.bank).max(smooth(p.level + 0.8, p.level + 0.1, p.h)), turf, strata: layers }
+    }
+    /// One colour for a spot, for tables and thumbnails.
+    pub fn cover(&mut self, x: f64, z: f64, h: f32, ny: f32, g: &Ground, _edge: f32) -> (V3, f32) {
+        let mut p = self.point(x, z, 0.); p.h = h; let _ = g;
+        let c = self.surface(x, z, &p, ny);
+        let mut k = lerp(c.grass, Self::blend(&p.g, 2), c.bare); k = lerp(k, Self::blend(&p.g, 4), c.sand); k = lerp(k, mul(Self::blend(&p.g, 5), 0.5), c.floor * 0.8); k = lerp(k, c.rock, smooth(0.8, 0.66, ny)); k = lerp(k, [0.85, 0.88, 0.92], c.snow);
+        (k, c.turf)
+    }
+}
