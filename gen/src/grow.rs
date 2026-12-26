@@ -64,7 +64,7 @@ pub struct Dress { pub leaf: V3, pub leaf2: V3, pub bark: V3, pub flower: V3, pu
 /// Fewer limbs, and fewer sprays on each, for a kind that would have too many to draw.
 fn within(mut p: Plan, tip: Tip) -> Plan {
     let last = |p: &Plan| match tip { Tip::Frond => p.cards * 8., Tip::Cap => 132., Tip::Lantern => 62. + p.cards, _ if p.sweep >= 0.5 => p.cards * 4., _ => p.cards * 2.2 + 5. }; let cost = |p: &Plan| p.stems.max(1.) * (110. + p.limbs * (18. + if p.boughs >= 0.5 { (p.boughs + 1.) * (last(p) + 2.) } else { last(p) }));
-    for _ in 0..40 { if cost(&p) < 1550. { break; } p.limbs = (p.limbs * 0.93).max(p.limbs.min(3.)); if tip == Tip::Frond { p.cards = (p.cards * 0.97).max(5.); } p.cards = (p.cards * 0.95).max(p.cards.min(2.6)); p.boughs *= 0.97; if p.stems > 1. { p.stems = (p.stems * 0.95).max(2.); } } p
+    for _ in 0..40 { if cost(&p) < 1420. { break; } p.limbs = (p.limbs * 0.93).max(p.limbs.min(3.)); if tip == Tip::Frond { p.cards = (p.cards * 0.97).max(5.); } p.cards = (p.cards * 0.95).max(p.cards.min(2.6)); p.boughs *= 0.97; if p.stems > 1. { p.stems = (p.stems * 0.95).max(2.); } } p
 }
 
 /// One plant, growing.
@@ -109,7 +109,7 @@ impl<'a> Growth<'a> {
     }
     /// The rule itself.
     fn shoot(&mut self, from: V3, dir: V3, l: f32, rad: f32, order: usize, seed: f32) {
-        let p = self.p; let n = match order { 1 => if p.boughs >= 0.5 { 3 } else { 2 }, _ => if l > 2.4 { 2 } else { 1 } }; let (mut q, mut d) = (from, dir); let mut pts = vec![from]; let ease = 1. / order as f32;
+        let p = self.p; let n = match order { 1 => if p.boughs < 0.5 { 2 } else if rad > 0.1 { 5 } else { 3 }, _ => if l > 2.4 { 2 } else { 1 } }; let (mut q, mut d) = (from, dir); let mut pts = vec![from]; let ease = 1. / order as f32;
         for k in 0..n { let t = k as f32 / n as f32; let w = any(&mut self.g); d = norm(add(d, add([0., (p.rise * (0.4 + t) - p.sag * (1. - 0.3 * t)) * ease * 1.4 / n as f32, 0.], mul(w, p.kink * 0.9 / n as f32)))); q = add(q, mul(d, l / n as f32)); pts.push(q); }
         let plump = self.dress.barks > 0.35; let rad = if plump { rad * 2.2 } else { rad }; let r: Vec<f32> = (0..=n).map(|k| rad * mix(1., if plump { 0.8 } else { 0.22 }, k as f32 / n as f32)).collect();
         if rad > if p.sweep >= 0.5 { 0.03 } else { 0.006 } { self.bark(); self.m.tube(&pts, &r, if rad > 0.09 { 6 } else if rad > 0.045 { 4 } else { 3 }, 0.25); if plump { self.blunt(pts[n], d, r[n]); } }

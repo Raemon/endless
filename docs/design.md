@@ -18,6 +18,16 @@ Questions asked while building, and what was decided. If you disagree with an an
 
 **Do puzzles belong?** Each is a working part of its place: a mill's sluices, a barrow's wheels or inscription, an observatory's mirrors. The last three come from a generator that makes candidates at random and solves them by search. Wheels are scored on how often the right move looks wrong, mirrors on how few settings work, and the best of many is kept. An inscription must have exactly one answer. None blocks a road. (`puzzle.rs`)
 
+**How can no two things be the same, and still belong together?** Nothing alive or carried is picked from a list of models. Each is made by a rule with some tens of numbers, and every number is asked for by name from a habit: the world leans some way, a region bends that, a species bends it again, an individual once more, each by less. So oaks in one valley are alike and yet not copies, and the next valley's are cousins. A few stocks (spruce, palm, deer, ox) say which numbers go together. The stranger the country, the further a species is crossed with numbers no stock allows. (`habit.rs`, `flora.rs`, `fauna.rs`)
+
+**How is a plant a fractal?** A shoot bears shoots, and those bear leaves; the same rule draws the leaves on the sheet and grows the branches they hang from. A limb that ends in a cap, a frond or a lantern is the same limb with another tip. (`grow.rs`, `spray.rs`)
+
+**How can every tree differ when only a few are ever made?** Eight are grown of each kind, and a square of country uses three of them. The graphics card then does the rest: every limb knows where it joins, so for each tree it is swung, stretched, drooped or dropped by that tree's own numbers, and the whole leans with the wind it grew up in and is of its own green. Animals are done the same way, with coats worked out in the shader from cells and waves. (`green.js`, `herd.js`)
+
+**How are leaves drawn quickly enough?** Each kind of plant has its own sheet of leaves and flowers. Only five twigs and three flowers on it are drawn blade by blade; all the others are those, turned, sized, mirrored and shaded, some behind and some in front. That takes about 14 ms in a worker, a tenth of drawing every leaf.
+
+**Why do far trees not turn into blobs, or pop?** A far tree is a photograph of one of the real ones, with the same lean, breadth and colour. Shrinking a photograph of leaves blurs its gaps shut, so when it is small its cover is broken again into flecks that keep still, and the smaller sizes of a leaf sheet are made to cover as much as the largest.
+
 **How can it look rich and stay quick?** A plain wall is one block whose stones are drawn by the shader; only stones that stand out are real. All blocks share one small mesh. Far away the small ones are not drawn and the rest lose their bevels.
 
 **How does it stay smooth?** A frame has sixteen milliseconds, and one late frame is felt more than many slow ones. So the page's own thread only moves things and draws them. When adding to it:

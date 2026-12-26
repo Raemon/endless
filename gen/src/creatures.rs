@@ -18,7 +18,7 @@ pub fn build(kind: usize, seed: u32, r: &Region) -> [Mesh; 4] {
 
 /// Wings lie along x so the page can beat them. A carrion bird has long square ones.
 fn bird(m: &mut Mesh, h: &Habit, carrion: bool) {
-    let c = if carrion { h.colour("dark", 0x221d28, 0x4a3a30) } else { hex(h.pick("plume", &[(1.4, 0xfdf8eeu32), (1., 0x5a6470), (0.8, 0x2f2a30), (0.8, 0x9a5a34), (0.7, 0x4a6a8a), (0.5, 0xb8863a)])) }; let tip = if h.yes("tips", 0.6) { mul(c, 0.35) } else { lerp(c, hex(0xf4ecdc), 0.6) }; let under = lerp(c, hex(0xf0e6d4), h.f("breast") * 0.8);
+    let c = if carrion { h.colour("dark", 0x221d28, 0x4a3a30) } else { hex(h.pick("plume", &[(1.4, 0xd2cdc2u32), (1., 0x5a6470), (0.8, 0x2f2a30), (0.8, 0x9a5a34), (0.7, 0x4a6a8a), (0.5, 0xb8863a)])) }; let tip = if h.yes("tips", 0.6) { mul(c, 0.35) } else { lerp(c, hex(0xd8d0c0), 0.6) }; let under = lerp(c, hex(0xf0e6d4), h.f("breast") * 0.8);
     let (long, chord, sweep, fork, neck) = (if carrion { 1.25 } else { h.r("span", 0.8, 1.25) }, if carrion { 0.34 } else { h.r("chord", 0.2, 0.34) }, h.r("sweep", 0.05, 0.42), h.r("fork", -0.12, 0.2), h.r("neck", 0., 0.26)); let r = h.r("girth", 0.07, 0.11);
     let ring = |z: f32, w: f32| -> [V3; 4] { [[0., w, z], [w, 0., z], [0., -w * 0.8, z], [-w, 0., z]] }; let line = [(-0.32, 0.015), (-0.1, r * 0.85), (0.16, r), (0.32 + neck * 0.4, r * 0.55), (0.42 + neck, r * 0.6), (0.5 + neck, 0.015)];
     for w in line.windows(2) { let (a, b) = (ring(w[0].0, w[0].1), ring(w[1].0, w[1].1)); for k in 0..4 { let q = (k + 1) % 4; m.col(if k == 0 || k == 3 { c } else { under }).quad(a[k], a[q], b[q], b[k]); } }

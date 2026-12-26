@@ -49,7 +49,10 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `kit.rs` | the pieces everything is built from: walls, openings, roofs, stairs, furniture |
 | `sites.rs` | each kind of place, built from its story with those pieces |
 | `puzzle.rs` | makes puzzles, solves them, and keeps the ones worth solving |
-| `flora.rs`, `fauna.rs`, `creatures.rs` | plants, animals, people |
+| `habit.rs` | how a world, a region, a species and one plant or person each bend what they are made by |
+| `flora.rs`, `grow.rs`, `spray.rs` | which plants grow where, how one grows, how its leaves and flowers are drawn |
+| `fauna.rs`, `creatures.rs` | animals; people and birds |
+| `rocks.rs`, `tools.rs` | loose stones; the Makers' tools, and parcels |
 | `words.rs` | names, notes, tales, errands |
 | `tex.rs`, `mesh.rs`, `noise.rs` | close-up materials, mesh building, noise |
 | `lib.rs` | the functions the page calls, the cliffs, and the tests |
@@ -60,7 +63,9 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `gen.js` | runs the WebAssembly |
 | `shape.js` | runs in the workers too: makes what the generator builds ready to draw and stand on |
 | `look.js` | materials, sky, water, grass, post-processing |
+| `green.js` | plants: their leaf sheets, what tells one from the next, the pictures that stand for far trees |
 | `land.js` | streaming terrain, plants, blocks and sites; what is solid |
+| `herd.js` | drawing animals, each with its own build and coat |
 | `life.js` | weather, animals, birds, fire, rolling stones |
 | `sound.js` | all sound, synthesised live |
 | `game.js` | walking, carrying, looking, errands, time of day |
@@ -86,6 +91,8 @@ To look at the land from above without the browser (seed, x, z, metres across, p
 cd gen && cargo run --release --example map -- 7 0 0 5000 1000 map.ppm
 ```
 
+To see the leaves and flowers of a world's plants the same way (seed, output, strangeness): `cargo run --release --example leaves -- 7 leaves.ppm 60`.
+
 ## Test it
 
 ```sh
@@ -101,3 +108,5 @@ cd tests && python3 names.py && python3 smoke.py && python3 puzzles.py && python
 ```
 
 `python3 frames.py` measures instead: how long each frame keeps the page's thread busy, and what the slowest were doing.
+
+`python3 count.py` counts draws, triangles and memory, and `node measure_gen.js` times the generator. `python3 looks_nature.py trees` makes a sheet of pictures to judge by eye; its first lines say what else it can show.
