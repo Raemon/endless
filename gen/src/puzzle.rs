@@ -1,4 +1,4 @@
-//! Makes puzzles that are proved solvable. Locks and lights are the best of many tries; words have exactly one answer.
+//! Makes puzzles that are proved solvable. Each is the best of many tries.
 //! `site/puzzles.js` acts out the same rules, so change both together.
 use crate::noise::Rng;
 use std::collections::VecDeque;
@@ -73,21 +73,4 @@ pub fn light(g: &mut Rng, level: usize) -> Light {
         if best.as_ref().map_or(true, |b| p.score > b.score) { best = Some(p); }
     }
     best.unwrap()
-}
-
-/// Stones that stand or lie, and sayings about them, so many of which are true.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Say { Stands(usize), Lies(usize), Alike(usize, usize), Unlike(usize, usize), Either(usize, usize), False(usize), True(usize) }
-#[derive(Clone, Debug)]
-pub struct Words { pub n: usize, pub says: Vec<Say>, pub truths: usize, pub answer: u32 }
-fn holds(says: &[Say], i: usize, set: u32) -> bool { let b = |k: usize| set >> k & 1 == 1; match says[i] { Say::Stands(a) => b(a), Say::Lies(a) => !b(a), Say::Alike(a, c) => b(a) == b(c), Say::Unlike(a, c) => b(a) != b(c), Say::Either(a, c) => b(a) || b(c), Say::False(j) => !holds(says, j, set), Say::True(j) => holds(says, j, set) } }
-impl Words { pub fn answers(&self) -> Vec<u32> { (0..1u32 << self.n).filter(|s| (0..self.says.len()).filter(|i| holds(&self.says, *i, *s)).count() == self.truths).collect() }
-    pub fn text(&self) -> Vec<String> { const N: [&str; 5] = ["first", "second", "third", "fourth", "fifth"]; self.says.iter().map(|s| match *s { Say::Stands(a) => format!("The {} stone stands.", N[a]), Say::Lies(a) => format!("The {} stone lies down.", N[a]), Say::Alike(a, b) => format!("The {} and {} stones do as each other does.", N[a], N[b]), Say::Unlike(a, b) => format!("The {} and {} stones are never both the same.", N[a], N[b]), Say::Either(a, b) => format!("The {} or the {} stone stands, or both.", N[a], N[b]), Say::False(j) => format!("The {} line is false.", N[j]), Say::True(j) => format!("The {} line is true.", N[j]) }).collect() } }
-pub fn words(g: &mut Rng, level: usize) -> Words {
-    let n = 3 + (level > 1) as usize; let k = n + (level > 2) as usize;
-    loop {
-        let mut says = vec![]; for i in 0..k { let a = g.n(n); let b = (a + 1 + g.n(n - 1)) % n; let (a, b) = (a.min(b), a.max(b)); says.push(match g.n(if i > 0 { 8 } else { 5 }) { 0 => Say::Stands(a), 1 => Say::Lies(b), 2 => Say::Alike(a, b), 3 => Say::Unlike(a, b), 4 => Say::Either(a, b), 5 | 6 => Say::False(g.n(i)), _ => Say::True(g.n(i)) }); }
-        if (1..k).any(|i| says[..i].contains(&says[i])) || !says.iter().any(|s| matches!(s, Say::False(_) | Say::True(_))) { continue; }
-        let p = Words { n, truths: 1 + g.n(k - 1), says, answer: 0 }; let a = p.answers(); if a.len() == 1 { return Words { answer: a[0], ..p }; }
-    }
 }

@@ -43,7 +43,7 @@ const Gen = (() => {
   const bytes = Uint8Array.from(atob(GENERATOR_WASM), c => c.charCodeAt(0));
   const api = {}, waiting = new Map();
   let crew = [], local, next = 0;
-  /** What a world would be like: its name, a line about it, and its laws. Any law given as less than 0 is left to the seed. */
+  /** What a world would be like: its name and its laws. Any law given as less than 0 is left to the seed. */
   api.peek = async (seed, laws) => { const w = await (api.spare ||= wrap(bytes)); w.g.init(seed, ...laws); w.g.world(); return JSON.parse(w.text()); };
   api.start = async (seed, laws) => {
     const here = await wrap(bytes), g = here.g;
@@ -51,7 +51,6 @@ const Gen = (() => {
     api.height = g.height; api.water = g.water; api.rough = g.rough; api.kind = g.site_kind;
     api.spot = (x, z) => { g.spot(x, z); const f = new Float32Array(g.memory.buffer, g.fptr(1), 10); return { h: f[0], level: f[1], bank: f[2], fx: f[3], fz: f[4], temp: f[5], woods: f[6], slope: f[7], dx: f[8], dz: f[9] }; };
     api.mood = (x, z) => { g.mood(x, z); return JSON.parse(here.text()); };
-    api.errand = (i, j, s, turn) => { g.errand(i, j, s, turn); return JSON.parse(here.text()); };
     const body = `const shaping=${shaping},wrap=${wrap};let w;onmessage=async e=>{const{id,op,args,bytes}=e.data;if(bytes)w=await wrap(bytes);
       const r=w.run[op](...args);const t=new Set(),find=v=>{if(ArrayBuffer.isView(v))t.add(v.buffer);else if(v&&typeof v==='object')for(const q of Object.values(v))find(q)};find(r);postMessage({id,r},[...t])}`;
     local = here.run; // used if workers can't start

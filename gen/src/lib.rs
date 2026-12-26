@@ -1,5 +1,5 @@
 //! The generator. Everything in the world comes from here as plain buffers; the page only draws it.
-pub mod crags; pub mod creatures; pub mod fauna; pub mod flora; pub mod kit; pub mod laws; pub mod mesh; pub mod noise; pub mod people; pub mod puzzle; pub mod sites; pub mod tex; pub mod words; pub mod world;
+pub mod crags; pub mod creatures; pub mod fauna; pub mod flora; pub mod grammar; pub mod grow; pub mod house; pub mod kit; pub mod laws; pub mod mesh; pub mod mill; pub mod noise; pub mod outdoors; pub mod people; pub mod plan; pub mod puzzle; pub mod roof; pub mod room; pub mod sites; pub mod tex; pub mod town; pub mod words; pub mod works; pub mod world;
 use mesh::{lerp, norm};
 use noise::*;
 use std::fmt::Write;
@@ -170,8 +170,7 @@ mod tests {
     #[test] fn puzzles_are_sound() {
         let mut hard = [0f32; 5];
         for s in 0..150 { let level = s as usize % 5; let l = puzzle::lock(&mut Rng::new(s), level); assert!(l.far().iter().all(|d| *d != u32::MAX), "a trap"); let mut q = l.start.clone(); assert!(q.iter().any(|x| *x > 0)); for i in &l.sol { q = l.press(&q, *i).expect("held fast"); } assert!(q.iter().all(|x| *x == 0)); hard[level] += l.sol.len() as f32 / 30.;
-            let p = puzzle::light(&mut Rng::new(s), level); assert!(!p.run(p.start).1); assert!(p.run(p.sol.iter().fold(p.start, |a, i| p.turn(a, *i))).1); assert!(p.sol.len() >= 2);
-            let t = puzzle::words(&mut Rng::new(s), level); assert_eq!(t.answers(), vec![t.answer]); }
+            let p = puzzle::light(&mut Rng::new(s), level); assert!(!p.run(p.start).1); assert!(p.run(p.sol.iter().fold(p.start, |a, i| p.turn(a, *i))).1); assert!(p.sol.len() >= 2); }
         println!("turns to open a lock, by level: {hard:?}"); assert!(hard[4] > hard[0]);
     }
     /// From any place with a road, following roads leads to its town.

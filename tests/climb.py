@@ -1,6 +1,6 @@
 """Climbs by hand, comes back down by hand, and falls: on the first tower, and on the nearest cliff."""
 from browser import *
-t=T(int(sys.argv[1]) if len(sys.argv)>1 else 7,320,200,laws='.c90'); t.go(); t.step(20,.02)
+t=S(int(sys.argv[1]) if len(sys.argv)>1 else 7,320,200,laws='.c90'); t.go(); t.step(20,.02)
 HELP="""window.H={key:(c,d)=>dispatchEvent(new KeyboardEvent(d?'keydown':'keyup',{code:c})),
  run:async(n,f)=>{for(let i=0;i<n;i++){if(f&&f(i))return i;walk.tick(1/60);if(i%40===0)await new Promise(r=>setTimeout(r,1))}return n},
  // up a face as a person would: look about above for a hold higher than the one you have, move one hand to it, pull, repeat
@@ -14,9 +14,9 @@ t.ev(HELP)
 r=t.g.evaluate("""async()=>{const s=[...walk.sites.values()].find(s=>s.kind==='Beacon'),l=walk.limb,m=walk.me,o={};
  walk.place(s.x+1.9,s.y+.02,s.z+3.4);walk.settle(true);await H.run(20);const y0=m.y;const a=await H.up(0,45,s.y+30);o.tower={climbed:(a.best-y0).toFixed(2),...a};
  // fall thirty metres
- walk.place(s.x,s.y+30,s.z+7);await H.run(30);o.falling=l.mode;await H.run(300,()=>l.mode==='dead');o.fell=l.mode;walk.rest.name='the beacon';return o}""")
+ walk.place(s.x,s.y+30,s.z+7);await H.run(30);o.falling=l.mode;await H.run(300,()=>l.mode==='dead');o.fell=l.mode;return o}""")
 print(r); assert float(r['tower']['climbed'])>1.5 and r['fell']=='dead'
-t.g.evaluate("async()=>{for(let i=0;i<900&&(walk.limb.mode==='dead'||walk.away()||i<30);i++){walk.tick(.03);await new Promise(r=>setTimeout(r,20))}}"); print('after the fall:',t.ev("walk.limb.mode"),'|',t.ev("document.getElementById('text').textContent"))
+t.g.evaluate("async()=>{for(let i=0;i<900&&(walk.limb.mode==='dead'||walk.away()||i<30);i++){walk.tick(.03);await new Promise(r=>setTimeout(r,20))}}"); print('after the fall:',t.ev("walk.limb.mode"))
 r=t.g.evaluate("""async()=>{ // real faces with firm ground at their feet, in steep places well apart: found by feeling for them
  const l=walk.limb,m=walk.me,G=walk.ground,tried=[],out=[];const x0=m.x,z0=m.z;
  for(let d=40;d<2400&&out.length<3&&tried.length<12;d+=8)for(let a=0;a<6.28&&out.length<3&&tried.length<12;a+=.4){const x=x0+Math.cos(a)*d,z=z0+Math.sin(a)*d,q=Gen.spot(x,z);if(!(q.slope>1.6&&q.h>q.level+6)||tried.some(p=>Math.hypot(p[0]-x,p[1]-z)<150))continue;tried.push([x,z]);let f=null;
@@ -26,6 +26,7 @@ r=t.g.evaluate("""async()=>{ // real faces with firm ground at their feet, in st
  return out}""")
 for f in r: print('cliff:',f)
 assert r and max(f['gained']/f['face'] for f in r)>.75,'no cliff could be climbed'
+t.goto(*t.ev('(()=>{const s=[...walk.sites.values()].find(s=>s.kind==="Beacon")||walk.rest;return [s.x+14,s.z]})()'),load=4) # open ground, not the foot of a cliff
 r=t.g.evaluate("""async()=>{ // down over an edge: stand on a block six metres high, crouch at its lip, take hold, lower yourself
  const l=walk.limb,m=walk.me,x=m.x,z=m.z,y=Gen.height(x,z),top=y+6;walk.ground.addBoxes(new Float64Array([x-2,y-3,z-2,x+2,top,z+2,1]));walk.place(x,top+.01,z-1.75);m.yaw=0;m.pitch=-.4;H.key('KeyC',1);await H.run(30);walk.press.hands[1]=true;await H.run(40);walk.press.hands[0]=true;await H.run(40);const hung=l.mode;H.key('KeyC',0);H.key('KeyS',1);await H.run(60);H.key('KeyS',0);const below=(top-m.y).toFixed(2),grips=l.hands.filter(h=>h.state==='grip').length;walk.press.letGo=true;await H.run(120);return {hung,below,grips,landed:l.mode,fellTo:(m.y-Gen.height(m.x,m.z)).toFixed(2)}}""")
 print('over the edge:',r); assert r['hung']=='hang' and float(r['below'])>1; assert not t.errors(),t.errors()[:5]
