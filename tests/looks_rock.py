@@ -17,7 +17,7 @@ LOOK="""async([x,z,ux,uz,tall,view,day,secs])=>{const hold=async(x,y,z,n)=>{cons
  else if(view==='hand'){let k=2;for(back=0;back<14&&k>1;back+=.5){up=groundH(x+ux*back,z+uz*back)-y+1.62;k=G.raycast(x+ux*back,y+up,z+uz*back,ux*1.4,0,uz*1.4)}back+=k<=1?k*1.4-1.3:0;to=back+2;high=up+.8}
  else{back=min(b*.6,24);up=farH(x+ux*back,z+uz*back)-y+9;to=back-12;high=up-14;aside=2;if(walk.rocks)for(let k=0;k<90&&G.blocked(x+ux*back-uz*2-.5,y+up-9,z+uz*back+ux*2-.5,x+ux*back-uz*2+.5,y+up,z+uz*back+ux*2+.5);k++)up+=1}
  const ex=x+ux*back-uz*aside,ez=z+uz*back+ux*aside,ey=max(farH(ex,ez)+1.5,y+up),tx=x+ux*to,tz=z+uz*to,ty=y+high,c=walk.cam;walk.day=day;await hold(ex,ey-1.6,ez,secs);walk.place(ex,ey,ez);walk.tick(.001);walk.settle(true);walk.body.body.visible=false;
- c.position.set(ex-org.x,ey,ez-org.z);c.rotation.set(atan2(ty-ey,hypot(tx-ex,tz-ez)),atan2(ex-tx,ez-tz),0);c.updateMatrixWorld();document.getElementById('place').textContent='';walk.draw();walk.draw()}"""
+ c.position.set(ex-org.x,ey,ez-org.z);c.rotation.set(atan2(ty-ey,hypot(tx-ex,tz-ez)),atan2(ex-tx,ez-tz),0);c.updateMatrixWorld();walk.draw();walk.draw()}"""
 for f,x,z,ux,uz,tall in places:
     t.goto(x,z,0,days[0],load=int(os.environ.get('LOAD',30)))
     print('loaded',round(time.time()-T0),flush=True)
