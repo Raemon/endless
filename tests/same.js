@@ -18,6 +18,6 @@ const N = -1, WORLDS = [[7, [N, N, N, N, N, N, N, N]], [12, [.8, .9, N, N, N, N,
       for (const [role, kin] of [[0, 0], [0, 1], [0, 2], [1, 0]]) note('fauna', run.fauna(i, j, role, kin)); for (const [k, s] of [[3, 1], [3, 2], [7, 1]]) note('creature', run.creature(k, s, i, j));
       for (let k = 0; k < 9; k++) note('gift', run.gift(k, k * 7919 + 5, i * 5, j * 5)); for (let k = 0; k < 6; k++) note('person', run.person(i * 5, j * 5, 1000 + k * 77)); for (let k = 0; k < 4; k++) { note('cobble', run.cobble(i, j, k * 7717)); note('errand', run.errand(i, j, k * 77, k & 1)); }
     }
-    for (let k = 0; !w && k < 8; k++) note('texture', run.texture(k)); for (const k in sums) console.log(seed, k.padEnd(9), sums[k].digest('hex').slice(0, 24));
+    for (let k = 0; !w && k < 9; k++) note('texture', run.texture(k)); for (const k in sums) console.log(seed, k.padEnd(9), sums[k].digest('hex').slice(0, 24));
   }
 })();
