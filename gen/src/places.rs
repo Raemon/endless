@@ -6,12 +6,12 @@ use crate::noise::*;
 use crate::people::{self, *};
 use crate::kit::AIR;
 use crate::plan::{line, run, strip};
-use crate::room::{meets, Ground, Rect};
+use crate::room::{centre, meets, Ground, Rect};
 use crate::sites::{Place, B};
 use crate::town::{lay, Layout, Lot};
 use crate::tricks::{self, Made};
 use crate::world::{Kind, World};
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::TAU;
 
 pub fn place(b: &mut B, w: &mut World, p: &mut Place) {
     let (rule, tag) = match p.s.kind { Kind::Farm => ("farmstead", "farm"), Kind::Graves => ("graveyard", "dead"), Kind::Quarry => ("quarry", "mining"), Kind::Camp => ("camp", "loose"), Kind::Ruin => ("old_holding", "ruin"), Kind::Mill => ("place", "mill"), Kind::Shrine => ("place", "holy"), Kind::Sky => ("place", "sky"), Kind::Relic => ("place", "relic"), Kind::Landmark => ("place", "great"), _ => ("place", "vault") };
@@ -36,16 +36,16 @@ fn compose(b: &mut B, p: &mut Place, rule: &str, tag: &str, folk: &Folk, odd: &s
     let mut hides = b.m.number("secrets", pen).round() as usize; if large { hides = 0; b.benches.clear(); } if b.benches.len() > hides { hides = b.benches.len().min(lots.len()); } let mut benches: Vec<Call> = std::mem::take(&mut b.benches); b.m.k.g.shuffle(&mut lots);
     let squat = tag == "ruin" && p.g.yes(0.35); 
     // no door opens on to something that already stands there
-    let shut_in = |b: &B, lot: &Lot, k: usize| { let (lo, hi) = run(&lot.r, k); let s = strip(k, line(&lot.r, k), lo, hi, 0.05, 2.3); b.m.k.b.iter().any(|q| q.solid != AIR && q.p[1] + q.h[1] > 0.3 && q.p[1] - q.h[1] < 2. && { let h = if q.ang != 0. && q.axis == 0 { [q.h[0].max(q.h[2]); 2] } else { [q.h[0], q.h[2]] }; meets(&s, &[q.p[0] - h[0], q.p[2] - h[1], q.p[0] + h[0], q.p[2] + h[1]], 0.) }) };
+    let shut_in = |b: &B, lot: &Lot, k: usize| { let (lo, hi) = run(&lot.r, k); let s = strip(k, line(&lot.r, k), lo, hi, 0.05, 2.3); b.m.k.b.iter().any(|q| q.solid != AIR && q.p[1] + q.h[1] > 0.3 && q.p[1] - q.h[1] < 2. && meets(&s, &q.foot(1.), 0.)) };
     let closed: Vec<[bool; 4]> = lots.iter().map(|l| [0, 1, 2, 3].map(|k| l.closed[k] || k != l.face && shut_in(b, l, k))).collect(); let mut doors: Vec<Rect> = vec![];
     for (i, lot) in lots.iter().enumerate() {
         b.as_folk(folk); let rule = b.m.word("stands", lot.pen); let serves = b.m.word("serves", lot.pen); let home = serves == "home" || serves == "byre"; let mut tags = vec![serves, tag]; if serves == "byre" { tags.push("barn"); }
         let mine = squat && i == 0; let buried = lot.pen.tags & b.m.g.tag("heaped") != 0; let undone = odd == "undone"; let bad = if mine || buried || undone || home && p.lived && tag != "ruin" { 0. } else if tag == "ruin" { p.g.r(0.3, 0.95) } else if ruin > 0. && p.g.yes(0.6) { (ruin + p.g.r(-0.2, 0.2)).clamp(0.05, 0.9) } else { 0. };
         let state = State { ruin: bad, lived: mine || undone || p.lived && home && bad == 0., burnt: tag == "ruin" && p.g.yes(0.3), stained: tag == "mill" || p.st.had(Event::Flood) && p.g.yes(0.3), ..Default::default() };
-        let hide = (i < hides && odd != "undone").then(|| { let mid = middle(&lot.r); let k = (0..benches.len()).min_by(|a, c| far(&benches[*a], mid).total_cmp(&far(&benches[*c], mid))); Want { level: b.level, bench: k.map(|k| benches.remove(k).at) } }); let bench = hide.and_then(|h| h.bench); let known = b.known.len();
+        let hide = (i < hides && odd != "undone").then(|| { let mid = centre(&lot.r); let k = (0..benches.len()).min_by(|a, c| far(&benches[*a], mid).total_cmp(&far(&benches[*c], mid))); Want { level: b.level, bench: k.map(|k| benches.remove(k).at) } }); let bench = hide.and_then(|h| h.bench); let known = b.known.len();
         let done = b.build(&Job { plot: lot.r, face: lot.face, rule, tags: &tags, low: folk, high: folk, state, party: lot.party, closed: closed[i], seed: hash(p.s.seed, i as i32, 1, 11), hide });
         doors.extend(done.doors.iter().map(|d| [d[0] - 1.2, d[1] - 1.2, d[0] + 1.2, d[1] + 1.2]));
-        if let Some(top) = done.peak { let q = b.m.pen(); if b.m.number("crowned", q) > 0.5 { b.finds.push(Call { word: "find", args: [0.; 2], at: Space::over([top[0] - 0.6, top[2] - 0.6, top[0] + 0.6, top[2] + 0.6], top[1], 1., p.quarter), pen: q }); } else { b.grow("mark_on_top", Space::over([top[0] - 0.9, top[2] - 0.9, top[0] + 0.9, top[2] + 0.9], top[1] - 0.05, 12., p.quarter), q); } }
+        if let Some(top) = done.peak { let q = b.m.pen(); if b.m.number("crowned", q) > 0.5 { b.finds.push(Call { word: "find", args: [0.; 2], at: Space::on(top[0], top[2], 0.6, top[1], 1., p.quarter), pen: q }); } else { b.grow("mark_on_top", Space::on(top[0], top[2], 0.9, top[1] - 0.05, 12., p.quarter), q); } }
         // the building had no use for the ground set aside
         if let Some(s) = bench { if !b.known[known..].iter().any(|k| ["mirrors", "shade", "flow", "wheels", "figure", "bells", "tally", "scales"].contains(&k.0)) || !worked(b, &s) { benches.push(Call { word: "workings", args: [0.; 2], at: s, pen: lot.pen }); } }
     }
@@ -55,7 +55,6 @@ fn compose(b: &mut B, p: &mut Place, rule: &str, tag: &str, folk: &Folk, odd: &s
     for (r, pen) in &greens { fill(b, wild, *r, p.quarter, 3., &doors, *pen); }
     for (r, pen, _) in &ways { fill(b, "open_things", *r, p.quarter, 5., &doors, *pen); }
 }
-fn middle(r: &Rect) -> [f32; 2] { [(r[0] + r[2]) / 2., (r[1] + r[3]) / 2.] }
 fn far(c: &Call, m: [f32; 2]) -> f32 { let p = c.at.middle(); (p[0] - m[0]).hypot(p[2] - m[1]) }
 /// Whether some part of a secret stands on a piece of ground.
 fn worked(b: &B, s: &Space) -> bool { b.stands_on(&s.rect()) }
@@ -73,13 +72,13 @@ fn bench(b: &mut B, c: &Call) {
     }
 }
 /// Whether nothing stands in a space, nor right up against all of it.
-fn is_free(b: &B, s: &Space) -> bool { let r = s.rect(); let y = s.o[1]; let r = [r[0] + 0.1, r[1] + 0.1, r[2] - 0.1, r[3] - 0.1]; !b.m.k.b.iter().any(|q| q.solid != AIR && q.p[1] + q.h[1] > y + 0.12 && q.p[1] - q.h[1] < y + 1. && { let h = if q.ang != 0. && q.axis == 0 { [q.h[0].max(q.h[2]) * 0.8; 2] } else { [q.h[0], q.h[2]] }; meets(&r, &[q.p[0] - h[0], q.p[2] - h[1], q.p[0] + h[0], q.p[2] + h[1]], 0.) }) }
+fn is_free(b: &B, s: &Space) -> bool { let r = s.rect(); let y = s.o[1]; let r = [r[0] + 0.1, r[1] + 0.1, r[2] - 0.1, r[3] - 0.1]; !b.m.k.b.iter().any(|q| q.solid != AIR && q.p[1] + q.h[1] > y + 0.12 && q.p[1] - q.h[1] < y + 1. && meets(&r, &q.foot(0.8), 0.)) }
 fn thing(b: &mut B, rule: &str, pen: Pen) -> &'static str { b.m.word(rule, pen) }
 /// Puts something to be found where it lies. If it is covered, none of it is there to be seen until the cover is off.
 fn lay_down(b: &mut B, gives: &str, at: &Space, pen: Pen, sid: Option<usize>, covered: bool) { b.by_only(sid.into_iter().collect()); let n = b.m.k.b.len(); b.veil = sid.filter(|_| covered); b.grow(&format!("lies_{gives}"), *at, pen); b.by_only(vec![]); b.veil = None; let Some(s) = sid else { return }; if covered { let under = b.m.k.b.split_off(n); b.m.waits.push((true, under)); } b.waiting(s); }
 /// Stones, or a slab, or earth, over something. It goes aside when its secret is done.
 fn lid(b: &mut B, sid: usize, kind: &str, s: &Space) {
-    let look = b.m.look.clone(); let m = s.middle(); let (w, h) = (s.w, s.h); let mut g = Rng::new(b.m.k.g.u()); let ry = s.q as f32 * PI / 2.;
+    let look = b.m.look.clone(); let m = s.middle(); let (w, h) = (s.w, s.h); let mut g = Rng::new(b.m.k.g.u()); let ry = s.angle();
     b.part_of(sid, match kind { "cairn" => "cairn", "earth" => "heap", _ => "lid" }, m, ry, |m| match kind {
         "cairn" => { for k in 0..5 { let n = 5 - k; let y = k as f32 * h * 0.2; for i in 0..n { let a = i as f32 / n as f32 * TAU + k as f32; let r = w * 0.09 * (n as f32 - 1.); m.col(mul(look.stone, g.r(0.6, 0.95))).at(Xf::ID.mv(a.cos() * r, y + h * 0.1, a.sin() * r), |m| m.blob(w * g.r(0.17, 0.24), h * 0.14, w * g.r(0.16, 0.23), 7, 0.15, g.u())); } } }
         "earth" => { m.col(look.turf).at(Xf::ID.mv(0., -0.05, 0.), |m| m.blob(w * 0.62, h * 0.6, w * 0.6, 10, 0.08, g.u())); }

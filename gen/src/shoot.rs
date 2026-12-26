@@ -40,7 +40,7 @@ impl Green {
         let n = if self.share < 0.6 { if rad[0] < 0.035 { return; } (n * 2 / 3).max(3) } else { n };
         let o = self.count(); let mut d = norm(sub(pts[1], pts[0])); let mut u = norm(cross(d, if d[0].abs() < 0.8 { [1., 0., 0.] } else { [0., 0., 1.] })); let big = rad.iter().copied().fold(0., f32::max); let round = (big * TAU / 0.9).round().clamp(1., 14.); let mut along = 0.;
         for k in 0..pts.len() {
-            if k > 0 { along += len(sub(pts[k], pts[k - 1])); } d = norm(sub(pts[(k + 1).min(pts.len() - 1)], pts[k.saturating_sub(1)])); u = norm(sub(u, mul(d, u[0] * d[0] + u[1] * d[1] + u[2] * d[2]))); let w = cross(d, u);
+            if k > 0 { along += len(sub(pts[k], pts[k - 1])); } d = norm(sub(pts[(k + 1).min(pts.len() - 1)], pts[k.saturating_sub(1)])); u = norm(sub(u, mul(d, dot(u, d)))); let w = cross(d, u);
             for j in 0..=n { let (s, c) = (j as f32 / n as f32 * TAU).sin_cos(); let q = add(mul(u, c), mul(w, s)); self.put(add(pts[k], mul(q, rad[k])), q, -(0.04 + 0.05 * round * j as f32 / n as f32), along / 32., sway * 0.03 * pts[k][1].max(0.)); }
         }
         let m = n as u32 + 1; for k in 0..pts.len() as u32 - 1 { for j in 0..n as u32 { let a = o + k * m + j; self.i.extend_from_slice(&[a, a + 1, a + m + 1, a, a + m + 1, a + m]); } }

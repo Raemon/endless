@@ -1,7 +1,8 @@
 //! Tastes, handed down. A world leans some way in everything; a region bends that, a species bends it again, then a stand, then one plant.
 //! So what grows or is made together belongs together, and still no two are the same. Everything is asked for by name.
 use crate::mesh::{hex, lerp, V3};
-use crate::noise::{hash, mix};
+use crate::noise::{chance, hash, mix, named};
+use crate::world::Region;
 
 /// A struct of plain numbers that can be crossed with another of its kind.
 macro_rules! numbers {
@@ -21,13 +22,14 @@ pub(crate) use numbers;
 pub struct Habit { levels: Vec<(u32, f32)> }
 impl Habit {
     pub fn new(seed: u32) -> Self { Habit { levels: vec![(seed, 1.)] } }
+    /// What a region leans to in all that grows and lives there.
+    pub fn of(r: &Region) -> Self { Habit::new(r.world).bend(r.seed, 0.85) }
     /// The next level down: `sway` is how far it may stray from the one above, 0 not at all, 1 anywhere.
     pub fn bend(&self, seed: u32, sway: f32) -> Self { let mut levels = self.levels.clone(); levels.push((seed, sway)); Habit { levels } }
-    fn name(knob: &str) -> i32 { knob.bytes().fold(0x811c_9dc5u32, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193)) as i32 }
-    fn unit(seed: u32, k: i32, i: i32) -> f32 { (hash(seed, k, i, 901) >> 8) as f32 / 16_777_216. }
+    fn unit(seed: u32, k: i32, i: i32) -> f32 { chance(seed, k, i, 901) }
     /// Anywhere from 0 to 1, evenly over all the world's species, narrowly within one.
     pub fn f(&self, knob: &str) -> f32 {
-        let k = Self::name(knob); let mut x = 0.;
+        let k = named(knob) as i32; let mut x = 0.;
         for (s, sway) in &self.levels { x += (Self::unit(*s, k, 0) * 2. - 1.) * sway; x = x.rem_euclid(2.); if x > 1. { x = 2. - x; } }
         x
     }
@@ -35,7 +37,7 @@ impl Habit {
     pub fn yes(&self, knob: &str, p: f32) -> bool { self.f(knob) < p }
     /// One of several, each with its weight.
     pub fn pick<T: Copy>(&self, knob: &str, of: &[(f32, T)]) -> T {
-        let k = Self::name(knob);
+        let k = named(knob) as i32;
         let score = |i: usize| of[i].0.max(1e-9).ln() + self.levels.iter().enumerate().map(|(l, (s, sway))| if l == 0 { -0.4 } else { -sway } * (-Self::unit(*s, k, i as i32 + 1).max(1e-6).ln()).max(1e-6).ln()).sum::<f32>();
         of[(0..of.len()).max_by(|a, b| score(*a).total_cmp(&score(*b))).unwrap()].1
     }

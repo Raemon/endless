@@ -8,6 +8,9 @@ pub type Spot = [f32; 2];
 /// Half as wide as somebody walking, and a little over.
 const BODY: f32 = 0.35;
 
+pub fn centre(r: &Rect) -> Spot { [(r[0] + r[2]) / 2., (r[1] + r[3]) / 2.] }
+/// A rectangle in `a` by `c` equal pieces, each short of the next by `gap`.
+pub fn grid(r: &Rect, (a, c): (usize, usize), gap: f32) -> Vec<Rect> { let (w, d) = ((r[2] - r[0]) / a as f32, (r[3] - r[1]) / c as f32); (0..a * c).map(|k| { let (i, j) = ((k % a) as f32, (k / a) as f32); [r[0] + i * w, r[1] + j * d, r[0] + (i + 1.) * w - gap, r[1] + (j + 1.) * d - gap] }).collect() }
 pub fn meets(a: &Rect, b: &Rect, gap: f32) -> bool { a[0] < b[2] + gap && a[2] > b[0] - gap && a[1] < b[3] + gap && a[3] > b[1] - gap }
 /// What is left of some rectangles when another is cut out.
 pub fn cut(all: Vec<Rect>, hole: &Rect) -> Vec<Rect> {

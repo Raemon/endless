@@ -1,5 +1,5 @@
 //! What must hold for everything people build, whatever the grammar comes to say.
-use gen::grammar::{self, Grammar, Habit};
+use gen::grammar::{self, Grammar, Custom};
 use gen::grow::{Maker, VOCABULARY};
 use gen::house::{self, Built, Job, State};
 use gen::kit::Block;
@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Building folk from several worlds, with the seed each was found in.
 fn folks(worlds: u32) -> Vec<(u32, usize, Folk)> {
     let mut v = vec![];
-    for seed in 0..worlds { let mut w = World::new(seed); for i in -1..2 { for j in -1..2 { let d = w.domain(i * 5, j * 5); let s = &d.story; v.push((seed, s.people, Folk { habit: s.founders.habit.clone(), look: s.founders.look.clone() })); } } }
+    for seed in 0..worlds { let mut w = World::new(seed); for i in -1..2 { for j in -1..2 { let d = w.domain(i * 5, j * 5); let s = &d.story; v.push((seed, s.people, Folk { custom: s.founders.custom.clone(), look: s.founders.look.clone() })); } } }
     v
 }
 fn raise(m: &mut Maker, f: &Folk, rule: &str, size: (f32, f32), seed: u32) -> Built {
@@ -37,7 +37,7 @@ fn a_bad_grammar_says_what_is_wrong() {
 #[test]
 fn no_two_buildings_are_alike() {
     let mut seen = BTreeSet::new(); let all = folks(4); let n = 360;
-    for k in 0..n { let (_, _, f) = &all[k as usize % all.len()]; let mut m = Maker::new(k, f.habit.clone(), f.look.clone()); raise(&mut m, f, "house", (9., 11.), k);
+    for k in 0..n { let (_, _, f) = &all[k as usize % all.len()]; let mut m = Maker::new(k, f.custom.clone(), f.look.clone()); raise(&mut m, f, "house", (9., 11.), k);
         // by shape alone, to the nearest hand, whatever the colours
         let mut b: Vec<String> = m.k.b.iter().filter(|b| b.h[0] * b.h[1] + b.h[1] * b.h[2] > 0.3).map(|b| format!("{:?}", [b.p, b.h].concat().iter().map(|v| (v * 10.).round() as i32).collect::<Vec<_>>())).collect(); b.sort(); assert!(seen.insert(b.join(" ")), "building {k} has been built before"); }
     assert_eq!(seen.len(), n as usize);
@@ -46,10 +46,10 @@ fn no_two_buildings_are_alike() {
 #[test]
 fn pieces_do_not_overlap() {
     let all = folks(5); let (mut n, mut bodies) = (0, 0);
-    for k in 0..400 { let (_, _, f) = &all[k as usize % all.len()]; let mut m = Maker::new(k, f.habit.clone(), f.look.clone()); let b = raise(&mut m, f, ["house", "house", "hall", "farmhouse", "barn"][k as usize % 5], size(k), k); assert!(!b.bodies.is_empty(), "nothing was built"); assert_eq!(overlaps(&b.bodies), 0, "building {k}"); n += 1; bodies += b.bodies.len(); }
+    for k in 0..400 { let (_, _, f) = &all[k as usize % all.len()]; let mut m = Maker::new(k, f.custom.clone(), f.look.clone()); let b = raise(&mut m, f, ["house", "house", "hall", "farmhouse", "barn"][k as usize % 5], size(k), k); assert!(!b.bodies.is_empty(), "nothing was built"); assert_eq!(overlaps(&b.bodies), 0, "building {k}"); n += 1; bodies += b.bodies.len(); }
     println!("{:.1} bodies to a building", bodies as f32 / n as f32);
     // and in a town no plot, street or square lies on another
-    for (k, (_, _, f)) in all.iter().enumerate() { let mut m = Maker::new(k as u32, f.habit.clone(), f.look.clone()); let pen = m.pen(); let l = lay(&mut m, "town", 43. * 0.92, Some(43.), k % 4, pen); let rects: Vec<_> = l.lots.iter().map(|l| l.r).chain(l.greens.iter().map(|g| g.0)).chain(l.ways.iter().map(|w| w.0)).collect(); assert_eq!(overlaps(&rects), 0); assert!(l.lots.len() >= 8, "only {} plots", l.lots.len()); assert!(l.ways.iter().any(|w| w.2 == "square")); }
+    for (k, (_, _, f)) in all.iter().enumerate() { let mut m = Maker::new(k as u32, f.custom.clone(), f.look.clone()); let pen = m.pen(); let l = lay(&mut m, "town", 43. * 0.92, Some(43.), k % 4, pen); let rects: Vec<_> = l.lots.iter().map(|l| l.r).chain(l.greens.iter().map(|g| g.0)).chain(l.ways.iter().map(|w| w.0)).collect(); assert_eq!(overlaps(&rects), 0); assert!(l.lots.len() >= 8, "only {} plots", l.lots.len()); assert!(l.ways.iter().any(|w| w.2 == "square")); }
 }
 
 /// Walks along some spots as a body with only its legs would: a box 0.56 wide and 1.75 high that steps up 0.42. Gives where it was stopped, and by what.
@@ -66,7 +66,7 @@ fn walk(blocks: &[Block], names: &[String], way: &[[f32; 3]]) -> Result<(), Stri
 #[test]
 fn every_way_is_clear() {
     let all = folks(6); let (mut n, mut stuck) = (0, vec![]);
-    for k in 0..400 { let (_, _, f) = &all[k as usize % all.len()]; let mut m = Maker::new(k, f.habit.clone(), f.look.clone()); let b = raise(&mut m, f, ["house", "barrow", "hall", "farmhouse", "cross_barrow", "beacon", "keep", "precinct", "long_barrow", "banked_house", "tower_and_foot"][k as usize % 11], match k % 11 { 6 => (30., 30.), 5 => (5.6, 5.6), 0 | 2 | 3 => size(k), _ => (16. + (k % 5) as f32, 17.) }, k);
+    for k in 0..400 { let (_, _, f) = &all[k as usize % all.len()]; let mut m = Maker::new(k, f.custom.clone(), f.look.clone()); let b = raise(&mut m, f, ["house", "barrow", "hall", "farmhouse", "cross_barrow", "beacon", "keep", "precinct", "long_barrow", "banked_house", "tower_and_foot"][k as usize % 11], match k % 11 { 6 => (30., 30.), 5 => (5.6, 5.6), 0 | 2 | 3 => size(k), _ => (16. + (k % 5) as f32, 17.) }, k);
         for w in &b.ways { n += 1; if let Err(e) = walk(&m.k.b, &m.names.list, w) { stuck.push(format!("building {k}, {:.1?} to {:.1?}: {e}", w[0], w.last().unwrap())); } } }
     println!("{} of {n} ways are blocked", stuck.len()); for s in stuck.iter().take(30) { println!("  {s}"); } assert!(stuck.len() * 200 < n);
 }
@@ -100,7 +100,7 @@ fn flickers(m: &Maker) -> Vec<(String, f32)> {
 #[test]
 fn nothing_flickers() {
     let all = folks(6); let mut by: BTreeMap<String, (usize, f32)> = BTreeMap::new(); let n = 160;
-    for k in 0..n { let (_, _, f) = &all[k as usize % all.len()]; let mut m = Maker::new(k, f.habit.clone(), f.look.clone()); raise(&mut m, f, ["house", "house", "hall", "farmhouse", "barn"][k as usize % 5], size(k), k); for (name, area) in flickers(&m) { let e = by.entry(name).or_default(); e.0 += 1; e.1 += area; } }
+    for k in 0..n { let (_, _, f) = &all[k as usize % all.len()]; let mut m = Maker::new(k, f.custom.clone(), f.look.clone()); raise(&mut m, f, ["house", "house", "hall", "farmhouse", "barn"][k as usize % 5], size(k), k); for (name, area) in flickers(&m) { let e = by.entry(name).or_default(); e.0 += 1; e.1 += area; } }
     let mut v: Vec<_> = by.into_iter().collect(); v.sort_by(|a, b| b.1 .1.total_cmp(&a.1 .1)); let sum: f32 = v.iter().map(|v| v.1 .1).sum(); println!("{:.2} square metres to a building", sum / n as f32); for (name, (n, a)) in v.iter().take(40) { println!("  {n:4} {a:7.2} {name}"); }
     assert!(sum / (n as f32) < 1.5);
 }
@@ -108,7 +108,7 @@ fn nothing_flickers() {
 #[test]
 fn every_room_can_be_walked_to() {
     let all = folks(5); let (mut rooms, mut ways, mut worst, mut storeys) = (0, 0, vec![], 0);
-    for k in 0..500 { let (_, _, f) = &all[k as usize % all.len()]; let mut m = Maker::new(k, f.habit.clone(), f.look.clone()); let b = raise(&mut m, f, ["house", "house", "hall", "farmhouse", "millhouse"][k as usize % 5], size(k), k);
+    for k in 0..500 { let (_, _, f) = &all[k as usize % all.len()]; let mut m = Maker::new(k, f.custom.clone(), f.look.clone()); let b = raise(&mut m, f, ["house", "house", "hall", "farmhouse", "millhouse"][k as usize % 5], size(k), k);
         assert!(!b.doors.is_empty(), "building {k} has no way in"); rooms += b.rooms; ways += b.ways.len() - b.more; if b.ways.len() - b.more < b.rooms { worst.push(k); } storeys += b.ways.iter().filter(|w| (w.last().unwrap()[1] - w[0][1]).abs() > 1.).count(); }
     println!("{rooms} rooms, {ways} with a way in, {storeys} stairs; not whole: {worst:?}"); assert!(rooms > 1500 && storeys > 200); assert_eq!(rooms, ways, "rooms with no way in, in {worst:?}");
 }
@@ -116,7 +116,7 @@ fn every_room_can_be_walked_to() {
 /// How often each way of building is used, as shares.
 fn manner(f: &Folk, seed: u32) -> BTreeMap<String, f32> {
     let mut by = BTreeMap::new(); let mut n = 0.;
-    for k in 0..24 { let mut m = Maker::new(k, f.habit.clone(), f.look.clone()); let b = raise(&mut m, f, "house", (9.5, 11.), hash(seed, k as i32, 0, 3)); let _ = b;
+    for k in 0..24 { let mut m = Maker::new(k, f.custom.clone(), f.look.clone()); let b = raise(&mut m, f, "house", (9.5, 11.), hash(seed, k as i32, 0, 3)); let _ = b;
         // the plan, the roof and the wall are what can be told from afar
         for name in &m.names.list { for word in name.split('/').filter(|w| w.ends_with("house") || w.ends_with("roof")) { *by.entry(word.to_string()).or_insert(0.) += 1.; n += 1.; } } *by.entry(format!("wall {}", m.look.wall)).or_insert(0.) += 2.; *by.entry(format!("roof {}", m.look.roofm)).or_insert(0.) += 2.; n += 4.; }
     for v in by.values_mut() { *v /= n; } by
@@ -126,7 +126,7 @@ fn apart(a: &BTreeMap<String, f32>, b: &BTreeMap<String, f32>) -> f32 { let keys
 #[test]
 fn peoples_differ_more_than_their_towns_do() {
     // the same ground, so that only the people differ
-    let base = folks(1).remove(0).2; let g = grammar::world(); let folk = |world: u32, people: u32, town: u32| { let mut h = Habit::new(g).bent(hash(world, 0, 7, 504)).bent(hash(world, people as i32, 7, 504)).bent(town); h.tags = base.habit.tags; let look = Style { ..base.look.clone() }; Folk { habit: h, look } };
+    let base = folks(1).remove(0).2; let folk = |world: u32, people: u32, town: u32| { let mut h = Custom::of(world, people as i32, town); h.tags = base.custom.tags; let look = Style { ..base.look.clone() }; Folk { custom: h, look } };
     let (mut same, mut other, mut world) = (0., 0., 0.); let n = 14;
     for k in 0..n { let a = manner(&folk(k, 1, 11), 1); same += apart(&a, &manner(&folk(k, 1, 12), 2)) / n as f32; other += apart(&a, &manner(&folk(k, 2, 13), 3)) / n as f32; world += apart(&a, &manner(&folk(k + 50, 1, 14), 4)) / n as f32; }
     println!("apart: two towns of one people {same:.2}, two peoples {other:.2}, two worlds {world:.2}"); assert!(other > same * 1.35 && world > same * 1.35);

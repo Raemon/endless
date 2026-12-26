@@ -6,7 +6,7 @@ use crate::noise::Rng;
 use crate::people::*;
 use crate::plan::*;
 use crate::roof::{self, Edge};
-use crate::room::{cut, meets, Ground, Rect, Spot};
+use crate::room::{centre, cut, grid, meets, Ground, Rect, Spot};
 use crate::tricks::Made;
 use std::f32::consts::TAU;
 
@@ -26,22 +26,22 @@ pub struct Built { /** where one stands to come in, at each door */ pub doors: V
 struct Hearth { body: usize, cell: usize, q: usize, u: f32, line: f32 }
 
 pub fn build(m: &mut Maker, job: &Job) -> Built {
-    let was = (m.habit.clone(), m.look.clone());
-    let (low, high) = looks(job); let habits = [job.low.habit.bent(job.seed), job.high.habit.bent(job.seed)];
-    m.k.g = Rng::new(job.seed); m.habit = habits[0].clone(); m.look = low.clone();
+    let was = (m.custom.clone(), m.look.clone());
+    let (low, high) = looks(job); let customs = [job.low.custom.bent(job.seed), job.high.custom.bent(job.seed)];
+    m.k.g = Rng::new(job.seed); m.custom = customs[0].clone(); m.look = low.clone();
     let s = &job.state; let mut tags = job.tags.to_vec();
     for (on, t) in [(s.burnt, "burnt"), (s.robbed, "robbed"), (s.stained, "stained"), (s.bricked, "bricked"), (s.raised, "raised")] { if on { tags.push(t); } }
-    let mut pen = m.pen(); pen.tags &= !m.g.tag("lived"); if s.lived { tags.push("lived"); } pen = m.tagged(pen, &tags); m.habit.tags = pen.tags;
+    let mut pen = m.pen(); pen.tags &= !m.g.tag("lived"); if s.lived { tags.push("lived"); } pen = m.tagged(pen, &tags); m.custom.tags = pen.tags;
     let rule = m.g.name(m.g.rule(job.rule)); let pen = m.named(pen, rule);
     let mut outcome = ""; let hide = job.hide.map(|h| { outcome = m.word("outcome", pen); Hide { bench: h.bench.is_some(), back: outcome == "way_out" || m.number("second_ways", pen) > 0.5 } });
     let plan = Plan::new(m, job.rule, job.plot, job.face, job.closed, hide, pen);
     let top = *plan.y.last().unwrap(); let [x0, z0, x1, z1] = job.plot;
-    m.decay = Decay { ruin: s.ruin, seed: m.k.g.u(), mid: [(x0 + x1) / 2., (z0 + z1) / 2.], half: [(x1 - x0) / 2., (z1 - z0) / 2.], turn: m.k.g.r(0., TAU), tall: top };
-    let mut h = House { plan, job, pen, out: Built { top, ..Default::default() }, looks: [low, high], habits, hearth: None, windows: vec![], kept: vec![], outcome };
+    m.decay = Decay { ruin: s.ruin, seed: m.k.g.u(), mid: centre(&job.plot), half: [(x1 - x0) / 2., (z1 - z0) / 2.], turn: m.k.g.r(0., TAU), tall: top };
+    let mut h = House { plan, job, pen, out: Built { top, ..Default::default() }, looks: [low, high], customs, hearth: None, windows: vec![], kept: vec![], outcome };
     h.hearth = h.find_hearth(m); if let Some(want) = &job.hide { h.hide(m, want); } m.keep.clear(); let calls = m.calls.len();
     h.roofs(m); for f in 0..h.plan.y.len() - 1 { h.storey(m, f); } for d in h.plan.doors.clone() { h.steps(m, &d); } h.dress(m); h.heap(m); h.floors(m); h.climbs(m); h.stack(m); h.yards(m); h.furnish(m);
     if s.ruin > 0.05 { let d = m.decay; let (mat, c) = (m.look.wall, m.look.wallc); m.k.name = pen.path as usize; m.k.fallen(d.mid[0] - d.turn.cos() * d.half[0], d.mid[1] - d.turn.sin() * d.half[1], d.half[0].max(d.half[1]) * 0.8, (s.ruin * 22.) as usize, if mat == PLASTER { RUBBLE } else { mat }, c); }
-    h.out.calls = m.take(calls); h.out.bodies = h.plan.bodies.iter().map(|b| b.r).collect(); m.keep.clear(); m.decay = Decay::NONE; (m.habit, m.look) = was;
+    h.out.calls = m.take(calls); h.out.bodies = h.plan.bodies.iter().map(|b| b.r).collect(); m.keep.clear(); m.decay = Decay::NONE; (m.custom, m.look) = was;
     h.out
 }
 
@@ -54,13 +54,13 @@ fn looks(job: &Job) -> (Style, Style) {
     (low, high)
 }
 
-struct House<'a> { plan: Plan, job: &'a Job<'a>, pen: Pen, out: Built, looks: [Style; 2], habits: [crate::grammar::Habit; 2], hearth: Option<Hearth>, /** on which floor, where, and how high above it the sill is */ windows: Vec<(usize, Rect, f32)>, /** ground taken before anything else: in which place, by what, and what is kept free before it */ kept: Vec<(usize, Rect, Rect)>, outcome: &'static str }
+struct House<'a> { plan: Plan, job: &'a Job<'a>, pen: Pen, out: Built, looks: [Style; 2], customs: [crate::grammar::Custom; 2], hearth: Option<Hearth>, /** on which floor, where, and how high above it the sill is */ windows: Vec<(usize, Rect, f32)>, /** ground taken before anything else: in which place, by what, and what is kept free before it */ kept: Vec<(usize, Rect, Rect)>, outcome: &'static str }
 
 fn hole(u0: f32, u1: f32, y0: f32, y1: f32, blocked: bool) -> Hole { Hole { u0, u1, y0, y1, blocked } }
 
 impl House<'_> {
     /// The people who built a floor: those who raised or mended a building are not always those who began it.
-    fn hands(&self, m: &mut Maker, f: usize) { let i = (f > 0) as usize; let tags = m.habit.tags; m.look = self.looks[i].clone(); m.habit = self.habits[i].clone(); m.habit.tags = tags; }
+    fn hands(&self, m: &mut Maker, f: usize) { let i = (f > 0) as usize; let tags = m.custom.tags; m.look = self.looks[i].clone(); m.custom = self.customs[i].clone(); m.custom.tags = tags; }
     fn body_pen(&self, b: usize) -> Pen { self.plan.bodies[b].pen }
     /// A stretch of the outside of one side of a body, from one height to another.
     fn face(&self, b: usize, q: usize, lo: f32, hi: f32, y0: f32, y1: f32) -> Space { face(&self.plan.bodies[b].r, q, lo, hi, y0, y1) }
@@ -192,7 +192,7 @@ impl House<'_> {
         let tag = m.g.tag("buried"); let bodies: Vec<usize> = (0..self.plan.bodies.len()).filter(|b| self.plan.bodies[*b].pen.tags & tag != 0).collect(); if bodies.is_empty() { return; }
         self.hands(m, 0); let pen = m.named(self.pen, "mound"); let y = self.plan.y.clone(); let n = |m: &mut Maker, k: &str| m.number(k, pen); let (reach, step, round, cap) = (n(m, "heap_reach"), n(m, "heap_step"), n(m, "heap_round"), n(m, "heap_cap")); let of = paint(m.word("heap_of", pen));
         let tall = bodies.iter().map(|b| y[self.plan.bodies[*b].floors]).fold(0., f32::max) + cap; let layers = (tall / step).ceil() as usize; let each = tall / layers as f32;
-        { let r = self.plan.bodies[bodies[0]].r; if !self.plan.bodies[bodies[0]].lookout { self.out.peak = Some([(r[0] + r[2]) / 2., tall, (r[1] + r[3]) / 2.]); } }
+        { let r = self.plan.bodies[bodies[0]].r; if !self.plan.bodies[bodies[0]].lookout { self.out.peak = { let c = centre(&r); Some([c[0], tall, c[1]]) }; } }
         // open ground is kept clear, and so is every room
         let mut clear: Vec<Rect> = self.plan.doors.iter().filter(|d| d.b == 0).map(|d| strip(d.q, d.line, d.u - 1.15, d.u + 1.15, 0., 30.)).collect(); for b in &bodies { clear = cut(clear, &self.plan.bodies[*b].r); } clear.extend(self.plan.yards.iter().map(|y| y.r));
         // stones set round its foot, and a frame of big ones where each cutting opens
@@ -226,7 +226,7 @@ impl House<'_> {
                 let mut parts = vec![slab]; if f < floors || lookout { for s in &self.plan.stairs { if s.f + 1 == f { for h in &s.holes { if meets(h, &r, 0.) { parts = cut(parts, &[h[0] - 0.02, h[1] - 0.02, h[2] + 0.02, h[3] + 0.02]); } } } } }
                 let last = f == floors; let thick = if last && terrace { 0.28 } else { 0.1 }; let top = if last { y[f] - if terrace { -0.004 } else { 0.03 } } else { y[f] + 0.004 };
                 m.k.room = if last && terrace { 0 } else { 1 }; let p = m.named(pen, if last { "ceiling" } else { "floor" });
-                for a in parts { for a in if ruin > 0. { shards(a, 1.6) } else { vec![a] } { let c = [(a[0] + a[2]) / 2., (a[1] + a[3]) / 2.]; if ruin > 0. && m.decay.stands(c[0], c[1]) < y[f] + 0.4 { continue; } m.block(Space::over(a, top - thick, thick, 0), Pen { paint: paint(if last && terrace { "wall" } else { "wood" }), tone: 1.2, ..p }); } }
+                for a in parts { for a in if ruin > 0. { shards(a, 1.6) } else { vec![a] } { let c = centre(&a); if ruin > 0. && m.decay.stands(c[0], c[1]) < y[f] + 0.4 { continue; } m.block(Space::over(a, top - thick, thick, 0), Pen { paint: paint(if last && terrace { "wall" } else { "wood" }), tone: 1.2, ..p }); } }
                 m.k.room = 1; if ruin <= 0.3 { for c in 0..cells.len() { let i = self.plan.inner(b, c, f - 1); let s = Space::over(i, top - thick - 0.2, 0.2, if i[2] - i[0] > i[3] - i[1] { 0 } else { 1 }); let kept = m.keep.len(); if !last || lookout { for s in &self.plan.stairs { if s.f + 1 == f { for h in &s.holes { m.keep_clear(Space::over(*h, top - 1., 1., 0)); } } } } m.grow("ceiling", s, pen); m.keep.truncate(kept); } }
                 m.k.room = 0;
             }
@@ -266,7 +266,7 @@ impl House<'_> {
         m.k.room = 1; m.grow("hearth", Space::over(strip(h.q, h.line, h.u - 0.7, h.u + 0.7, -deep, 0.), y[0], (y[1] - y[0] - 0.1).max(1.), (h.q + 2) % 4), pen);
         let body = &self.plan.bodies[h.body]; let top = y[body.floors]; let flue = strip(h.q, h.line, h.u - 0.42, h.u + 0.42, -deep, 0.); if y[1] < top - 0.1 { m.block(Space::over(flue, y[1] - 0.1, top - y[1] + 0.1, h.q), pen); }
         m.k.room = 0; let up = self.out.top.max(top) + 0.5; if self.job.state.ruin < 0.5 { m.grow("chimney", Space::over(flue, top - 0.1, up - top + 0.1, h.q), pen); }
-        if self.job.state.lived { self.out.smokes.push([(flue[0] + flue[2]) / 2., up + 0.5, (flue[1] + flue[3]) / 2.]); }
+        if self.job.state.lived { let c = centre(&flue); self.out.smokes.push([c[0], up + 0.5, c[1]]); }
     }
 
     // ---- roofs
@@ -307,13 +307,13 @@ impl House<'_> {
     // ---- rooms
 
     fn furnish(&mut self, m: &mut Maker) {
-        let lived = self.job.state.lived && !self.job.state.bricked; let n = self.plan.places.len(); self.hands(m, 0);
+        let n = self.plan.places.len(); self.hands(m, 0);
         // how each place is come to: by a door or by a stair, from a place reached before
         let mut from: Vec<Option<(usize, Result<usize, usize>)>> = vec![None; n]; let mut order = vec![0]; let mut k = 0;
         while k < order.len() { let at = order[k]; k += 1; for (i, d) in self.plan.doors.iter().enumerate() { if d.gate == Some(1) { continue; } for (a, b) in [(d.a, d.b), (d.b, d.a)] { if a == at && b != 0 && from[b].is_none() { from[b] = Some((a, Ok(i))); order.push(b); } } } for (i, s) in self.plan.stairs.iter().enumerate() { if s.from == at && from[s.to].is_none() { from[s.to] = Some((at, Err(i))); order.push(s.to); } } }
         let mut grounds: Vec<Option<Ground>> = vec![];
         for i in 0..n { let g = if i == 0 { None } else { self.fit_out(m, i) }; grounds.push(g); }
-        if self.job.state.ruin > 0. || self.job.state.bricked { return; } let _ = lived;
+        if self.job.state.ruin > 0. || self.job.state.bricked { return; }
         // the walk into each, starting from where its neighbour was come into
         let arrive = |i: usize| -> Spot { match from[i] { Some((_, Ok(d))) => { let d = &self.plan.doors[d]; if d.a == i { d.pa } else { d.pb } } Some((_, Err(s))) => self.plan.stairs[s].exit, None => [0.; 2] } };
         for &i in &order[1..] {
@@ -355,4 +355,4 @@ pub fn outcome_rule(outcome: &str) -> &'static str { crate::grammar::world().nam
 fn paint(name: &str) -> usize { PAINTS.iter().position(|p| *p == name).unwrap() }
 /// A stretch of side q of a rectangle, as a flat space that faces out.
 fn face(r: &Rect, q: usize, lo: f32, hi: f32, y0: f32, y1: f32) -> Space { let s = Space::over(*r, y0, y1 - y0, q).side(0); let (from, to) = run(r, q); s.part(if q == 0 || q == 3 { lo - from } else { to - hi }, 0., 0., hi - lo, y1 - y0, 0.) }
-fn shards(r: Rect, size: f32) -> Vec<Rect> { let (a, b) = ((((r[2] - r[0]) / size).ceil() as usize).max(1), (((r[3] - r[1]) / size).ceil() as usize).max(1)); let (w, d) = ((r[2] - r[0]) / a as f32, (r[3] - r[1]) / b as f32); (0..a * b).map(|k| { let (i, j) = ((k % a) as f32, (k / a) as f32); [r[0] + i * w, r[1] + j * d, r[0] + (i + 1.) * w - 0.01, r[1] + (j + 1.) * d - 0.01] }).collect() }
+fn shards(r: Rect, size: f32) -> Vec<Rect> { let n = |a: f32| ((a / size).ceil() as usize).max(1); grid(&r, (n(r[2] - r[0]), n(r[3] - r[1])), 0.01) }

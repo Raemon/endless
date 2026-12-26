@@ -1,7 +1,7 @@
 //! The plan of a building: which pieces it is made of, which walls they share, and the doors and stairs that join its rooms.
 use crate::grow::{Maker, Pen, Space};
 use crate::roof::Shape;
-use crate::room::{meets, Ground, Rect, Spot};
+use crate::room::{centre, meets, Ground, Rect, Spot};
 
 /// Part of a building under one roof. An open one is a porch or a gallery: a roof on posts.
 pub struct Body { pub r: Rect, pub floors: usize, pub pen: Pen, pub open: bool, pub cells: Vec<Rect>, pub shape: Shape, /** whether the roof is somewhere to stand, with stairs to it */ pub lookout: bool, rank: (usize, usize) }
@@ -257,20 +257,19 @@ fn winding(r: Rect, rise: f32, corner: usize, right: bool, start: f32) -> Option
     let len = |leg: usize| { let (a, b) = run(&r, side(leg)); b - a };
     // along a wall, `t` from the corner the climber comes from, `v` out from the wall into the room
     let place = |leg: usize, t0: f32, t1: f32, v0: f32, v1: f32| -> Rect { let q = side(leg); let (a, b) = run(&r, q); let forward = (q == 0 || q == 3) == right; let (u0, u1) = if forward { (a + t0, a + t1) } else { (b - t1, b - t0) }; strip(q, line(&r, q), u0, u1, -v1, -v0) };
-    let mid = |q: Rect| [(q[0] + q[2]) / 2., (q[1] + q[3]) / 2.];
-    let (mut leg, mut t, mut k) = (0, start, 0); let foot = mid(place(0, start - 0.6, start, 0., WIDE)); let below = place(0, (start - 0.7).max(0.), start, 0., WIDE); if len(0) < start + 0.3 { return None; }
+    let (mut leg, mut t, mut k) = (0, start, 0); let foot = centre(&place(0, start - 0.6, start, 0., WIDE)); let below = place(0, (start - 0.7).max(0.), start, 0., WIDE); if len(0) < start + 0.3 { return None; }
     while k < n {
         k += 1; let end = len(leg) - WIDE; let y = k as f32 * each;
         if t + TREAD > end + 0.001 && k < n { // a landing in the corner, reaching back to the last tread
             if leg == 3 { return None; }
-            let l = place(leg, t.min(end), len(leg), 0., WIDE); treads.push((l, y)); legs.push(leg); let c = mid(place(leg, end, len(leg), 0., WIDE)); turns.push([c[0], y, c[1]]); leg += 1; t = WIDE; if len(leg) < WIDE * 2. + 0.2 { return None; }
+            let l = place(leg, t.min(end), len(leg), 0., WIDE); treads.push((l, y)); legs.push(leg); let c = centre(&place(leg, end, len(leg), 0., WIDE)); turns.push([c[0], y, c[1]]); leg += 1; t = WIDE; if len(leg) < WIDE * 2. + 0.2 { return None; }
         } else { if t + TREAD > len(leg) { return None; } treads.push((place(leg, t, t + TREAD, 0., WIDE), y)); legs.push(leg); t += TREAD; }
     }
     // off the top: straight on if there is floor there, or else sideways into the room
     let ahead = len(leg) - t; let deep = if side(leg) % 2 == 0 { r[3] - r[1] } else { r[2] - r[0] };
     let exit = if ahead > 0.85 { place(leg, t + 0.1, t + 0.8, 0., WIDE) } else if deep > WIDE + 0.8 { place(leg, t - 0.62, t + 0.06, WIDE, WIDE + 0.8) } else { return None };
-    let last = mid(treads.last().unwrap().0); turns.push([last[0], rise, last[1]]);
+    let last = centre(&treads.last().unwrap().0); turns.push([last[0], rise, last[1]]);
     let mut holes: Vec<Rect> = vec![]; for l in 0..=leg { let under: Vec<&Rect> = treads.iter().zip(&legs).filter(|(t, g)| **g == l && t.1 > rise - 2.7 && t.1 < rise - 0.01).map(|(t, _)| &t.0).collect(); if under.is_empty() { continue; } let h = under.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]); holes.push(h); }
-    let e = mid(exit); let beyond = place(leg, t, (t + 0.36).min(len(leg)), 0., WIDE); if holes.iter().any(|h| meets(h, &exit, -0.03)) || treads.iter().any(|t| meets(&t.0, &below, -0.03)) { return None; }
+    let e = centre(&exit); let beyond = place(leg, t, (t + 0.36).min(len(leg)), 0., WIDE); if holes.iter().any(|h| meets(h, &exit, -0.03)) || treads.iter().any(|t| meets(&t.0, &below, -0.03)) { return None; }
     Some(Stair { from: 0, to: 0, f: 0, treads, holes, foot, exit: e, turns, clear: [below, exit, beyond] })
 }

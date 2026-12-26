@@ -1,7 +1,6 @@
 """Pictures of steep places, to judge rock by eye: from far off, from the foot, at hand's reach, from the side and from the top.
 
   python3 looks_rock.py out.png [seed] [relief] [cliffs] [forms, as 1,6,8] [times of day, as .2,.42] [views, as far,foot,hand,side,top]        SITE=dir looks at another build"""
-import subprocess
 import browser
 from browser import *
 a=sys.argv[1:]+['']*7; out,seed,relief,cliffs=a[0],a[1] or '7',a[2] or '-1',a[3] or '-1'; forms=[int(f) for f in a[4].split(',') if f]; days=[float(d) for d in a[5].split(',') if d] or [.2]; views=[v for v in a[6].split(',') if v] or ['far','foot','hand','side','top']
@@ -23,6 +22,6 @@ for f,x,z,ux,uz,tall in places:
     t.goto(x,z,0,days[0],load=int(os.environ.get('LOAD',30)))
     print('loaded',round(time.time()-T0),flush=True)
     for day in days:
-        for v in views: t.g.evaluate(LOOK,[x,z,ux,uz,tall,v,day,int(os.environ.get('LOAD',30))]); t.g.screenshot(path=out,timeout=120000); t.ims=(t.ims or [])+[Image.open(out).convert('RGB')]
-    ims=t.ims; t.sheet(out,len(views)); t.ims=ims; print(int(f),x,z,tall,round(time.time()-T0),'s',flush=True)
-print(t.errors()[:4])
+        for v in views: t.g.evaluate(LOOK,[x,z,ux,uz,tall,v,day,int(os.environ.get('LOAD',30))]); t.take(W,H)
+    t.sheet(out,len(views),keep=True); print(int(f),x,z,tall,round(time.time()-T0),'s',flush=True)
+t.end()

@@ -6,7 +6,10 @@ use crate::people::*;
 
 #[derive(Clone, Copy)]
 pub struct Block { pub p: V3, pub h: V3, pub mat: usize, pub c: V3, pub glow: f32, pub axis: usize, pub ang: f32, pub solid: usize, /** which faces the sky cannot reach: 0 none, 1 all, 2 those toward +, 3 those toward - of its thin side; and 4 times the number of its name */ pub room: usize }
-impl Block { /** the number of its name */ pub fn name(&self) -> usize { self.room / 4 } }
+impl Block { /** the number of its name */ pub fn name(&self) -> usize { self.room / 4 }
+    /// What it covers on the map; one that is turned is taken for a square, `loose` times as wide as its longer side.
+    pub fn foot(&self, loose: f32) -> [f32; 4] { let h = if self.ang != 0. && self.axis == 0 { [self.h[0].max(self.h[2]) * loose; 2] } else { [self.h[0], self.h[2]] }; [self.p[0] - h[0], self.p[2] - h[1], self.p[0] + h[0], self.p[2] + h[1]] }
+}
 /// Solid all through; only to hands and feet, so it never catches a body; solid with nothing to hold; not solid.
 pub const BODY: usize = 1; pub const HAND: usize = 2; pub const SMOOTH: usize = 3; pub const AIR: usize = 0;
 
@@ -26,6 +29,8 @@ impl Kit {
     pub fn lit(&mut self, g: f32) -> &mut Self { self.glow = g; self } pub fn how(&mut self, s: usize) -> &mut Self { self.solid = s; self }
     /// A block from corner to corner.
     pub fn span(&mut self, a: V3, b: V3) -> &mut Self { let p = lerp(a, b, 0.5); self.b.push(Block { p, h: [(b[0] - a[0]).abs() / 2., (b[1] - a[1]).abs() / 2., (b[2] - a[2]).abs() / 2.], mat: self.mat, c: self.c, glow: self.glow, axis: 0, ang: 0., solid: self.solid, room: self.room + 4 * self.name }); self }
+    /// A block about its middle: half sizes.
+    pub fn round(&mut self, c: V3, h: V3) -> &mut Self { self.span([c[0] - h[0], c[1] - h[1], c[2] - h[2]], [c[0] + h[0], c[1] + h[1], c[2] + h[2]]) }
     /// A block standing at a point: half width, height, half depth.
     pub fn stand(&mut self, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32) -> &mut Self { self.span([x - w, y, z - d], [x + w, y + h, z + d]) }
     /// Turns the last block about an axis (0 up, 1 x, 2 z).

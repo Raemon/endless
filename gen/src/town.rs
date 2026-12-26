@@ -7,7 +7,7 @@ use crate::mesh::mul;
 use crate::noise::{hash, noise};
 use crate::people::*;
 use crate::plan::{border, line, run, strip};
-use crate::room::{meets, Ground, Rect};
+use crate::room::{centre, grid, meets, Ground, Rect};
 use crate::sites::{Place, B};
 use crate::world::World;
 
@@ -49,7 +49,7 @@ pub fn lay(m: &mut Maker, rule: &str, half: f32, round: Option<f32>, q: usize, p
         if faced(&r, best.1) { let k = best.1; let (a, b) = run(&r, k); let wide = l.ways.iter().filter(|(w, _, _)| meets(&strip(k, line(&r, k), a, b, 0., 0.8), w, -0.05)).map(|(w, _, _)| { let (c, d) = run(w, k); (a.max(c), b.min(d)) }).max_by(|p, q| (p.1 - p.0).total_cmp(&(q.1 - q.0))); let Some((lo, hi)) = wide.filter(|w| w.1 - w.0 > 5.) else { l.greens.push((r, pen)); continue; }; if k % 2 == 0 { (r[0], r[2]) = (lo, hi) } else { (r[1], r[3]) = (lo, hi) } }
         let mut party = [false; 4]; for o in &rects { if let Some((k, a, b)) = border(&r, o) { if b - a > 1. { party[k] = true; } } } party[best.1] = false;
         let closed = [0, 1, 2, 3].map(|k| { let (a, b) = run(&r, k); let s = strip(k, line(&r, k), a, b, 0., 2.2); k != best.1 && rects.iter().any(|o| meets(&s, o, -0.02)) });
-        let mid = [(r[0] + r[2]) / 2., (r[1] + r[3]) / 2.]; l.lots.push(Lot { r, face: best.1, party, closed, pen, out: mid[0].hypot(mid[1]) / rad });
+        let mid = centre(&r); l.lots.push(Lot { r, face: best.1, party, closed, pen, out: mid[0].hypot(mid[1]) / rad });
     }
     l.lots.sort_by(|a, b| a.out.total_cmp(&b.out)); l
 }
@@ -106,7 +106,8 @@ fn doorstep(b: &mut B, lot: &Lot, doors: &[[f32; 2]], tags: &[&str]) {
 fn ground(b: &mut B, p: &mut Place, l: &Layout, rad: f32) {
     let near = rad + 2.;
     for (r, pen, word) in &l.ways {
-        for part in pieces(*r, 8.) { let c = [(part[0] + part[2]) / 2., (part[1] + part[3]) / 2.]; if c[0].hypot(c[1]) > near { continue; } b.grow(match *word { "square" => "square_floor", "quay" => "quay_floor", "lane" => "lane_floor", _ => "street_floor" }, Space::over(part, 0., 0.06, if part[2] - part[0] > part[3] - part[1] { 1 } else { 0 }), *pen); }
+        let n = |a: f32| (a / 8.).round().max(1.) as usize;
+        for part in grid(r, (n(r[2] - r[0]), n(r[3] - r[1])), 0.) { let c = centre(&part); if c[0].hypot(c[1]) > near { continue; } b.grow(match *word { "square" => "square_floor", "quay" => "quay_floor", "lane" => "lane_floor", _ => "street_floor" }, Space::over(part, 0., 0.06, if part[2] - part[0] > part[3] - part[1] { 1 } else { 0 }), *pen); }
         if *word == "square" || *word == "quay" {
             let mut g = Ground::new(*r, 0., p.quarter, 0.4);
             for lot in &l.lots { let (lo, hi) = run(&lot.r, lot.face); let s = strip(lot.face, line(&lot.r, lot.face), lo, hi, 0., 2.); if meets(&s, r, 0.) { g.open.push(s); } }
@@ -116,8 +117,6 @@ fn ground(b: &mut B, p: &mut Place, l: &Layout, rad: f32) {
     }
     for (r, pen) in &l.greens { let g = Ground::new([r[0] + 0.4, r[1] + 0.4, r[2] - 0.4, r[3] - 0.4], 0., p.quarter, 0.4); b.m.ground = Some(g); b.grow("green_things", Space::over(*r, 0., 3., p.quarter), *pen); b.m.ground = None; }
 }
-fn centre(r: &Rect) -> [f32; 2] { [(r[0] + r[2]) / 2., (r[1] + r[3]) / 2.] }
-fn pieces(r: Rect, size: f32) -> Vec<Rect> { let n = |a: f32| (a / size).round().max(1.) as usize; let (a, c) = (n(r[2] - r[0]), n(r[3] - r[1])); let (w, d) = ((r[2] - r[0]) / a as f32, (r[3] - r[1]) / c as f32); (0..a * c).map(|k| { let (i, j) = ((k % a) as f32, (k / a) as f32); [r[0] + i * w, r[1] + j * d, r[0] + (i + 1.) * w, r[1] + (j + 1.) * d] }).collect() }
 
 /// The wall a town puts up in a hurry, open where roads and streets go through, and broken where it failed.
 fn rampart(b: &mut B, w: &mut World, p: &mut Place, l: &Layout, rad: f32) {

@@ -6,9 +6,9 @@ was=t.ev("[walk.me.x,walk.me.z]"); READY="document.getElementById('go')&&!docume
 def again(): t.g.wait_for_function(READY,timeout=90000,polling=200); t.g.wait_for_timeout(300)
 t.g.reload(); again(); at=t.ev("[walk.me.x,walk.me.z]"); assert math.dist(was,at)<5 and t.ev("walk.bag.items.join()+' '+walk.bag.worn.waist")=='3 1'; print('came back:',t.ev("document.getElementById('go').textContent"),t.ev("document.getElementById('wname').textContent"),t.ev("location.hash"))
 t.ev("document.getElementById('new').click()"); t.g.wait_for_timeout(500); name=t.ev("document.getElementById('wname').textContent"); t.ev("(()=>{const e=document.getElementById('law7');e.value=95;e.dispatchEvent(new Event('input'))})()"); t.g.wait_for_timeout(500)
-print('rolled:',name,'|',t.ev("document.getElementById('go').textContent"))
+go=t.ev("document.getElementById('go').textContent"); print('rolled:',name,'|',go); assert go=='Go'
 with t.g.expect_navigation(): t.ev("document.getElementById('go').click()")
-again(); print('went there:',t.ev("document.getElementById('wname').textContent")==name,t.ev("location.hash"),'carrying',t.ev("walk.bag.items.length"))
+again(); where=t.ev("[document.getElementById('wname').textContent,location.hash,walk.bag.items.length]"); print('went there:',where); assert where[0]==name and where[1].endswith('.x95') and where[2]==0
 
 t.ev("location.hash='w7.r80'"); t.g.reload()
-again(); print('and the first world is still there:',t.ev("walk.bag.items.join()"),t.ev("document.getElementById('go').textContent")); assert t.ev("walk.bag.items.join()")=='3'; assert not t.errors(),t.errors()[:5]
+again(); print('and the first world is still there:',t.ev("walk.bag.items.join()"),t.ev("document.getElementById('go').textContent")); assert t.ev("walk.bag.items.join()")=='3'; t.end()

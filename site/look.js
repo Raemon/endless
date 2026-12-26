@@ -3,9 +3,9 @@ const { Vector2, Vector3, Vector4, Color, Matrix4 } = THREE;
 const V = (x = 0, y = 0, z = 0) => ({ value: new Vector3(x, y, z) }), F = x => ({ value: x }), K = () => ({ value: new Color() });
 const U = { // shared by every material
   uTime: F(0), uSun: V(0, 1, 0), uLamp: V(0, 1, 0), uLit: K(), uSunC: K(), uSkyZ: K(), uSkyH: K(), uAmbU: K(), uAmbD: K(), uNight: F(0), uDay: F(1),
-  uFog: F(1 / 4200), uMist: F(0), uMistY: F(0), uCover: F(.35), uRain: F(0), uWet: F(0), uFrost: F(0), uWind: { value: new Vector2(1, 0) }, uGust: F(.4), uDrift: { value: new Vector2() }, uFlash: F(0), uOpen: F(1), uTexel: F(1 / 2048), uSoft: F(1), // of the shadow maps: one of their pixels, and how many to blur over
-  uMe: V(), uSize: F(1), /* 1 when they are under a roof, where no grass comes up through the floor */ uRoofed: F(0), /* the ground's textures repeat from uOrg mod 3072, so every repeat in metres must divide 3072 */ uOrg: { value: new Vector2() }, uTex: F(null), uLeaf: F(null), uPatchA: F(null), uPatchB: F(null), uPatch: { value: new Vector4(0, 0, 2, 96) },
-  uMoon: V(0, 1, 0), uWater: K(), uPrev: F(null), uPrevD: F(null), uView: { value: new Matrix4() }, uProj: { value: new Matrix4() }, uIProj: { value: new Matrix4() }, uStars: F(0), uBow: F(0), uRing: { value: new Vector4(0, 0, -1, 0) },
+  uFog: F(1 / 4200), uMist: F(0), uMistY: F(0), uCover: F(.35), uRain: F(0), uWet: F(0), uFrost: F(0), uWind: { value: new Vector2(1, 0) }, uGust: F(.4), uDrift: { value: new Vector2() }, uFlash: F(0), uTexel: F(1 / 2048), uSoft: F(1), // of the shadow maps: one of their pixels, and how many to blur over
+  uMe: V(), /* 1 when they are under a roof, where no grass comes up through the floor */ uRoofed: F(0), /* the ground's textures repeat from uOrg mod 3072, so every repeat in metres must divide 3072 */ uOrg: { value: new Vector2() }, uTex: F(null), uLeaf: F(null), uPatchA: F(null), uPatchB: F(null), uPatch: { value: new Vector4(0, 0, 2, 96) },
+  uMoon: V(0, 1, 0), uWater: K(), uPrev: F(null), uPrevD: F(null), uView: { value: new Matrix4() }, uProj: { value: new Matrix4() }, uIProj: { value: new Matrix4() }, uBow: F(0), uRing: { value: new Vector4(0, 0, -1, 0) },
   uTurf: K(), uDry: K(), uLp: { value: Array.from({ length: 6 }, () => new Vector4(0, -999, 0, 0)) }, uLc: { value: Array.from({ length: 6 }, () => new Color(1, .6, .3)) },
 };
 const NOISE = /* glsl */`float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);} float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);} float fb(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=mat2(1.6,1.2,-1.2,1.6)*p+17.;a*=.5;}return s;}`;
@@ -14,6 +14,8 @@ uniform float uTime,uNight,uDay,uFog,uMist,uMistY,uCover,uRain,uWet,uFrost,uGust
 /* the colour of a great deal of air in a direction */
 vec3 haze(vec3 d){ float s=max(dot(d,uSun),0.); float up=max(d.y,0.); float t=1.-exp(-up*4.2); vec3 c=mix(uSkyH,uSkyZ,t); float low=1.-smoothstep(0.,.55,up);
   c+=uSunC*(pow(s,5.)*.11*low+pow(s,28.)*.16+pow(s,220.)*.3)*(1.-uCover*.75); return c+uFlash*vec3(.5,.55,.7)*(1.-.6*up); }
+/* what lies white on whatever faces up */
+vec3 frosted(vec3 c,float k){ return mix(c,vec3(.8,.85,.9),uFrost*k); }
 float clouds(vec2 p){ vec2 q=(p+uOrg-uDrift)/2700.; float n=textureLod(uTex,vec3(q,4.),2.).b*.62+textureLod(uTex,vec3(q*3.1+.37,4.),1.).b*.38; return smoothstep(.62-uCover*.32,.75-uCover*.2,n); }
 vec3 through(vec3 c,vec3 w){ vec3 v=w-cameraPosition; float l=length(v); vec3 d=v/max(l,.001);
   float hy=max(0.,(cameraPosition.y+w.y)*.5); float k=l*uFog*(1.+uRain*2.6)*exp(-hy/900.); vec3 e=exp(-k*vec3(.8,1.,1.32)-k*k*.35); vec3 hz=haze(vec3(d.x,max(d.y,0.)*.35+.012,d.z)); c=c*e+hz*(1.-e);
@@ -57,6 +59,9 @@ function matter(key, { head = '', vert = '', fhead = '', surf, side = 0, u = {},
 
 /* ---- Ground: colours from the generator, close detail from baked textures blended by height, stone projected from the side on cliffs ---- */
 const TEX = /* glsl */`
+/* a normal turned to whoever looks; and which way a flat piece of a thing lies, in the thing's own space */
+vec3 facing(vec3 v){ vec3 n=normalize(v); return !gl_FrontFacing&&dot(n,vW-cameraPosition)>0.?-n:n; }
+vec3 lying(vec3 o){ return abs(normalize(cross(dFdx(o),dFdy(o)))); }
 vec4 tx(float l,vec2 p){ return texture(uTex,vec3(p,l)); }
 void stone(float l,vec3 p,vec3 n,float sc,inout vec3 b,out vec4 t){ vec3 w=pow(abs(n),vec3(5.)); w/=w.x+w.y+w.z; vec4 X=tx(l,p.zy*sc),Y=tx(l,p.xz*sc),Z=tx(l,p.xy*sc); t=X*w.x+Y*w.y+Z*w.z; vec3 a=vec3(0.,X.y-.5,X.x-.5)*w.x+vec3(Y.x-.5,0.,Y.y-.5)*w.y+vec3(Z.x-.5,Z.y-.5,0.)*w.z; b+=a; }
 `;
@@ -83,15 +88,15 @@ const M = {
 const made = (key, layer, scale, bump, side = 2) => matter(key, {
   side, head: 'attribute vec3 color3; attribute float glow; varying vec3 vC,vN,vO; varying float vGl;', vert: `vC=color3; vGl=glow; vO=position;\n#ifdef USE_INSTANCING\nvN=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal);\n#else\nvN=normalize(mat3(modelMatrix)*normal);\n#endif`,
   fhead: 'varying vec3 vC,vN,vO; varying float vGl;' + TEX,
-  surf: /* glsl */`{ n=normalize(vN); if(!gl_FrontFacing&&dot(n,vW-cameraPosition)>0.) n=-n; vec3 b=vec3(0.); vec4 t; vec3 on=abs(normalize(cross(dFdx(vO),dFdy(vO)))); stone(${layer}.,vO+7.3,on,${scale},b,t); float k=1.-min(vGl*1.5,1.); alb=vC*mix(1.,.42+t.a*1.15,k); n=normalize(n+b*${bump}*k); ao=mix(1.,.6+.5*t.b,k); gloss=.06+uWet*.45; glow=vC*vGl*mix(.5,2.4,uNight); alb*=1.-uWet*.25; float up=smoothstep(.5,.85,n.y); alb=mix(alb,vec3(.8,.85,.9),uFrost*.7*up*k); }`,
+  surf: /* glsl */`{ n=facing(vN); vec3 b=vec3(0.); vec4 t; vec3 on=lying(vO); stone(${layer}.,vO+7.3,on,${scale},b,t); float k=1.-min(vGl*1.5,1.); alb=vC*mix(1.,.42+t.a*1.15,k); n=normalize(n+b*${bump}*k); ao=mix(1.,.6+.5*t.b,k); gloss=.06+uWet*.45; glow=vC*vGl*mix(.5,2.4,uNight); alb*=1.-uWet*.25; float up=smoothstep(.5,.85,n.y); alb=frosted(alb,.7*up*k); }`,
 });
 M.thing = made('thing', 2, '.45', '1.1'); M.wall = made('wall', 7, '.42', '1.5');
 
 /* ---- Blocks: one small shape, drawn as every stone, plank, tile and plain wall. What each is made of is decided here. ---- */
-const BLOCKV = /* glsl */`attribute vec4 iP,iS,iC; attribute float bev;
+const { PACK } = SHARED, BLOCKV = /* glsl */`attribute vec4 iP,iS,iC; attribute float bev;
 vec3 h33(vec3 p){ p=fract(p*vec3(.1031,.1130,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx)-.5; }
 vec3 spin(vec3 p,float ax,float a){ if(a==0.) return p; float s=sin(a),c=cos(a); return ax<.5?vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c):ax<1.5?vec3(p.x,p.y*c-p.z*s,p.y*s+p.z*c):vec3(p.x*c-p.y*s,p.x*s+p.y*c,p.z); }
-void block(out vec3 at,out vec3 nl,out vec3 nw,out vec4 kind){ float k=mod(iS.w,2048.),room=floor(k/512.); k-=room*512.; k=mod(k,128.); float ax=floor(k/32.),mt=k-ax*32.; vec3 H=iS.xyz; float least=min(H.x,min(H.y,H.z)); bool raw=mt<.5||mt>10.5&&mt<11.5||mt>9.5&&mt<10.5;
+void block(out vec3 at,out vec3 nl,out vec3 nw,out vec4 kind){ float k=mod(iS.w,${PACK[3]}.),room=floor(k/${PACK[2]}.); k=mod(k,${PACK[1]}.); float ax=floor(k/${PACK[0]}.),mt=k-ax*${PACK[0]}.; vec3 H=iS.xyz; float least=min(H.x,min(H.y,H.z)); bool raw=mt>9.5&&mt<11.5;
   float b=bev*min(raw?.075:mt>12.5?.03:mt>5.5&&mt<6.5?.08:.018,least*.4); vec3 p=position*(H-(1.-abs(normal))*b); if(bev>0.&&(raw||mt>12.5||mt>3.5&&mt<5.5)) p+=h33(position*3.1+iP.xyz*7.7)*min(raw?.07:.022,least*.3);
   at=p; nl=normal; nw=spin(normal,ax,iP.w); float dark=room<.5?0.:room<1.5?1.:step(.5,dot(normal,H.x<H.z?vec3(1.,0.,0.):vec3(0.,0.,1.))*(room<2.5?1.:-1.)); kind=vec4(mt,fract(dot(floor(iP.xyz*50.),vec3(.0731,.1171,.0593))),dark,0.); transformedAt=iP.xyz+spin(p,ax,iP.w); }`;
 M.block = matter('block', {
@@ -101,8 +106,7 @@ M.block = matter('block', {
   /* stones in courses: cw long, ch high. Gives how dark the joint is, a tone for each stone, and a tilt at its edges */
   void bond(vec2 u,float cw,float ch,float jt,inout vec3 alb,inout vec2 tip,inout float ao){ float r=floor(u.y/ch); float x=u.x/cw-.5*mod(r,2.); vec2 id=vec2(floor(x),r); vec2 f=vec2(fract(x),fract(u.y/ch)); vec2 e=min(f,1.-f)*vec2(cw,ch); float h=h21(id*.73+3.1),w=fwidth(u.x)+fwidth(u.y); float n=vn(u*23.)*.007; float d=min(e.x,e.y)-n; float k=smoothstep(jt*.4,jt*.4+max(.008,w),d); k=mix(k,.9,smoothstep(ch*.25,ch*1.2,w)); alb*=mix(.62,1.,k)*(.8+.38*h); alb=mix(alb,alb*vec3(1.08,1.,.88),h21(id+9.)*.6); ao*=mix(.6,1.,k); float g=1.-smoothstep(ch*.12,ch*.5,w); tip+=g*vec2(e.x<.03?(f.x<.5?-1.:1.):0.,e.y<.03?(f.y<.5?-1.:1.):0.)*smoothstep(.034,.006,min(e.x,e.y))*.55+g*(vec2(h21(id+4.),h21(id+6.))-.5)*.12; }`,
   surf: /* glsl */`{ int m=int(vK.x+.5); n=normalize(vN); vec3 L=normalize(vL),a=abs(L); vec3 P=vO; float D=distance(vW,cameraPosition),near=smoothstep(60.,8.,D); bool top=a.y>max(a.x,a.z),xs=a.x>a.z; vec2 u=top?P.xz:xs?P.zy:P.xy; vec3 U1=top||!xs?vec3(1.,0.,0.):vec3(0.,0.,1.),V1=top?vec3(0.,0.,1.):vec3(0.,1.,0.); vec3 b=vec3(0.),b2=vec3(0.); vec4 t,t2; vec2 tip=vec2(0.); alb=vC; float s=vK.y; gloss=.02+uWet*.4;
-    if(m==0){ vec3 Q=P+vec3(s*3.); stone(2.,Q,L,1./4.5,b,t); stone(2.,P,L,1./26.,b2,t2); alb*=mix(1.,.34+t.a*1.35,.4+.6*near)*(.5+t2.a*1.1); float bed=vn(vec2(P.y*5.+t2.b*2.,s*40.+dot(P.xz,vec2(.13,.11)))); alb*=.8+.4*bed; vec3 b3=vec3(0.); vec4 t3; stone(2.,Q,L,1./1.15,b3,t3); alb*=mix(1.,.5+t3.a*1.,near*.75); b=b*1.1+b2*1.2+b3*1.1*near; ao=(.5+.5*t.b)*mix(1.,.6+.6*t3.b,near); gloss=uWet*.35; alb=mix(alb,vec3(.33,.34,.26)*(.4+t3.a*.9),smoothstep(.62,.72,t2.b+.25*vn(u*2.3)-.12)*.55*near); float up=smoothstep(.35,.8,n.y+(t2.b-.5)*.7+(t.b-.5)*.5); if(vGl>1.){ alb=mix(alb,vec3(.58,.63,.7),smoothstep(.25,.6,n.y)*(vGl-1.)); } else { vec4 g=tx(0.,P.xz/2.6); alb=mix(alb,mix(uTurf,uDry,smoothstep(.3,.7,t2.b))*(.22+g.a*.95),up*smoothstep(.05,.4,vGl)); alb=mix(alb,alb*vec3(.72,.8,.55),smoothstep(.55,.75,t2.a)*.35*(1.-up)); } }
-    else if(m==1||m==2){ stone(2.,P,L,.55,b,t); stone(4.,P,L,.09,b2,t2); alb*=(.62+t.a*.75)*(.72+t2.a*.5); if(top) ao=.85; else bond(u,m==1?.9:.45,m==1?.4:.15,m==1?.012:.014,alb,tip,ao); b*=m==1?.8:.5; ao*=.65+.45*t.b; }
+    if(m==1||m==2){ stone(2.,P,L,.55,b,t); stone(4.,P,L,.09,b2,t2); alb*=(.62+t.a*.75)*(.72+t2.a*.5); if(top) ao=.85; else bond(u,m==1?.9:.45,m==1?.4:.15,m==1?.012:.014,alb,tip,ao); b*=m==1?.8:.5; ao*=.65+.45*t.b; }
     else if(m==11){ vec3 Q=vec3(P.x,P.y+.3,P.z); if(top) stone(2.,P,L,.5,b,t); else stone(7.,Q,L,1./3.6,b,t); stone(2.,P,L,.12,b2,t2); alb*=(.3+t.a*1.35)*(.62+t2.a*.8); b*=1.35; ao=.5+.6*t.b; }
     else if(m==3){ stone(4.,P,L,.35,b,t); stone(2.,P,L,.16,b2,t2); alb*=(.72+t.a*.5)*mix(1.,.6+t2.a*.75,.55); float wear=smoothstep(.66,.8,t2.b+.12*vn(u*6.)); alb=mix(alb,alb*vec3(.62,.52,.44),wear*.7); b=b*.35+b2*.3; ao=.85+.15*t.b; if(!top) alb*=mix(.72,1.,smoothstep(.0,.9,P.y+t2.b*.5)); }
     else if(m==4){ vec3 H=vH; bool alongV=top?H.z>H.x:H.y>(xs?H.z:H.x); vec2 q=alongV?u:u.yx; vec4 w=tx(5.,vec2(q.x*1.1+s*7.,q.y*.22+s*3.)),w2=tx(5.,vec2(q.x*4.+s*5.,q.y*.5)); alb*=(.55+w.a*.62)*(.72+w2.a*.42)*(.82+.36*s); tip=(alongV?vec2(w.x-.5,0.):vec2(0.,w.x-.5))*.7; float g=max(vH.x,max(vH.y,vH.z)); if(min(vH.x,min(vH.y,vH.z))<.2&&g>1.2){ float pl=(alongV?u.x:u.y)/.23; float e=abs(fract(pl)-.5)*2.; float k=smoothstep(.99,.93,e); if((top?min(H.x,H.z):min(H.y,xs?H.z:H.x))>.3){ alb*=mix(.4,1.,k)*(.85+.3*h21(vec2(floor(pl),s*50.))); } } ao=.75+.3*w.b; gloss=.08+uWet*.4; }
@@ -114,28 +118,35 @@ M.block = matter('block', {
     else if(m==10){ stone(1.,P,L,.4,b,t); alb*=.5+t.a*.9; vec4 g=tx(0.,P.xz/2.6); float up=smoothstep(.3,.75,n.y+(t.b-.5)*.5)*step(.21,min(vH.x,vH.z)); alb=mix(alb,uTurf*(.2+g.a*.95),up); if(!top) alb=mix(alb,uTurf*(.14+g.a*.75),step(.4,vH.y)*.75*step(.6,min(vH.x,vH.z))); ao=.6+.4*t.b; b*=1.3; }
     else if(m==12){ stone(4.,P,L,.2,b,t); vec3 vd=normalize(cameraPosition-vW); float f=pow(1.-max(dot(vd,n),0.),2.); alb=mix(alb,alb.brg*1.2+.02,(.5+.5*sin(P.y*.35+f*5.+dot(P.xz,vec2(.2,.13))))*(.25+f))*(.75+t.a*.4); vec2 q=abs(fract(u*vec2(.7,.35))-.5); float ln=smoothstep(.012,.0,min(.5-q.x,.5-q.y)-.004); alb*=1.-.6*ln; b*=.12; gloss=.75; ao=.95; }
     else { stone(2.,P+s*5.,L,.5,b,t); stone(4.,P,L,.13,b2,t2); alb*=(.6+t.a*.75)*(.72+t2.a*.5)*(.9+.2*s); float tool=sin((u.x+u.y)*150.+t.b*6.)*smoothstep(7.,1.5,D)*.05; tip=vec2(tool); b*=.75; ao=.7+.4*t.b; alb=mix(alb,alb*vec3(.7,.78,.55),smoothstep(.6,.78,t2.b)*.4*smoothstep(-.2,.6,n.y)); }
-    if(m==0||m==11||m>12){ float cr=smoothstep(0.,m==0?.2:.07,vL.y+vH.y); ao*=mix(.42,1.,top?1.:cr); alb*=mix(.7,1.,top?1.:cr); }
+    if(m==11||m>12){ float cr=smoothstep(0.,.07,vL.y+vH.y); ao*=mix(.42,1.,top?1.:cr); alb*=mix(.7,1.,top?1.:cr); }
     if(D<5.&&m!=9&&m!=8&&m!=12){ vec3 bm=vec3(0.); vec4 tm; stone(m==4?5.:2.,P+s,L,m==4?1.2:3.3,bm,tm); float c=smoothstep(5.,1.2,D); alb*=mix(1.,.55+tm.a*.9,c*(m==3?.35:.8)); b+=bm*c*(m==3?.3:.8); }
-    vec3 w=b*.9*mix(.45,1.,near)+U1*tip.x+V1*tip.y; n=normalize(n+w-n*dot(w,n)*.5); if(vK.z>.5){ ao*=.26; } if(m!=9&&m!=0&&vK.z<.5&&n.y>.3) alb=mix(alb,vec3(.8,.85,.9),uFrost*.7*smoothstep(.4,.8,n.y)); alb*=1.-.3*uWet*(1.-vK.z); }`,
+    vec3 w=b*.9*mix(.45,1.,near)+U1*tip.x+V1*tip.y; n=normalize(n+w-n*dot(w,n)*.5); if(vK.z>.5){ ao*=.26; } if(m!=9&&vK.z<.5&&n.y>.3) alb=frosted(alb,.7*smoothstep(.4,.8,n.y)); alb*=1.-.3*uWet*(1.-vK.z); }`,
 });
-M.blockShadow = new THREE.ShaderMaterial({ uniforms: U, vertexShader: `vec3 transformedAt; ${BLOCKV} void main(){ vec3 a,b,c; vec4 k; block(a,b,c,k); gl_Position=projectionMatrix*modelViewMatrix*vec4(transformedAt,1.); }`, fragmentShader: '#include <packing>\nvoid main(){ gl_FragColor=packDepthToRGBA(gl_FragCoord.z); }' });
+/** What a shadow map keeps of a thing, but where `gone` says there is none of it. */
+const depthOnly = (gone, head = '') => `#include <packing>\n${head} void main(){ ${gone ? `if(${gone}) discard; ` : ''}gl_FragColor=packDepthToRGBA(gl_FragCoord.z); }`;
+M.blockShadow = new THREE.ShaderMaterial({ uniforms: U, vertexShader: `vec3 transformedAt; ${BLOCKV} void main(){ vec3 a,b,c; vec4 k; block(a,b,c,k); gl_Position=projectionMatrix*modelViewMatrix*vec4(transformedAt,1.); }`, fragmentShader: depthOnly() });
 /** The one small shape: a cube, with cut corners near and without them far. */
 const CUBE = [1, 0].map(cut => {
   const p = [], nn = [], id = {}, ix = []; for (let ax = 0; ax < 3; ax++) for (const s of [-1, 1]) for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const v = [0, 0, 0], n = [0, 0, 0]; v[ax] = s; v[(ax + 1) % 3] = a; v[(ax + 2) % 3] = b; n[ax] = s; id[ax + v.join()] = p.length / 3; p.push(...v); nn.push(...n); }
   const tri = (a, b, c) => { const g = i => [p[i * 3] + nn[i * 3] * .1, p[i * 3 + 1] + nn[i * 3 + 1] * .1, p[i * 3 + 2] + nn[i * 3 + 2] * .1], A = g(a), B = g(b), C = g(c), u = B.map((x, i) => x - A[i]), v = C.map((x, i) => x - A[i]), k = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; if (k[0] * (A[0] + B[0] + C[0]) + k[1] * (A[1] + B[1] + C[1]) + k[2] * (A[2] + B[2] + C[2]) > 0) ix.push(a, b, c); else ix.push(a, c, b); };
   for (let f = 0; f < 24; f += 4) { tri(f, f + 1, f + 2); tri(f, f + 2, f + 3); }
   if (cut) { for (let ax = 0; ax < 3; ax++) for (const s of [-1, 1]) for (const r of [-1, 1]) { const b = (ax + 1) % 3, c = (ax + 2) % 3, v = q => { const o = [0, 0, 0]; o[ax] = q; o[b] = s; o[c] = r; return o.join(); }; const [i, j, k, l] = [id[b + v(-1)], id[b + v(1)], id[c + v(1)], id[c + v(-1)]]; tri(i, j, k); tri(i, k, l); } for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) { const v = [x, y, z].join(); tri(id[0 + v], id[1 + v], id[2 + v]); } }
-  return { p: new THREE.Float32BufferAttribute(p, 3), n: new THREE.Float32BufferAttribute(nn, 3), b: new THREE.Float32BufferAttribute(Array(24).fill(cut), 1), i: new THREE.Uint16BufferAttribute(ix, 1) };
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); g.setAttribute('bev', new THREE.Float32BufferAttribute(Array(24).fill(cut), 1)); g.setIndex(ix); return g;
 });
-/** Lets go of a shape and of the numbers that are its `own`. Those it shares stay on the card for whoever else uses them; three.js would send them again. */
-const retire = (g, ...own) => { for (const k in g.attributes) if (!own.includes(k)) g.deleteAttribute(k); g.setIndex(null); g.dispose(); };
-/** A shape that shares another's numbers. Each instanced mesh needs one to itself: two on the same shape make three.js describe it to the card again at every draw. */
-const twin = g => { const t = new THREE.BufferGeometry(); for (const k in g.attributes) t.setAttribute(k, g.attributes[k]); t.setIndex(g.index); return t; };
+/** Lets go of a shape. One that shares another's numbers lets go only of its own: the rest stay on the card for whoever else uses them, or three.js would send them again. */
+const letGo = g => { const { own } = g.userData; if (own) { for (const k in g.attributes) if (!own.includes(k)) g.deleteAttribute(k); g.setIndex(null); } g.dispose(); };
+/** A shape that shares another's numbers, and has some of its `own`. Each instanced mesh needs one to itself: two on the same shape make three.js describe it to the card again at every draw. */
+const twin = (g, own = {}, t = new THREE.BufferGeometry()) => { for (const k in g.attributes) t.setAttribute(k, g.attributes[k]); t.setIndex(g.index); for (const k in own) t.setAttribute(k, own[k]); t.userData.own = Object.keys(own); return t; };
+/** Numbers four at a time, one after another in one buffer: for each instance, or if they are `bytes` for each vertex. */
+const fours = (a, ...names) => { const n = names.length * 4, bytes = a instanceof Uint8Array, b = bytes ? new THREE.InterleavedBuffer(a, n) : new THREE.InstancedInterleavedBuffer(a, n); return Object.fromEntries(names.map((k, i) => [k, new THREE.InterleavedBufferAttribute(b, 4, i * 4, bytes)])); };
+const perInstance = n => new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
 const ballOf = b => new THREE.Sphere(new Vector3(b[0], b[1], b[2]), b[3]);
+/** A piece of ground or of rock, with sixteen bytes to a corner, as world::Cover packs them; `flat` is how many numbers its directions have. */
+function landGeom(q, flat) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(q.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q.nor, flat, flat > 3)); const m = fours(q.mat, 'aG', 'aR', 'aM', 'aL'); for (const k in m) g.setAttribute(k, m[k]); g.setIndex(new THREE.BufferAttribute(q.idx, 1)); g.boundingSphere = ballOf(q.ball); return g; }
 /** A square of blocks from shape.js as one thing to draw, in its near and far shapes. */
 function blockMesh(q) {
-  const { a, lo, hi } = q, ib = new THREE.InstancedInterleavedBuffer(a, 12), ball = new THREE.Sphere(new Vector3(...lo.map((x, k) => (x + hi[k]) / 2)), Math.hypot(...lo.map((x, k) => (hi[k] - x) / 2)) + .3);
-  q.geo = CUBE.map(c => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', c.p); g.setAttribute('normal', c.n); g.setAttribute('bev', c.b); g.setIndex(c.i); ['iP', 'iS', 'iC'].forEach((n, k) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, 4, k * 4))); g.instanceCount = q.all; g.boundingSphere = ball; return g; });
+  const { a, lo, hi } = q, own = fours(a, 'iP', 'iS', 'iC'), ball = new THREE.Sphere(new Vector3(...lo.map((x, k) => (x + hi[k]) / 2)), Math.hypot(...lo.map((x, k) => (hi[k] - x) / 2)) + .3);
+  q.geo = CUBE.map(c => { const g = twin(c, own, new THREE.InstancedBufferGeometry()); g.instanceCount = q.all; g.boundingSphere = ball; return g; });
   q.mesh = new THREE.Mesh(q.geo[1], M.block); q.mesh.castShadow = q.mesh.receiveShadow = true; q.mesh.customDepthMaterial = M.blockShadow; q.boxes = null; return q;
 }
 
@@ -157,21 +168,21 @@ const MAP_V = /* glsl */`uniform sampler2D uPatchA,uPatchB; uniform vec4 uPatch;
 vec4 cellOf(vec2 p,out vec2 f){ vec2 q=(p-uPatch.xy)/uPatch.z; vec2 i=floor(q); f=q-i; return vec4(i,i+1.); }
 vec4 tri(sampler2D t,vec4 c,vec2 f){ ivec2 a=ivec2(c.xy); vec4 u=texelFetch(t,a+ivec2(1,0),0),v=texelFetch(t,a+ivec2(0,1),0);
   if(f.x+f.y<1.){ vec4 o=texelFetch(t,a,0); return o+f.x*(u-o)+f.y*(v-o); } vec4 o=texelFetch(t,a+1,0); return o+(1.-f.x)*(v-o)+(1.-f.y)*(u-o); }`;
-/** One ring of grass; `mow` in land.js says how much and how far. */
+/** One ring of grass; `mow` in stage.js says how much and how far. */
 function makeGrass(tall, wide) {
   const g = new THREE.InstancedBufferGeometry(), y = [0, .3, .62], w = [1, .86, .56], p = []; y.forEach((v, i) => p.push(-w[i], v, 0, w[i], v, 0)); p.push(0, 1, 0);
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Array(7).fill([0, 1, 0]).flat(), 3)); g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]);
   const uSpan = { value: new Vector4(1, tall, wide, 0) }, m = matter('grass', { side: 2, u: { uSpan },
-    head: `attribute vec4 off; varying vec3 vC,vN; varying float vY; uniform vec4 uSpan; uniform float uTime,uGust,uSize; uniform vec2 uWind,uOrg; uniform vec3 uMe; uniform float uRoofed; ${MAP_V}`,
+    head: `attribute vec4 off; varying vec3 vC,vN; varying float vY; uniform vec4 uSpan; uniform float uTime,uGust; uniform vec2 uWind,uOrg; uniform vec3 uMe; uniform float uRoofed; ${MAP_V}`,
     vert: /* glsl */`{ float L=uSpan.x; vec2 b=off.xy*L-mod(uOrg,L); vec2 p=b+L*floor((uMe.xz-b)/L+.5); vec2 f; vec4 c=cellOf(p,f); vC=vec3(0.); vN=vec3(0.,1.,0.); vY=position.y; transformed=vec3(p.x,-9000.,p.y);
       if(c.x>=0.&&c.y>=0.&&c.z<uPatch.w&&c.w<uPatch.w){ vec4 A=tri(uPatchA,c,f),B=tri(uPatchB,c,f); float rr=distance(p,uMe.xz);
         float d=A.y*mix(1.,smoothstep(7.,12.,rr),uRoofed)*smoothstep(L*.5,L*.36,rr)*smoothstep(uSpan.w*.55,uSpan.w+.01,rr); float keep=smoothstep(off.z-.1,off.z+.1,d*1.55);
         if(keep>.02){ float cl=fract(sin(dot(floor(p/1.7),vec2(12.9,78.2)))*43758.5); float h=uSpan.y*B.w*(.5+off.w*.75)*(.75+.5*cl)*keep; float an=off.z*43.+cl*2.; vec2 s=vec2(cos(an),sin(an)); float y=position.y;
           float front=dot(p,uWind)*.11-uTime*2.2; float gu=uGust*(.5+.5*sin(front)+.35*sin(front*2.3+cl*5.)); vec2 bend=uWind*gu*.75+vec2(s.y,-s.x)*(.2+.55*off.w)+vec2(sin(uTime*3.+off.w*40.),cos(uTime*2.6+off.z*50.))*.07*uGust;
-          vec2 a=p-uMe.xz; float q=length(a); bend+=a/max(q,.05)*smoothstep(.9*uSize,.1,q)*1.5; float bl=min(length(bend),1.5);
+          vec2 a=p-uMe.xz; float q=length(a); bend+=a/max(q,.05)*smoothstep(.9,.1,q)*1.5; float bl=min(length(bend),1.5);
           vec2 o=p+s*position.x*uSpan.z*(.7+.6*off.w)*keep+bend*h*y*y; transformed=vec3(o.x,A.x-.04+h*y*(1.-.3*bl*y),o.y);
           float dry=smoothstep(.62,1.,off.w*.55+cl*.6); vC=B.rgb*mix(vec3(1.05,1.1,.95),vec3(1.7,1.4,1.),dry)*(.75+.55*fract(off.w*91.)); vN=normalize(vec3(A.z,1.,A.w)*1.4+vec3(s.y,.2,-s.x)*.55*(off.z>.5?1.:-1.)+vec3(s.x,0.,s.y)*position.x*.5); } } }`,
-    fhead: 'varying vec3 vC,vN; varying float vY;', surf: '{ n=normalize(vN); alb=vC*mix(.4,1.55,vY); ao=mix(.3,1.05,vY); thin=.9*vY; gloss=.1*vY+uWet*.25; alb=mix(alb,vec3(.8,.85,.9),uFrost*.7*vY); }' });
+    fhead: 'varying vec3 vC,vN; varying float vY;', surf: '{ n=normalize(vN); alb=vC*mix(.4,1.55,vY); ao=mix(.3,1.05,vY); thin=.9*vY; gloss=.1*vY+uWet*.25; alb=frosted(alb,.7*vY); }' });
   const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.receiveShadow = true;
   o.mow = (count, span, hole) => {
     uSpan.value.x = span; uSpan.value.w = hole; g.instanceCount = count; o.visible = count > 0; if ((g.attributes.off?.count || 0) >= count) return;
@@ -183,7 +194,7 @@ function makeGrass(tall, wide) {
 const skyMat = new THREE.ShaderMaterial({
   uniforms: U, side: 1, depthWrite: false, depthTest: false,
   vertexShader: 'varying vec3 vD; void main(){vD=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=p.xyww;}',
-  fragmentShader: /* glsl */`varying vec3 vD; ${AIR} ${NOISE} uniform vec3 uMoon; uniform float uStars,uBow;
+  fragmentShader: /* glsl */`varying vec3 vD; ${AIR} ${NOISE} uniform vec3 uMoon; uniform float uBow;
   float puff(vec2 p){ float n=fb(p+fb(p*1.9+7.)*.35); float big=vn(p*.32+3.); return n*.8+big*.32; }
   void main(){ vec3 d=normalize(vD); float up=d.y; vec3 c=haze(d);
     float st=uNight*smoothstep(-.02,.3,up)*(1.-uCover*.8);

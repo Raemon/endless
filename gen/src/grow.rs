@@ -1,5 +1,5 @@
 //! Turns rules into pieces: a rule is given a space, cuts it up, and hands the parts to other rules, down to single blocks.
-use crate::grammar::{Grammar, Habit, Num, Part, Tags, Term, Use, Vocabulary};
+use crate::grammar::{Grammar, Custom, Num, Part, Tags, Term, Use, Vocabulary};
 use crate::kit::*;
 use crate::mesh::{mul, V3};
 use crate::people::{Style, PAINTS};
@@ -57,6 +57,10 @@ impl Space {
         let o = match q { 0 => [x0, y, z0], 1 => [x0, y, z1], 2 => [x1, y, z1], _ => [x1, y, z0] };
         Space { o, q, w, h, d }
     }
+    /// Over a square about a spot, `r` to either side, from height `y`.
+    pub fn on(x: f32, z: f32, r: f32, y: f32, h: f32, q: usize) -> Space { Space::over([x - r, z - r, x + r, z + r], y, h, q) }
+    /// How far round it is turned.
+    pub fn angle(&self) -> f32 { self.q as f32 * PI / 2. }
     pub fn right(&self) -> [f32; 2] { RIGHT[self.q] }
     pub fn facing(&self) -> [f32; 2] { OUT[self.q] }
     pub fn at(&self, x: f32, y: f32, z: f32) -> V3 { let (r, f) = (RIGHT[self.q], OUT[self.q]); [self.o[0] + r[0] * x + f[0] * z, self.o[1] + y, self.o[2] + r[1] * x + f[1] * z] }
@@ -76,6 +80,7 @@ impl Space {
 /// How the next piece will be made.
 #[derive(Clone, Copy)]
 pub struct Pen { pub tags: Tags, pub paint: usize, pub solid: usize, pub tone: f32, pub path: u16, pub spin: (f32, V3) }
+impl Pen { fn mark(&mut self, on: bool, tag: Tags) { if on { self.tags |= tag } else { self.tags &= !tag } } }
 
 /// A word that asks for something other than blocks, kept for whoever began the rule.
 pub struct Call { pub word: &'static str, pub args: [f32; 2], pub at: Space, pub pen: Pen }
@@ -109,17 +114,17 @@ impl Names {
     }
 }
 
-pub struct Maker { pub g: &'static Grammar, pub habit: Habit, pub look: Style, pub k: Kit, pub calls: Vec<Call>, /** spaces that must stay open: least and most corners */ pub keep: Vec<[V3; 2]>, pub ground: Option<Ground>, pub decay: Decay, pub names: Names, /** blocks that come (true) or go when a puzzle is done */ pub waits: Vec<(bool, Vec<Block>)>, /** the rules being followed */ stack: Vec<usize> }
+pub struct Maker { pub g: &'static Grammar, pub custom: Custom, pub look: Style, pub k: Kit, pub calls: Vec<Call>, /** spaces that must stay open: least and most corners */ pub keep: Vec<[V3; 2]>, pub ground: Option<Ground>, pub decay: Decay, pub names: Names, /** blocks that come (true) or go when a puzzle is done */ pub waits: Vec<(bool, Vec<Block>)>, /** the rules being followed */ stack: Vec<usize> }
 
 const DEEPEST: usize = 48;
 
 impl Maker {
-    pub fn new(seed: u32, habit: Habit, look: Style) -> Maker { Maker { g: crate::grammar::world(), habit, look, k: Kit::new(seed), calls: vec![], keep: vec![], ground: None, decay: Decay::NONE, names: Names::default(), waits: vec![], stack: vec![] } }
-    pub fn pen(&self) -> Pen { Pen { tags: self.habit.tags, paint: 0, solid: BODY, tone: 1., path: 0, spin: (0., [0.; 3]) } }
+    pub fn new(seed: u32, custom: Custom, look: Style) -> Maker { Maker { g: crate::grammar::world(), custom, look, k: Kit::new(seed), calls: vec![], keep: vec![], ground: None, decay: Decay::NONE, names: Names::default(), waits: vec![], stack: vec![] } }
+    pub fn pen(&self) -> Pen { Pen { tags: self.custom.tags, paint: 0, solid: BODY, tone: 1., path: 0, spin: (0., [0.; 3]) } }
     pub fn named(&mut self, mut pen: Pen, name: &'static str) -> Pen { pen.path = self.names.step(pen.path, name); pen }
     pub fn tagged(&self, mut pen: Pen, tags: &[&str]) -> Pen { for t in tags { pen.tags |= self.g.tag(t); } pen }
-    pub fn number(&mut self, rule: &str, pen: Pen) -> f32 { self.habit.number(rule, pen.tags, &mut self.k.g) }
-    pub fn word(&mut self, rule: &str, pen: Pen) -> &'static str { self.habit.word(rule, pen.tags, &mut self.k.g) }
+    pub fn number(&mut self, rule: &str, pen: Pen) -> f32 { self.custom.number(rule, pen.tags, &mut self.k.g) }
+    pub fn word(&mut self, rule: &str, pen: Pen) -> &'static str { self.custom.word(rule, pen.tags, &mut self.k.g) }
     /// Takes the calls made since `from`.
     pub fn take(&mut self, from: usize) -> Vec<Call> { self.calls.split_off(from) }
 
@@ -132,17 +137,17 @@ impl Maker {
         if self.stack.len() > DEEPEST { return; }
         pen.path = self.names.step(pen.path, self.g.name(rule));
         let nested = self.stack.iter().filter(|r| **r == rule).count() as u32;
-        let terms = self.habit.terms(rule, pen.tags | self.habit.tags, at.size(), nested, &mut self.k.g);
+        let terms = self.custom.terms(rule, pen.tags | self.custom.tags, at.size(), nested, &mut self.k.g);
         self.stack.push(rule); self.all(terms, at, pen); self.stack.pop();
     }
     fn all(&mut self, terms: &'static [Term], at: Space, mut pen: Pen) {
         for t in terms { match t { Term::Paint(p) => pen.paint = *p, Term::Tag(t) => { pen.tags |= t; } _ => self.one(t, at, pen) } }
     }
-    fn num(&mut self, n: &Num, at: Space, pen: Pen, whole: f32) -> f32 { self.habit.amount(n, pen.tags | self.habit.tags, at.size(), whole, &mut self.k.g) }
+    fn num(&mut self, n: &Num, at: Space, pen: Pen, whole: f32) -> f32 { self.custom.amount(n, pen.tags | self.custom.tags, at.size(), whole, &mut self.k.g) }
     fn one(&mut self, t: &'static Term, at: Space, pen: Pen) {
         match t {
             Term::Rule(r) => self.follow(*r, at, pen),
-            Term::Either(r) => { let terms = self.habit.terms(*r, pen.tags | self.habit.tags, at.size(), 0, &mut self.k.g); self.all(terms, at, pen) }
+            Term::Either(r) => { let terms = self.custom.terms(*r, pen.tags | self.custom.tags, at.size(), 0, &mut self.k.g); self.all(terms, at, pen) }
             Term::Nothing => {}
             Term::Paint(_) | Term::Tag(_) => self.all(std::slice::from_ref(t), at, pen),
             Term::Group(v) => self.all(v, at, pen),
@@ -167,8 +172,7 @@ impl Maker {
         let (way, whole) = match word { "bays" => ("across", at.w), "rows" => ("up", at.h), _ => ("deep", at.d) };
         let n = ((whole / size.max(0.02)).round() as usize).clamp(1, 80); let each = whole / n as f32;
         for i in 0..n {
-            let mut p = pen; let set = |on: bool, t: &str, p: &mut Pen| { let b = self.g.tag(t); if on { p.tags |= b } else { p.tags &= !b } };
-            set(i == 0, "first", &mut p); set(i + 1 == n, "last", &mut p); set(i == n / 2, "middle", &mut p); set(i % 2 == 1, "odd", &mut p);
+            let mut p = pen; for (on, t) in [(i == 0, "first"), (i + 1 == n, "last"), (i == n / 2, "middle"), (i % 2 == 1, "odd")] { p.mark(on, self.g.tag(t)); }
             self.one(inner, slice(at, way, i as f32 * each, each), p);
         }
     }
@@ -187,7 +191,7 @@ impl Maker {
             // round the middle: `about` in pieces each about so long, `fold` in so many. The front of each piece is on the rim
             "about" | "fold" => {
                 let r = w.min(d) / 2.; let n = if word == "fold" { x.floor() } else { (r * TAU / x.max(0.1)).round() }.clamp(1., 400.) as usize; let each = 2. * r * (PI / n.max(3) as f32).tan(); let front = self.g.tag("gate_side"); let c = at.middle();
-                for i in 0..n { let a = i as f32 / n as f32 * TAU; let mut p = pen; if (a.sin() * r).abs() < 2.1 && a.cos() > 0. { p.tags |= front } else { p.tags &= !front } for (on, t) in [(i == 0, "first"), (i + 1 == n, "last"), (i % 2 == 1, "odd")] { let b = self.g.tag(t); if on { p.tags |= b } else { p.tags &= !b } } p.spin = (a, c); self.one(inner, at.part(w / 2. - each / 2., 0., d / 2., each, h, r), p); }
+                for i in 0..n { let a = i as f32 / n as f32 * TAU; let mut p = pen; p.mark((a.sin() * r).abs() < 2.1 && a.cos() > 0., front); for (on, t) in [(i == 0, "first"), (i + 1 == n, "last"), (i % 2 == 1, "odd")] { p.mark(on, self.g.tag(t)); } p.spin = (a, c); self.one(inner, at.part(w / 2. - each / 2., 0., d / 2., each, h, r), p); }
                 return;
             }
             "swing" => { pen.spin.0 += x; at }
@@ -261,7 +265,7 @@ impl Maker {
             if len < 0.03 || !self.brush(at, pen) { continue; }
             let c = at.at((x0 + x1) / 2., (y0 + y1) / 2., at.d / 2.); let thick = if i == n / 2 { 0.14 } else { 0.1 };
             let h = if turn == 2 { [len / 2. + 0.02, thick, at.d / 2.] } else { [at.d / 2., thick, len / 2. + 0.02] };
-            self.k.how(if i == n / 2 { HAND } else { AIR }).span([c[0] - h[0], c[1] - h[1], c[2] - h[2]], [c[0] + h[0], c[1] + h[1], c[2] + h[2]]).turn(turn, ang * way);
+            self.k.how(if i == n / 2 { HAND } else { AIR }).round(c, h).turn(turn, ang * way);
         }
     }
 }

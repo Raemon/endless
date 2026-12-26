@@ -1,7 +1,7 @@
 //! Rock faces. Where a hillside is too steep to stand on, the rock under it shows, as one unbroken surface: `Rock::solid` says of any point in space whether it is
 //! in the rock or out in the air, from beds that tilt and fold, the joints that cut them, buttresses, cracks, flakes and seams, each cut again by smaller ones.
 //! What is drawn, what a body meets and what a hand takes are all read off that one function: `skin` meshes it, finer the closer it is, and `holds` feels along it
-//! for edges with room for fingers. Each kind of country has rock with habits of its own, and each world and region bends them.
+//! for edges with room for fingers. Each kind of country has rock with beddings of its own, and each world and region bends them.
 use crate::mesh::{mul, V3};
 use crate::noise::*;
 use crate::world::*;
@@ -14,34 +14,34 @@ pub const CELLS: usize = 64;
 /// Metres along the side of the tiles that come with something to stand on and hold.
 pub const NEAR: f64 = 16.;
 
-/// The habits of a kind of rock. Lengths in metres.
+/// The beddings of a kind of rock. Lengths in metres.
 #[derive(Clone, Copy)]
-struct Habit { /** thickness of its great beds */ bed: f32, /** how far they step back, one from the next: 0 is a plain slope, 1 a stair of walls */ step: f32, /** how much they tilt */ fold: f32, /** how much their edges rise and fall along a face */ ramble: f32,
+struct Bedding { /** thickness of its great beds */ bed: f32, /** how far they step back, one from the next: 0 is a plain slope, 1 a stair of walls */ step: f32, /** how much they tilt */ fold: f32, /** how much their edges rise and fall along a face */ ramble: f32,
     /** spacing of its joints along and into the hill, and how far one block stands out from the next */ long: f32, deep: f32, jut: f32, /** thickness of the least beds, and how far they stand out */ thin: f32, leaf: f32, /** width of buttresses and how far they stand out */ rib: f32, bulge: f32,
     /** how many joints have opened */ cracks: f32, /** how broken its faces are */ rough: f32, /** how steep the side of a block is: high for sharp corners, low for worn ones */ sharp: f32, /** how much it stands in columns */ column: f32, /** upright grooves cut by rain */ flute: f32 }
-const fn habit([bed, step, fold, ramble, long, deep, jut, thin, leaf, rib, bulge, cracks, rough, sharp, column, flute]: [f32; 16]) -> Habit { Habit { bed, step, fold, ramble, long, deep, jut, thin, leaf, rib, bulge, cracks, rough, sharp, column, flute } }
+const fn bedding([bed, step, fold, ramble, long, deep, jut, thin, leaf, rib, bulge, cracks, rough, sharp, column, flute]: [f32; 16]) -> Bedding { Bedding { bed, step, fold, ramble, long, deep, jut, thin, leaf, rib, bulge, cracks, rough, sharp, column, flute } }
 //                                    bed  step  fold ramble long deep  jut  thin  leaf  rib  bulge cracks rough sharp col flute
-const LIMESTONE: Habit = habit([       7., 0.92,  0.8, 0.5,   6.,  3.5,  0.6, 0.55, 0.3,  19., 1.4,  0.3,   0.6,  3.5,  0., 0.]);
-const GRANITE: Habit = habit([        11., 0.84, 1.4, 5.0,   7.5, 4.5,  1.3, 2.6,  0.12, 21., 2.4,  0.6,   0.38, 5.,   0., 0.]);
-const SANDSTONE: Habit = habit([       9., 0.95,  0.15, 0.6,  8.,  5.,   0.9, 0.75, 0.32, 24., 1.8,  0.4,   0.4,  1.6,  0., 0.]);
-const BASALT: Habit = habit([         13., 0.95, 0.3, 1.2,   6.,  4.,   0.8, 3.0,  0.08, 17., 1.6,  0.2,   0.5,  4.,   1., 0.]);
-const SLATE: Habit = habit([           6., 0.82,  2.2, 2.4,   4.,  2.6,  0.9, 0.5,  0.2,  15., 1.7,  0.45,  0.8,  5.,   0., 0.]);
-const KARST: Habit = habit([          12., 0.84,  0.3, 3.0,   6.,  4.,   0.8, 1.9,  0.12, 13., 2.4,  0.5,   0.4,  1.4,  0., 1.]);
-const GRIT: Habit = habit([            5., 0.92,  0.35, 0.8,  5.,  4.,   0.9, 0.95, 0.3,  16., 1.2,  0.4,   0.35, 1.3,  0., 0.]);
-const SHALE: Habit = habit([           5., 0.88, 0.3, 0.7,   5.,  3.,   0.5, 0.36, 0.25, 14., 1.6,  0.15,  0.6,  2.5,  0., 0.4]);
+const LIMESTONE: Bedding = bedding([       7., 0.92,  0.8, 0.5,   6.,  3.5,  0.6, 0.55, 0.3,  19., 1.4,  0.3,   0.6,  3.5,  0., 0.]);
+const GRANITE: Bedding = bedding([        11., 0.84, 1.4, 5.0,   7.5, 4.5,  1.3, 2.6,  0.12, 21., 2.4,  0.6,   0.38, 5.,   0., 0.]);
+const SANDSTONE: Bedding = bedding([       9., 0.95,  0.15, 0.6,  8.,  5.,   0.9, 0.75, 0.32, 24., 1.8,  0.4,   0.4,  1.6,  0., 0.]);
+const BASALT: Bedding = bedding([         13., 0.95, 0.3, 1.2,   6.,  4.,   0.8, 3.0,  0.08, 17., 1.6,  0.2,   0.5,  4.,   1., 0.]);
+const SLATE: Bedding = bedding([           6., 0.82,  2.2, 2.4,   4.,  2.6,  0.9, 0.5,  0.2,  15., 1.7,  0.45,  0.8,  5.,   0., 0.]);
+const KARST: Bedding = bedding([          12., 0.84,  0.3, 3.0,   6.,  4.,   0.8, 1.9,  0.12, 13., 2.4,  0.5,   0.4,  1.4,  0., 1.]);
+const GRIT: Bedding = bedding([            5., 0.92,  0.35, 0.8,  5.,  4.,   0.9, 0.95, 0.3,  16., 1.2,  0.4,   0.35, 1.3,  0., 0.]);
+const SHALE: Bedding = bedding([           5., 0.88, 0.3, 0.7,   5.,  3.,   0.5, 0.36, 0.25, 14., 1.6,  0.15,  0.6,  2.5,  0., 0.4]);
 
-impl Habit {
+impl Bedding {
     /// What a region's rock is like: by its country, bent a little by the world and again by the region.
-    fn of(world: u32, r: &Region) -> Habit {
+    fn of(world: u32, r: &Region) -> Bedding {
         let mut g = Rng::new(hash(r.seed, 0, 0, 90)); let mut w = Rng::new(hash(world, r.form as i32, 0, 91));
-        let kinds: &[Habit] = match r.form { 0 => &[LIMESTONE, GRIT], 1 => &[GRANITE, GRANITE, SLATE], 2 | 3 => &[SANDSTONE], 4 => &[LIMESTONE, BASALT, SLATE], 5 => &[SANDSTONE, SHALE], 6 => &[KARST], 8 => &[BASALT], 9 => &[GRIT, GRANITE], 10 => &[SHALE], 11 => &[SLATE, GRANITE], _ => &[GRIT] };
+        let kinds: &[Bedding] = match r.form { 0 => &[LIMESTONE, GRIT], 1 => &[GRANITE, GRANITE, SLATE], 2 | 3 => &[SANDSTONE], 4 => &[LIMESTONE, BASALT, SLATE], 5 => &[SANDSTONE, SHALE], 6 => &[KARST], 8 => &[BASALT], 9 => &[GRIT, GRANITE], 10 => &[SHALE], 11 => &[SLATE, GRANITE], _ => &[GRIT] };
         let mut h = *g.pick(kinds); for v in [&mut h.bed, &mut h.fold, &mut h.ramble, &mut h.long, &mut h.deep, &mut h.jut, &mut h.thin, &mut h.leaf, &mut h.rib, &mut h.bulge, &mut h.cracks] { *v *= w.r(0.85, 1.2) * g.r(0.8, 1.25); }
         h
     }
 }
 
 /// A number from 0 to 1 that belongs to a thing.
-fn odds(seed: u32, a: i32, b: i32, salt: u32) -> f32 { (name(seed, a, b, salt) >> 8) as f32 / 16_777_216. }
+fn odds(seed: u32, a: i32, b: i32, salt: u32) -> f32 { unit(name(seed, a, b, salt)) }
 /// As `hash`, but quicker, for what is asked a million times over.
 fn name(seed: u32, a: i32, b: i32, salt: u32) -> u32 { let mut h = (seed ^ salt.wrapping_mul(0x9E37_79B9) ^ a as u32).wrapping_mul(0xCC9E_2D51); h = (h ^ h >> 15 ^ b as u32).wrapping_mul(0x85EB_CA6B); h = (h ^ h >> 13).wrapping_mul(0xC2B2_AE35); h ^ h >> 16 }
 /// Which stretch of a line a place falls in, when the line is cut about once in every unit but never evenly; and how far it is to the cuts on either side.
@@ -63,7 +63,7 @@ impl Spot { /** as far over the ground as rock ever stands */ fn high(&self) -> 
 pub struct Hold { pub p: V3, pub w: f32, pub d: f32, pub tall: f32, pub n: [f32; 2], skew: f32 }
 
 /// The rock under one square of the map. Lengths are from the square's corner, heights are the world's.
-pub struct Rock { seed: u32, x0: f64, z0: f64, pub size: f64, step: f32, m: usize, h: Vec<f32>, cover: Vec<f32>, kind: Vec<u8>, habits: Vec<(Habit, f64)>, ps: Vec<Point>, spots: Vec<Spot>, slow: RefCell<Slow>, cell: f32, /** the least thing worth working out */ fine: f32, /** between what heights there is any; none if the first is the higher */ pub span: [f32; 2] }
+pub struct Rock { seed: u32, x0: f64, z0: f64, pub size: f64, step: f32, m: usize, h: Vec<f32>, cover: Vec<f32>, kind: Vec<u8>, beddings: Vec<(Bedding, f64)>, ps: Vec<Point>, spots: Vec<Spot>, slow: RefCell<Slow>, cell: f32, /** the least thing worth working out */ fine: f32, /** between what heights there is any; none if the first is the higher */ pub span: [f32; 2] }
 /// What is set into the faces of one tile, and which of it is near each metre square of the map.
 #[derive(Default)]
 pub struct Holds { pub all: Vec<Hold>, near: Vec<Vec<u16>>, rubble: Vec<Stone>, about: Vec<Vec<u16>> }
@@ -82,10 +82,10 @@ impl Rock {
     pub fn new(w: &mut World, x0: f64, z0: f64, size: f64) -> Rock {
         let step = if size > 96. { 4. } else { 2. }; let m = (size / step) as usize + 1 + 2 * RIM; let place = |k: usize| (x0 + ((k / m) as f64 - RIM as f64) * step, z0 + ((k % m) as f64 - RIM as f64) * step);
         let ps: Vec<Point> = (0..m * m).map(|k| { let (x, z) = place(k); w.point(x, z, step as f32 * 1.6) }).collect(); let h: Vec<f32> = ps.iter().map(|p| p.h).collect();
-        let (mut habits, mut cells): (Vec<(Habit, f64)>, Vec<(i32, i32)>) = (vec![], vec![]); let (s, st) = (w.seed, step as f32);
+        let (mut beddings, mut cells): (Vec<(Bedding, f64)>, Vec<(i32, i32)>) = (vec![], vec![]); let (s, st) = (w.seed, step as f32);
         let mut kind = vec![0u8; m * m]; let mut cover = vec![0f32; m * m]; let mut any = false;
         for k in 0..m * m {
-            let p = &ps[k]; let r = &p.g.w[0].0; kind[k] = cells.iter().position(|c| *c == r.cell).unwrap_or_else(|| { cells.push(r.cell); let g = hash(r.seed, 0, 0, 93) as f64 / u32::MAX as f64; habits.push((Habit::of(s, r), (g - 0.5) * 0.7)); cells.len() - 1 }) as u8;
+            let p = &ps[k]; let r = &p.g.w[0].0; kind[k] = cells.iter().position(|c| *c == r.cell).unwrap_or_else(|| { cells.push(r.cell); let g = hash(r.seed, 0, 0, 93) as f64 / u32::MAX as f64; beddings.push((Bedding::of(s, r), (g - 0.5) * 0.7)); cells.len() - 1 }) as u8;
             let (a, b) = ((k / m).clamp(1, m - 2), (k % m).clamp(1, m - 2)); let q = |i: usize, j: usize| h[i * m + j]; let most = |p: f32, n: f32| (p - q(a, b)).abs().max((n - q(a, b)).abs()) / st; let steep = most(q(a - 1, b), q(a + 1, b)).hypot(most(q(a, b - 1), q(a, b + 1))); if steep < 0.42 { continue; }
             // Steep ground is all rock. Less steep, rock shows on the ribs and in patches, with loose ground between.
             let (x, z) = place(k); let out = q(a, b) - (q(a + 1, b) + q(a - 1, b) + q(a, b + 1) + q(a, b - 1)) / 4.;
@@ -93,7 +93,7 @@ impl Rock {
             let clear = smooth(1., 6., p.edge) * smooth(p.level - 1.5, p.level + 0.5, p.h) * if p.edge < 170. { smooth(4., 9., w.path(x, z)) } else { 1. };
             cover[k] = smooth(-0.1, 0.55, shows) * clear; let (i, j) = (k / m, k % m); any |= cover[k] > 0.05 && i > 1 && j > 1 && i + 2 < m && j + 2 < m;
         }
-        let cell = size as f32 / CELLS as f32; let mut r = Rock { seed: s, x0, z0, size, step: st, m, h, cover, kind, habits, ps, spots: vec![], slow: Default::default(), cell, fine: cell.max(0.25), span: [1., 0.] };
+        let cell = size as f32 / CELLS as f32; let mut r = Rock { seed: s, x0, z0, size, step: st, m, h, cover, kind, beddings, ps, spots: vec![], slow: Default::default(), cell, fine: cell.max(0.25), span: [1., 0.] };
         if any { r.spots = (0..SIDE * SIDE).map(|k| r.feel(((k / SIDE) as f32 - 1.) * cell, ((k % SIDE) as f32 - 1.) * cell)).collect(); r.span = r.spots.iter().filter(|s| s.cover > 0.02).fold([f32::MAX, f32::MIN], |a, s| [a[0].min(s.h - 2.), a[1].max(s.h + s.high())]); } r
     }
     fn lattice(&self, x: f32, z: f32) -> (usize, usize, f32, f32) { let q = |v: f32| (v / self.step + RIM as f32).clamp(1., self.m as f32 - 2.001); let (u, v) = (q(x), q(z)); (u as usize, v as usize, u.fract(), v.fract()) }
@@ -116,7 +116,7 @@ impl Rock {
     fn feel(&self, x: f32, z: f32) -> Spot {
         let (h, gx, gz) = self.round(x, z); let cover = self.blend(&self.cover, x, z); let steep = gx.hypot(gz); let (i, j, u, v) = self.lattice(x, z); let kind = self.kind[(i + (u > 0.5) as usize) * self.m + j + (v > 0.5) as usize] as usize;
         if cover <= 0. { return Spot { h, steep, cover, kind, ..Default::default() }; }
-        let (k, angle) = &self.habits[kind]; let (wx, wz, s) = (self.x0 + x as f64, self.z0 + z as f64, self.seed);
+        let (k, angle) = &self.beddings[kind]; let (wx, wz, s) = (self.x0 + x as f64, self.z0 + z as f64, self.seed);
         let (c, t) = ((angle + 0.35 * noise(s ^ 52, wx / 190., wz / 190.) as f64).cos(), (angle + 0.35 * noise(s ^ 52, wx / 190., wz / 190.) as f64).sin()); let turn = [wx * c + wz * t, wz * c - wx * t];
         let flute = if k.flute > 0. { let n = noise(s ^ 55, wx / 1.1, wz / 1.1); let q = noise(s ^ 56, wx / 3.1, wz / 3.1); k.flute * (0.34 * (1. - 3. * n.abs()) + 0.5 * (1. - 3. * q.abs())) } else { 0. };
         let column = if k.column > 0. { self.columns(turn) } else { [0.; 2] };
@@ -131,11 +131,11 @@ impl Rock {
 
     /// Which stretch of a face has no more than a few marks on it, where lesser joints crowd together, and where the buttresses are.
     fn slow(&self, kind: usize, x: f32, y: f32, z: f32) -> [f32; 3] {
-        let k = &self.habits[kind].0; let (wx, wy, wz) = (self.x0 + x as f64, y as f64, self.z0 + z as f64); let n = |salt: u32, l: f64, h: f64| noise3(self.seed ^ salt, wx / l, wy / h, wz / l); [n(63, 17., 13.), n(66, 29., 21.), n(53, k.rib as f64, k.rib as f64 * 2.2)]
+        let k = &self.beddings[kind].0; let (wx, wy, wz) = (self.x0 + x as f64, y as f64, self.z0 + z as f64); let n = |salt: u32, l: f64, h: f64| noise3(self.seed ^ salt, wx / l, wy / h, wz / l); [n(63, 17., 13.), n(66, 29., 21.), n(53, k.rib as f64, k.rib as f64 * 2.2)]
     }
     /// Gets those ready for the cube that stands on `low`. Only where the whole square is of one kind of rock.
     fn ready(&self, low: f32) {
-        let mut s = self.slow.borrow_mut(); s.v.clear(); if self.size > 64. || self.habits.len() > 1 { return; } let n = (self.size as f32 / APART) as usize + 5; s.low = low - 2. * APART; s.tall = n + 3;
+        let mut s = self.slow.borrow_mut(); s.v.clear(); if self.size > 64. || self.beddings.len() > 1 { return; } let n = (self.size as f32 / APART) as usize + 5; s.low = low - 2. * APART; s.tall = n + 3;
         s.v = (0..n * n * s.tall).map(|k| self.slow(0, ((k / s.tall / n) as f32 - 2.) * APART, s.low + (k % s.tall) as f32 * APART, ((k / s.tall % n) as f32 - 2.) * APART)).collect();
     }
     fn slowly(&self, kind: usize, x: f32, y: f32, z: f32) -> [f32; 3] {
@@ -146,14 +146,14 @@ impl Rock {
 
     /// How near a point is to one of the hairline joints that cross a face, 0 to 1: two upright sets, one to either side of the way the great joints run, and the beds between them. They come and go.
     fn crack(&self, s: &Spot, x: f32, y: f32, z: f32) -> f32 {
-        if s.cover <= 0. { return 0.; } let k = &self.habits[s.kind].0; let (wx, wy, wz) = (self.x0 + x as f64, y as f64, self.z0 + z as f64); let n = noise3(self.seed ^ 67, wx / 3.1, wy / 3.1, wz / 3.1); let much = smooth(-0.35, 0.25, noise3(self.seed ^ 68, wx / 7., wy / 7., wz / 7.)); let wide = self.cell * 0.9;
+        if s.cover <= 0. { return 0.; } let k = &self.beddings[s.kind].0; let (wx, wy, wz) = (self.x0 + x as f64, y as f64, self.z0 + z as f64); let n = noise3(self.seed ^ 67, wx / 3.1, wy / 3.1, wz / 3.1); let much = smooth(-0.35, 0.25, noise3(self.seed ^ 68, wx / 7., wy / 7., wz / 7.)); let wide = self.cell * 0.9;
         let near = |t: f64, apart: f32, salt: u32| { let (_, lo, hi) = cut(t / apart as f64, self.seed, salt); smooth(wide, wide * 0.2, lo.min(hi) * apart) }; let lean = 0.35 * wy; (near(s.turn[0] + 0.25 * n as f64 + lean * 0.4, k.long * 0.4, 112).max(near(s.turn[1] - 0.25 * n as f64 - lean, k.deep * 0.6, 113)).max(0.8 * near(wy + (s.lift + 0.3 * n) as f64, k.thin * 2.2, 114))) * much
     }
 
     /// Metres out from the rock, roughly: below 0 is inside it. Without the holds that have been set into it.
     pub fn bare(&self, s: &Spot, x: f32, y: f32, z: f32) -> f32 {
         let cos = 1. / (1. + s.steep * s.steep).sqrt(); if s.cover <= 0. { return (y - s.h) * cos + 1.2; }
-        let k = &self.habits[s.kind].0; let seed = self.seed; let (wx, wy, wz) = (self.x0 + x as f64, y as f64, self.z0 + z as f64);
+        let k = &self.beddings[s.kind].0; let seed = self.seed; let (wx, wy, wz) = (self.x0 + x as f64, y as f64, self.z0 + z as f64);
         let n = |salt: u32, l: f64, h: f64| noise3(seed ^ salt, wx / l, wy / h, wz / l); let n1 = n(61, 5.3, 5.3) * self.seen(5.); let n2 = if self.fine < 1. { n(62, 1.45, 1.45) } else { 0. }; let [n3, n4, q] = self.slowly(s.kind, x, y, z); // where the lesser joints crowd together, and where they leave the face in one piece
        
         let rib = 1. - 2.4 * (q * q + 0.004).sqrt(); // broad backs with sharp gullies between
@@ -204,7 +204,7 @@ impl Rock {
                 let mut g = Rng::new(hash(s ^ y as u32, ox.wrapping_add(a), oz.wrapping_add(b), 107)); let bare = noise3(s ^ 63, wx / 17., (y as f32 * GAP) as f64 / 13., wz / 17.);
                 { let mut g = Rng::new(hash(s ^ y as u32, ox.wrapping_add(a), oz.wrapping_add(b), 111)); self.litter((x, z, (y as f32 - 0.5) * GAP), &mut g, &mut rubble); }
                 // Some upright planes run through the hill both ways, a few strides apart, and where one comes out at a face there is always the next thing to hold: every face is crossed by some of them, from foot to top.
-                let k = &self.habits[sp.kind].0; let line = (0..2).any(|q| { let wide = [k.long, k.deep * 1.5][q].max(5.); let (_, lo, hi) = cut((sp.turn[q] + 2. * bare as f64) / wide as f64, s, 108 + q as u32); lo.min(hi) * wide < 0.7 });
+                let k = &self.beddings[sp.kind].0; let line = (0..2).any(|q| { let wide = [k.long, k.deep * 1.5][q].max(5.); let (_, lo, hi) = cut((sp.turn[q] + 2. * bare as f64) / wide as f64, s, 108 + q as u32); lo.min(hi) * wide < 0.7 });
                 let some = if line { 1. } else { mix(0.5, 0.02, smooth(0.12, 0.34, bare)) }; let any = |g: &mut Rng, part: i32| { let o = [(a as f32 + g.f()) * GAP, (y as f32 - ((part % 2) as f32 + g.f()) / 2.) * GAP, (b as f32 + g.f()) * GAP]; self.hold(o, g, !line) };
                 // more of it where someone could be standing underneath, to begin from
                 let start = (0..2).find_map(|q| any(&mut g, q)).is_some_and(|q| { let (x, z) = (q.p[0] + q.n[0] * 0.6, q.p[2] + q.n[1] * 0.6); let sp = self.spot(x, z); let foot = |y: f32| self.bare(&sp, x, y, z) < 0. || y < self.ground(x, z); foot(q.p[1] - 2.3) && !foot(q.p[1] - 1.1) });
@@ -402,7 +402,7 @@ mod tests {
     /// The same cube comes out the same whoever asks and whatever was asked before; cubes side by side meet; and no two stretches of rock are alike.
     #[test] fn rock_is_one_and_never_repeats() {
         let set = [0.8, 0.9, -1., -1., -1., -1., -1., -1.]; let (mut w, mut v) = (World::rolled(7, &set), World::rolled(7, &set)); let (i, j) = (70, -51); let low = |w: &mut World, i: i32| (w.height(i as f64 * NEAR + 8., j as f64 * NEAR + 8.) / 16.).floor() * 16.; let y = low(&mut w, i);
-        let mut get = |w: &mut World, i: i32, y: f32| Rock::new(w, i as f64 * NEAR, j as f64 * NEAR, NEAR).skin(w, y); let _ = get(&mut v, i + 3, y); let (a, b, c) = (get(&mut w, i, y), get(&mut v, i, y), get(&mut w, i + 1, y)); assert!(a.pos.len() > 3000); assert!(a.pos == b.pos && a.idx == b.idx && a.mat == b.mat && a.boxes == b.boxes);
+        let get = |w: &mut World, i: i32, y: f32| Rock::new(w, i as f64 * NEAR, j as f64 * NEAR, NEAR).skin(w, y); let _ = get(&mut v, i + 3, y); let (a, b, c) = (get(&mut w, i, y), get(&mut v, i, y), get(&mut w, i + 1, y)); assert!(a.pos.len() > 3000); assert!(a.pos == b.pos && a.idx == b.idx && a.mat == b.mat && a.boxes == b.boxes);
         let side = |k: &Skin, x: f32| -> Vec<[f32; 3]> { k.pos.chunks(3).map(|p| [p[0] - x, p[1], p[2]]).collect() }; let (p, q) = (side(&a, 16.), side(&c, 0.)); let edge: Vec<_> = p.iter().filter(|p| p[0].abs() < 0.12 && p[1] > y + 1. && p[1] < y + 15. && p[2] > 1. && p[2] < 15.).collect(); let met = edge.iter().filter(|p| q.iter().any(|q| (0..3).all(|k| (p[k] - q[k]).abs() < 0.03))).count(); println!("{met} of {} points on the seam meet", edge.len()); assert!(edge.len() > 20 && met * 4 >= edge.len() * 3);
         let r: Vec<Rock> = (0..14).map(|k| Rock::new(&mut w, (i + k % 7) as f64 * NEAR, (j - k / 7) as f64 * NEAR, NEAR)).filter(|r| r.spot(8., 8.).cover > 0.9).collect(); let felt: Vec<Vec<f32>> = r.iter().map(|r| { let s = r.spot(8., 8.); (0..40).map(|k| r.bare(&s, 8., s.h + k as f32 * 0.25, 8.) - k as f32 * 0.25 / (1. + s.steep * s.steep).sqrt()).collect() }).collect(); assert!(felt.len() > 5);
         for a in 0..felt.len() { for b in 0..a { let mean = |v: &Vec<f32>| v.iter().sum::<f32>() / 40.; let (p, q) = (mean(&felt[a]), mean(&felt[b])); let off: f32 = (0..40).map(|k| (felt[a][k] - p - felt[b][k] + q).abs()).sum::<f32>() / 40.; assert!(off > 0.05, "two stretches alike"); } }

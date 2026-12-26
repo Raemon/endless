@@ -7,7 +7,7 @@ use std::f32::consts::{PI, TAU};
 
 /// Lays the channels out over a space, from a spring at its back to the outfalls at its front.
 pub fn channels(b: &mut B, f: &Flow, sid: usize, s: &Space, pen: Pen) -> String {
-    let look = b.m.look.clone(); let n = |b: &mut B, k: &str| b.m.number(k, pen); let (broad, big, drop) = (n(b, "channel_wide"), n(b, "wheel_big"), n(b, "channel_drop")); let ry = s.q as f32 * PI / 2.;
+    let look = b.m.look.clone(); let n = |b: &mut B, k: &str| b.m.number(k, pen); let (broad, big, drop) = (n(b, "channel_wide"), n(b, "wheel_big"), n(b, "channel_drop")); let ry = s.angle();
     let deep = f.deep; let leaves = 1usize << deep; let wide = s.w * 0.92; let long = (s.d - 7.6) / deep as f32; let top = 1.15 + drop * deep as f32 + 0.3; let stone = mul(look.stone, 0.85); let water = [0.12, 0.36, 0.43];
     // where a gate stands, or an outfall: across, up, forward
     let xy = |lv: usize, k: usize| -> V3 { let n = (1usize << lv) as f32; [((k as f32 + 0.5) / n - 0.5) * wide * [0.6, 0.72, 0.86, 1.][lv + 3 - deep] + s.w / 2., top - lv as f32 * drop, 3.4 + lv as f32 * long] };

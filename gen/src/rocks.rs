@@ -1,13 +1,10 @@
 //! Loose stones. A block comes off the hill bounded by its joints, breaks along them again and again, and then weather knocks its edges off:
 //! once and it is a fresh boulder, three times and it is a cobble. The kind of country says which way it splits and how long it has lain.
-use crate::flora;
 use crate::shoot::{any, Green};
 use crate::habit::Habit;
 use crate::mesh::*;
 use crate::noise::*;
 use crate::world::Region;
-
-fn dot(a: V3, b: V3) -> f32 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
 
 /// A convex solid: each face its outward normal and its corners in order.
 #[derive(Clone)]
@@ -59,14 +56,14 @@ fn stone(s: &Grain, g: &mut Rng, splits: usize) -> Vec<Lump> {
 
 /// One stone or a few that were one, about a metre to a side, sitting on the ground.
 pub fn boulder(r: &Region, one: usize) -> Green {
-    let h = flora::habit(r).bend(7, 0.3); let s = grain(r, &h); let mut g = Rng::new(hash(r.seed, 5, one as i32, 53)); let c = mul(r.pal[3], g.r(0.85, 1.12)); let mut m = Green { d: h.colour("lichen", 0x8a8a4a, 0xb0a890), k: 0.45 * h.f("lichens"), ..Default::default() };
+    let h = Habit::of(r).bend(7, 0.3); let s = grain(r, &h); let mut g = Rng::new(hash(r.seed, 5, one as i32, 53)); let c = mul(r.pal[3], g.r(0.85, 1.12)); let mut m = Green { d: h.colour("lichen", 0x8a8a4a, 0xb0a890), k: 0.45 * h.f("lichens"), ..Default::default() };
     let splits = if one % 3 == 0 { 0 } else { (s.splits + one % 2).min(3) }; let parts = stone(&s, &mut g, splits); let low = parts.iter().map(|l| -l.reach([0., -1., 0.])).fold(f32::MAX, f32::min);
     for l in &parts { m.c = mul(c, g.r(0.92, 1.08)); let round = if s.weather > 1 { 0.9 } else { 0.25 }; for (n, v) in &l.faces { let o = m.count(); for p in v { let q = [p[0], p[1] - low - 0.55, p[2]]; m.put(q, norm(add(*n, mul(norm(*p), round))), -1., 0., 0.); } for k in 1..v.len() as u32 - 1 { m.i.extend_from_slice(&[o, o + k, o + k + 1]); } } }
     m
 }
 /// A stone that would roll, about its own middle, a metre in radius.
 pub fn cobble(r: &Region, seed: u32) -> Mesh {
-    let h = flora::habit(r).bend(7, 0.3); let mut g = Rng::new(seed ^ 0x5710); let mut l = Lump::block([1.; 3]); for k in 0..16 { let y = 1. - (k as f32 + 0.5) / 8.; let a = k as f32 * 2.4; let e = (1. - y * y).sqrt(); let n = norm(add([a.cos() * e, y, a.sin() * e], mul(any(&mut g), 0.35))); l = l.cut(n, g.r(0.86, 1.)); } l = l.weather(0.09, &mut g).weather(0.03, &mut g); let mut m = Mesh::new(); m.col(mul(r.pal[3], h.r("cobble", 0.85, 1.1)));
+    let h = Habit::of(r).bend(7, 0.3); let mut g = Rng::new(seed ^ 0x5710); let mut l = Lump::block([1.; 3]); for k in 0..16 { let y = 1. - (k as f32 + 0.5) / 8.; let a = k as f32 * 2.4; let e = (1. - y * y).sqrt(); let n = norm(add([a.cos() * e, y, a.sin() * e], mul(any(&mut g), 0.35))); l = l.cut(n, g.r(0.86, 1.)); } l = l.weather(0.09, &mut g).weather(0.03, &mut g); let mut m = Mesh::new(); m.col(mul(r.pal[3], h.r("cobble", 0.85, 1.1)));
     for (_, v) in &l.faces { for k in 1..v.len() - 1 { m.tri(v[0], v[k], v[k + 1]); } } m
 }
 

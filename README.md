@@ -50,7 +50,7 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `world.rs` | geology, erosion, rivers, climate, where sites and roads go |
 | `people.rs` | domains, why each town was founded, its history, who lives there and what they build with |
 | `world.grammar` | the rules everything people build grows from: towns, houses, roofs, windows, furniture, places in the country and what is hidden in them. Edit this to change how the world is built |
-| `grammar.rs`, `grow.rs` | reading those rules and choosing between them; turning them into blocks |
+| `grammar.rs`, `grow.rs` | reading those rules, and a people's custom in choosing between them; turning them into blocks |
 | `plan.rs`, `house.rs`, `roof.rs`, `room.rs` | a building: rooms, doors and stairs; its walls and floors; its roofs; places for furniture |
 | `town.rs`, `places.rs`, `outdoors.rs` | towns; every other place the grammar lays out, and what is to be found there; beacons, map tables and hot springs |
 | `kit.rs` | blocks, and walls made of them |
@@ -62,26 +62,33 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `fauna.rs`, `creatures.rs` | animals; people and birds |
 | `rocks.rs`, `tools.rs` | loose stones; the Makers' tools, and parcels |
 | `words.rs` | names, and where errands go |
-| `tex.rs`, `mesh.rs`, `noise.rs` | close-up materials, mesh building, noise |
-| `lib.rs` | the functions the page calls, and most of the tests |
+| `tex.rs`, `mesh.rs`, `noise.rs` | close-up materials, mesh building, noise and chance |
+| `shared.rs` | numbers and lists the page must know too |
+| `lib.rs` | the functions the page calls, and tests of the land; `gen/tests/` has those of buildings and places |
 
 | Page (`site/`) | |
 | --- | --- |
 | `generator.js`, `climber.js` | built, not written: see below |
-| `gen.js` | runs the WebAssembly |
+| `gen.js` | runs the WebAssembly: `Gen.ask` a worker, or `Gen.now` |
 | `shape.js` | runs in the workers too: makes what the generator builds ready to draw and stand on |
 | `settings.js` | everything about quality, sound and handling, in one object; presets; Auto |
-| `look.js` | materials, sky, water, grass, post-processing |
+| `look.js` | materials, shapes, sky, water, grass, post-processing |
 | `green.js` | plants: their leaf sheets, what tells one from the next, the pictures that stand for far trees |
-| `land.js` | streaming terrain, plants, blocks and sites; what is solid |
+| `sound.js` | all sound, synthesised live |
+| `stage.js` | the clock, the renderer and its lights, where things are, how they come and go |
+| `land.js` | streaming ground and plants; what the ground is like |
+| `sites.js` | streaming the places people made; what of them is solid; what they do on their own |
 | `rock.js` | streaming rock faces, finer the closer they are |
 | `herd.js` | drawing animals, each with its own build and coat |
 | `life.js` | weather, animals, birds, fire, rolling stones |
-| `sound.js` | all sound, synthesised live |
-| `game.js` | walking, carrying, using things, errands, time of day |
-| `label.js` | the line in the corner: what the view rests on |
-| `pause.js` | pausing, and the pane of settings |
+| `day.js` | time of day, the mood of the country, light |
+| `bag.js` | carrying, wearing and using tools; errands |
+| `walk.js` | the body: walking, climbing, falling |
 | `puzzles.js` | acting out the puzzles, and what they open |
+| `use.js` | what can be used, and what using it does |
+| `label.js` | the line in the corner: what the view rests on |
+| `pause.js`, `input.js` | pausing, and the pane of settings; keys, mouse and fingers |
+| `game.js` | what happens in each frame, in order; coming to a place |
 | `worlds.js` | rolling a world, the address, saving |
 
 `climber/` is the body, hands and movement, brought over from funwalking; its README says what is whose.
@@ -140,4 +147,4 @@ cd tests && python3 names.py && python3 smoke.py && python3 puzzles.py && python
 
 `python3 frames.py` measures instead: how long each frame keeps the page's thread busy, and what the slowest were doing.
 
-`python3 count.py` counts draws, triangles and memory, and `node measure_gen.js` times the generator. `python3 looks_nature.py trees` makes a sheet of pictures to judge by eye; its first lines say what else it can show.
+`python3 count.py` counts draws, triangles and memory, and `node measure_gen.js` times the generator. `node same.js` prints a fingerprint of all the generator makes, over a spread of worlds: after a change that should alter nothing, compare it with the build before. `python3 looks_nature.py trees` makes a sheet of pictures to judge by eye; its first lines say what else it can show.

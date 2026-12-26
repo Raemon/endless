@@ -1,5 +1,4 @@
 //! People, birds, and a few growing things that move. All face +z.
-use crate::flora;
 use crate::habit::{numbers, Habit};
 use crate::mesh::*;
 use crate::noise::*;
@@ -9,7 +8,7 @@ use std::f32::consts::{PI, TAU};
 /// Parts of a creature by its kind; see each arm for which is which.
 pub fn build(kind: usize, seed: u32, r: &Region) -> [Mesh; 4] {
     let mut o: [Mesh; 4] = std::array::from_fn(|_| Mesh::new()); let (f1, f2, acc) = (r.pal[5], r.pal[6], r.pal[8]);
-    match kind { 3 => bird(&mut o[0], &flora::habit(r).bend(300 + seed, 0.6), seed == 1),
+    match kind { 3 => bird(&mut o[0], &Habit::of(r).bend(300 + seed, 0.6), seed == 1),
         _ => { // a stalk that lifts you: unit-high stem, and its leaf
             let k = 14; let p: Vec<V3> = (0..=k).map(|i| { let t = i as f32 / k as f32; let a = t * 9.; [a.cos() * 0.35 * (1. - t), t, a.sin() * 0.35 * (1. - t)] }).collect(); let rs: Vec<f32> = (0..=k).map(|i| mix(0.55, 0.3, i as f32 / k as f32)).collect(); o[0].col(lerp(f1, hex(0x5aa845), 0.5)).tube(&p, &rs, 7);
             let m = &mut o[1]; let c = lerp(f2, hex(0x8ed05a), 0.5); for i in 0..9 { let (a, b) = (i as f32 / 9. * TAU, (i as f32 + 0.86) / 9. * TAU); m.col(if i % 2 == 0 { c } else { mul(c, 0.86) }).tri([0., -0.12, 0.], [a.cos() * 2.3, 0.12, a.sin() * 2.3], [b.cos() * 2.3, 0.12, b.sin() * 2.3]); } m.glow(acc, 0.4).at(Xf::ID.mv(0., -0.12, 0.), |m| m.blob(0.3, 0.12, 0.3, 8, 0., 1)); } }

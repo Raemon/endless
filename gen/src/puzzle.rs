@@ -151,7 +151,7 @@ pub fn flow(g: &mut Rng, deep: usize) -> (Flow, Proof) {
     let n = 1usize << deep; best(8, 1, || { let mut ends: Vec<usize> = (0..n).collect(); g.shuffle(&mut ends); Flow { deep, goal: g.n(n), ends, start: (0..n - 1).map(|_| g.n(2) as u8).collect() } }, |_, p| p.moves.len() as f32)
 }
 
-/// Where the sun stands at a part of the day from 0 to 0.66, as `light_` in site/game.js has it: along x, up, along z.
+/// Where the sun stands at a part of the day from 0 to 0.66, as `light_` in site/day.js has it: along x, up, along z.
 pub fn sun(day: f32) -> [f32; 3] { let a = day / 0.66 * std::f32::consts::PI; let v = [a.cos(), 0.9 * a.sin(), 0.45]; let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt(); v.map(|x| x / l) }
 /// A pillar so high, and a stone its shadow must touch the middle of.
 #[derive(Clone, Debug)]
