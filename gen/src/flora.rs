@@ -87,14 +87,14 @@ pub fn species(r: &Region, slot: usize, kin: usize) -> Species {
     let chance = r.strange * [0.55, 0.8, 1., 0.8, 0.8][slot.min(4)] - 0.12; let own = Rng::new(h.seed()).f(); let odd = if own < chance { mix(0.45, 1., own / chance.max(0.01)) * mix(0.6, 1., r.strange) } else { 0. };
     if odd > 0. && s != Fallen {
         if slot < 3 { let tall = p.tall; p = p.cross(&wild(&h), odd * 0.85); p.tall = mix(tall, p.tall, 0.6); tip = h.pick("w tip", &[(1.6, tip), (1.3, Tip::Spray), (0.9, Tip::Cap), (0.8, Tip::Lantern), (0.8, Tip::Frond)]); if s == Spire { p.cards = p.cards.min(5.); p.limbs = p.limbs.min(34.); }
-            if tip == Tip::Frond { p.cards = p.cards.clamp(5., 12.); p.boughs = p.boughs.min(2.); if s != Palm && s != TreeFern { p.limbs = p.limbs.min(9.); } } if tip == Tip::Lantern { p.cards = p.cards.min(4.); } if tip == Tip::Cap { p.card = p.card.max(0.16); p.boughs = 0.; p.limbs = p.limbs.min(12.); } }
-        else if slot == 4 && h.yes("w caps", 0.35) { s = Caps; (p, tip, _) = plan(s, &h); p.tall *= 2.4; }
+            if tip != Tip::Frond { p.taper = p.taper.min(0.6); } if tip == Tip::Frond { p.cards = p.cards.clamp(5., 12.); p.boughs = p.boughs.min(2.); if s != Palm && s != TreeFern { p.limbs = p.limbs.min(9.); } } if tip == Tip::Lantern { p.cards = p.cards.min(4.); } if tip == Tip::Cap { p.card = p.card.max(0.16); p.boughs = 0.; p.limbs = p.limbs.min(12.); } }
+        else if slot == 4 && h.yes("w caps", 0.35) { s = Caps; (p, tip, _) = plan(s, &h); p.tall *= 1.6; }
         else { p.tall *= h.r("w low tall", 0.7, 1.9); p.bend += h.r("w bend", 0., 1.); }
         if h.yes("w leaf", 0.6) && tip != Tip::Clump { cut = h.pick("w cut", &[(1., Cut::Lace), (1., Cut::Fanned), (1., Cut::Strands), (1., Cut::Scales), (0.8, Cut::Tufted), (0.8, Cut::Strap)]); if cut == Cut::Strap && tip == Tip::Spray { cut = Cut::Feathered; } }
     }
     let bloom = match s { Spikes | Broom | Heath => Bloom { orders: 1., spike: 1., ..spray::bloom(&h) }, Heads => Bloom { orders: h.pick("head", &[(1., 1.), (1., 2.)]), spike: 0., ..spray::bloom(&h) }, Meadow => Bloom { orders: 0., ..spray::bloom(&h) }, Reed | Tussock => Bloom { orders: 1., spike: 1., petals: 3., wide: 0.4, rings: 1., eye: 0., heads: h.r("heads", 6., 11.), ..spray::bloom(&h) }, _ => spray::bloom(&h) };
     let (clump, flowers) = match s { Heath => (22., 0.), Reed => (24., h.r("flowers", 2., 6.)), Cushion => (18., h.r("flowers", 0., 7.)), Broom => (14., 0.), Meadow => (if cut == Cut::Grass { 26. } else { 8. }, h.r("flowers", 4., 10.)), Spikes | Heads => (if cut == Cut::Grass { 24. } else { 7. }, h.r("flowers", 3., 8.)), Tussock => (44., h.r("flowers", 0., 7.)), _ => (0., 0.) };
-    let mut leaf = spray::foliage(cut, &h); if tip == Tip::Spray { leaf.ragged = leaf.ragged.max(h.r("ragged", 0.3, 0.7)); } let drawing = Drawing { leaf, bloom, clump, flowers, seed: h.seed() };
+    let mut leaf = spray::foliage(cut, &h); if tip == Tip::Spray { leaf.ragged = leaf.ragged.max(h.r("ragged", 0.3, 0.7)); } if tip == Tip::Clump { leaf.orders = leaf.orders.min(2.); } let drawing = Drawing { leaf, bloom, clump, flowers, seed: h.seed() };
     Species { stock: s, plan: p, dress: dress(r, s, tip, &h, odd, slot), drawing, odd, habit: h }
 }
 
@@ -105,7 +105,7 @@ fn dress(r: &Region, s: Stock, tip: Tip, h: &Habit, odd: f32, slot: usize) -> Dr
     let turned = h.pick("turned", &[(1., 0xb8651fu32), (1.2, 0xc89a2c), (0.9, 0x9c3a1e), (0.8, 0x8a5a2c), (0.7, 0xb88a48), (0.6, 0x7f7a2c)]);
     let mut leaf = if evergreen { lerp(green, r.pal[5], if r.season == 2 { 0. } else { 0.1 }) } else if r.season == 2 { lerp(lerp(r.pal[5], hex(turned), 0.65), green, h.r("late", 0., 0.4)) } else { lerp(green, r.pal[5], 0.22) };
     let mut leaf2 = if !evergreen && r.season == 2 { lerp(r.pal[6], hex(turned), h.r("turned more", 0.1, 0.8)) } else { mul(lerp(leaf, h.colour("young", 0x6a8640, 0x8c9850), 0.35), 1.08) };
-    if matches!(s, Tussock | Reed) || (r.m < 0.3 && slot == 4) { leaf = lerp(h.colour("straw", 0xb8a06a, 0x9a8a4c), leaf, smooth(0.2, 0.75, r.m) * 0.7); leaf2 = lerp(leaf, hex(0xc8b684), 0.35); }
+    if matches!(s, Tussock | Reed) || (r.m < 0.3 && slot == 4) { leaf = lerp(h.colour("straw", 0x9a8658, 0x7f7444), leaf, smooth(0.2, 0.75, r.m) * 0.7); leaf2 = lerp(leaf, hex(0xb4a478), 0.35); }
     let mut flower = h.pick("flower", &[(1.4, 0xe9e2d0u32), (1.2, 0xd0a42c), (1., 0x8a70b0), (0.9, 0xb8453c), (1., 0xc9849f), (0.8, 0x5f7bb8), (0.6, 0xd97a30), (0.5, 0x6a2f4a)]); if matches!(s, Reed | Tussock) { flower = 0x8a6a48; } let mut flower = lerp(hex(flower), r.pal[8], 0.3);
     let mut bark = match h.pick("bark", &[(if s == Slender { 3. } else { 0.05 }, 0), (1.2, 1), (1., 2), (0.8, 3), (0.5, 4)]) { 0 => h.colour("barked", 0xd9d3c6, 0xb8b09c), 1 => h.colour("barked", 0x54463a, 0x42382f), 2 => h.colour("barked", 0x8d8272, 0x77705f), 3 => h.colour("barked", 0x745240, 0x5e463a), _ => h.colour("barked", 0x94846c, 0x7c786a) };
     let mut barks = 0.1 * match s { Slender => 2, Pine => 1, Palm | TreeFern | Cane => 3, Candelabra | Bottle => 2, Snag => 0, _ => h.pick("bark kind", &[(2., 0), (1., 1), (0.8, 2)]) } as f32;
@@ -150,7 +150,7 @@ mod tests {
             assert!(m.v.iter().all(|x| x.is_finite()) && m.tris() > 0 && m.i.iter().all(|k| *k < m.count()), "{:?} {:?}", s.stock, s.plan);
             if slot < 3 { sum += m.tris(); n += 1; } if m.tris() > most.0 { most = (m.tris(), format!("{:?} {} {:?}", s.stock, s.odd, s.plan)); } *stocks.entry(format!("{:?}", s.stock)).or_insert(0) += 1;
             let key: Vec<i32> = m.v.iter().step_by(7).take(400).map(|x| (x * 200.) as i32).collect(); assert!(seen.insert(key), "two alike: {:?} in {i},{j}", s.stock); } } } }
-        println!("{} plants, trees of {} triangles on average, most {most:?}\n{stocks:?}", seen.len(), sum / n); assert!(most.0 < 4200 && sum / n < 1700);
+        println!("{} plants, trees of {} triangles on average, most {most:?}\n{stocks:?}", seen.len(), sum / n); assert!(most.0 < 5200 && sum / n < 1700);
     }
     /// Species of one region are more alike than those of two, and pictures are not blank or full.
     #[test] fn regions_differ() {

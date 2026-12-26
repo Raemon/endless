@@ -26,7 +26,9 @@ const shaping = () => {
     const byte = x => Math.round(Math.min(1, Math.max(0, x)) * 255), hue = x => byte(Math.sqrt(Math.max(0, x)));
     for (let i = 0; i < n; i++) { const o = i * 20; for (let k = 0; k < 3; k++) { const x = pos[i * 3 + k] = v[o + k]; lo[k] = Math.min(lo[k], x); hi[k] = Math.max(hi[k], x); nor[i * 4 + k] = v[o + 3 + k] * 127; leaf[i * 4 + k] = hue(v[o + 8 + k]); other[i * 4 + k] = hue(v[o + 12 + k]); limb[i * 4 + k] = v[o + 16 + k] / REACH * 32767; }
       uv[i * 2] = v[o + 6] * 32767; uv[i * 2 + 1] = v[o + 7] * 32767; leaf[i * 4 + 3] = byte(v[o + 11]); other[i * 4 + 3] = byte(v[o + 15]); limb[i * 4 + 3] = v[o + 19] * 32767; if (i % 7 === 0 && v[o + 6] >= 0) { for (let k = 0; k < 3; k++) mean[k] += v[o + 8 + k]; m++; } }
-    return { pos, nor, uv, leaf, other, limb, idx: n < 65536 ? new Uint16Array(idx) : idx, lo, hi, ball: ball(pos, 3), mean: mean.map(x => x / (m || 1)) };
+    // wood first, then every other leaf card, then the rest: for a shadow seen from afar, `few` corners are enough
+    const parts = [[], [], []]; let card = 0; for (let k = 0; k < idx.length; k += 3) { const q = uv[idx[k] * 2] < 0 ? 0 : 1 + (card++ >> 1 & 1); parts[q].push(idx[k], idx[k + 1], idx[k + 2]); } const few = parts[0].length + parts[1].length, order = parts.flat();
+    return { pos, nor, uv, leaf, other, limb, few, idx: n < 65536 ? new Uint16Array(order) : new Uint32Array(order), lo, hi, ball: ball(pos, 3), mean: mean.map(x => x / (m || 1)) };
   };
   /** Which individual of its kind a plant is. A square of 192 metres has a few out of a pool, the next square others. Its turn is as good as a random number. */
   const mixed = (a, b, c) => { let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c, 1274126177); h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d); return (h ^ h >>> 13) >>> 0; };

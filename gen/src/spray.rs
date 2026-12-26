@@ -14,6 +14,9 @@ pub const SPRAY: [f32; 4] = [0.0, 0.0, 0.625, 1.0];
 pub const SPRIG: [f32; 4] = [0.625, 0.0, 1.0, 0.625];
 pub const HEAD: [f32; 4] = [0.625, 0.625, 1.0, 1.0];
 
+/// The part of a picture to put on a card: a little inside its edges, so that seen small it does not take in its neighbour.
+pub fn card(r: [f32; 4]) -> [f32; 4] { const M: f32 = 0.014; [r[0] + M, r[1], r[2] - M, r[3] - M] }
+
 /// Light, how far it takes the leaf's colour rather than the flower's, and cover, for each texel. Lengths are in sheet widths.
 #[derive(Default)]
 struct Sheet { n: usize, px: Vec<[f32; 3]>, clip: [f32; 4], /** the order of the main stem, and how much its side shoots must shrink to fit */ top: (usize, f32), /** a few twigs, and a few flowers, drawn once; every other is one of these, turned, sized and shaded */ twigs: Cuttings, flowers: Cuttings, r: Rng }
@@ -124,7 +127,7 @@ impl Sheet {
     }
     /// How big the flowers of a head as long as `len` are, at most.
     fn blossom(b: &Bloom, len: f32, order: usize) -> f32 { if order == 0 { return len; } let n = b.heads.round().max(2.); Self::blossom(b, len * if b.spike > 0.5 { 0.216 } else if order > 1 { 0.44 } else { 0.66 / n.sqrt() }, order - 1) }
-    fn within(&mut self, r: [f32; 4]) -> ([f32; 2], f32, f32) { let m = 0.012; self.clip = [r[0] + m * 0.5, r[1], r[2] - m * 0.5, r[3] - m * 0.5]; ([(r[0] + r[2]) / 2., r[1] + 0.002], r[2] - r[0] - m, r[3] - r[1] - m) }
+    fn within(&mut self, r: [f32; 4]) -> ([f32; 2], f32, f32) { let m = 0.05; self.clip = [r[0] + m * 0.5, r[1], r[2] - m * 0.5, r[3] - m * 0.5]; ([(r[0] + r[2]) / 2., r[1] + 0.002], r[2] - r[0] - m, r[3] - r[1] - m) }
 }
 
 /// What a kind of plant wants drawn.
@@ -175,7 +178,7 @@ pub fn foliage(cut: Cut, h: &Habit) -> Foliage {
         Fanned => Foliage { orders: 2., nodes: h.r("nodes", 8., 11.), long: h.r("leaf", 0.36, 0.46), fan: h.r("fan", 3., 7.4), spread: h.r("spread", 1., 1.9), wide: h.r("blade", 0.3, 0.55), start: 0.2, ..base },
         Feathered => Foliage { orders: 3., nodes: h.r("nodes", 9., 13.), long: h.r("leaf", 0.36, 0.46), pair: 1., wide: h.r("blade", 0.28, 0.5), teeth: 0., ..base },
         Lace => Foliage { ragged: 0., orders: 3., nodes: h.r("nodes", 10., 13.), long: h.r("leaf", 0.34, 0.42), pair: 1., wide: h.r("blade", 0.35, 0.6), teeth: 0., curl: 0.1, ..base },
-        Needles => Foliage { ragged: 0.25, orders: 2., nodes: h.r("nodes", 22., 30.), long: h.r("leaf", 0.3, 0.42), pair: 1., wide: h.r("blade", 0.09, 0.15), belly: 0.5, sharp: 0.5, open: h.r("open", 0.7, 1.05), swell: 0.5, teeth: 0., curl: 0.15, heavy: 0.8, ..base },
+        Needles => Foliage { ragged: 0.25, orders: 3., nodes: h.r("nodes", 14., 19.), long: h.r("leaf", 0.3, 0.38), pair: 1., wide: h.r("blade", 0.1, 0.17), belly: 0.5, sharp: 0.5, open: h.r("open", 0.7, 1.05), swell: 0.5, teeth: 0., curl: 0.15, heavy: 0.8, ..base },
         Tufted => Foliage { orders: 2., nodes: h.r("nodes", 6., 9.), long: h.r("leaf", 0.36, 0.5), fan: h.r("fan", 16., 26.), spread: h.r("spread", 1.1, 2.2), wide: h.r("blade", 0.03, 0.055), belly: 0.5, sharp: 0.4, start: 0.35, teeth: 0., heavy: 0.8, ..base },
         Scales => Foliage { orders: 3., nodes: h.r("nodes", 9., 13.), long: h.r("leaf", 0.36, 0.46), wide: h.r("blade", 0.3, 0.5), teeth: 0., open: h.r("open", 0.5, 0.8), ..base },
         Frond => Foliage { ragged: 0., orders: 1., nodes: h.r("nodes", 34., 52.), long: h.r("leaf", 0.26, 0.36), pair: 1., wide: h.r("blade", 0.06, 0.13), belly: 0.35, open: h.r("open", 0.8, 1.2), shut: 0.3, swell: h.r("swell", 0.4, 1.), start: 0.12, teeth: 0., curl: 0.06, heavy: 0.8, ..base },

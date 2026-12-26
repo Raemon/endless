@@ -30,7 +30,7 @@ impl Green {
     fn soft(&self, p: V3) -> V3 { let d = sub(p, self.mid); norm([d[0], d[1] * self.squash + 0.15, d[2]]) }
     /// A picture on a strip along a line of points, `side` half its width.
     pub fn strip(&mut self, line: &[V3], side: &[V3], rect: [f32; 4], flip: bool, sway: f32) {
-        let (o, n) = (self.count(), line.len()); let (u0, u1) = if flip { (rect[2], rect[0]) } else { (rect[0], rect[2]) }; let c = self.c;
+        let rect = spray::card(rect); let (o, n) = (self.count(), line.len()); let (u0, u1) = if flip { (rect[2], rect[0]) } else { (rect[0], rect[2]) }; let c = self.c;
         for k in 0..n { let t = k as f32 / (n - 1) as f32; let v = mix(rect[1], rect[3], t); self.c = mul(c, mix(0.82, 1.08, t)); for (e, u) in [(-1., u0), (1., u1)] { let p = add(line[k], mul(side[k], e)); let q = self.soft(p); self.put(p, q, u, v, sway * mix(0.6, 1.2, t)); } }
         self.c = c; for k in 0..n as u32 - 1 { let a = o + k * 2; self.i.extend_from_slice(&[a, a + 1, a + 3, a, a + 3, a + 2]); }
     }
@@ -63,8 +63,8 @@ pub struct Dress { pub leaf: V3, pub leaf2: V3, pub bark: V3, pub flower: V3, pu
 
 /// Fewer limbs, and fewer sprays on each, for a kind that would have too many to draw.
 fn within(mut p: Plan, tip: Tip) -> Plan {
-    let ends = match tip { Tip::Frond => 8., Tip::Cap => 60., Tip::Lantern => 45., _ => 2.2 }; let last = |p: &Plan| p.cards * ends + 5.; let cost = |p: &Plan| p.stems.max(1.) * (110. + p.limbs * (18. + if p.sweep >= 0.5 { p.cards * 4. } else if p.boughs >= 0.5 { (p.boughs + 1.) * (last(p) + 2.) } else { last(p) }));
-    for _ in 0..40 { if cost(&p) < 1750. { break; } p.limbs *= 0.93; p.cards = (p.cards * 0.95).max(p.cards.min(2.6)); p.boughs *= 0.97; if p.stems > 1. { p.stems = (p.stems * 0.95).max(2.); } } p
+    let last = |p: &Plan| match tip { Tip::Frond => p.cards * 8., Tip::Cap => 132., Tip::Lantern => 62. + p.cards, _ if p.sweep >= 0.5 => p.cards * 4., _ => p.cards * 2.2 + 5. }; let cost = |p: &Plan| p.stems.max(1.) * (110. + p.limbs * (18. + if p.boughs >= 0.5 { (p.boughs + 1.) * (last(p) + 2.) } else { last(p) }));
+    for _ in 0..40 { if cost(&p) < 1550. { break; } p.limbs = (p.limbs * 0.93).max(p.limbs.min(3.)); if tip == Tip::Frond { p.cards = (p.cards * 0.97).max(5.); } p.cards = (p.cards * 0.95).max(p.cards.min(2.6)); p.boughs *= 0.97; if p.stems > 1. { p.stems = (p.stems * 0.95).max(2.); } } p
 }
 
 /// One plant, growing.
@@ -88,10 +88,12 @@ impl<'a> Growth<'a> {
         let thick = |t: f32| rad * (mix(1., p.taper, t.powf(0.85)) * (1. + p.swell * (PI * (t * 0.94 + 0.03)).sin().max(0.).powf(1.4)) + p.flare * (1. - t).powi(9));
         let r: Vec<f32> = (0..=N).map(|k| thick(k as f32 / N as f32)).collect(); self.bark(); self.m.tube(&pts, &r, if rad > 0.12 { 9 } else if rad > 0.04 { 6 } else { 4 }, 0.15);
         let at = |t: f32| { let u = (t * N as f32).clamp(0., N as f32 - 0.001); let k = u as usize; (lerp(pts[k], pts[k + 1], u - k as f32), norm(sub(pts[k + 1], pts[k])), thick(t)) };
-        if !many { self.buttresses(foot, face, rad); }
+        if !many { self.buttresses(foot, face, rad); } if self.dress.barks > 0.35 || (p.taper > 0.5 && self.dress.tip != Tip::Frond) { self.blunt(pts[N], d, r[N]); }
         self.crown(&at, h, many); let (e, d, _) = at(1.);
         if self.dress.tip == Tip::Frond || p.limbs < 0.5 { self.tip(e, d, 1., !many); } else if lead > 0.85 { if !many { self.m.limb = ([0.; 3], 0.); } self.tips(&[lerp(at(0.9).0, e, 0.3), e], d, 1.); }
     }
+    /// A rounded end.
+    fn blunt(&mut self, at: V3, d: V3, r: f32) { self.m.turned(at, d, &[(r, 0.), (r * 0.86, r * 0.5), (r * 0.5, r * 0.86), (0., r)], 7, 0.1); }
     fn buttresses(&mut self, foot: V3, face: f32, rad: f32) {
         for k in 0..self.p.roots.round() as usize { let a = face + k as f32 / self.p.roots * TAU + self.g.r(-0.2, 0.2); let s = rad * self.g.r(2.6, 4.2); let y = self.h * self.g.r(0.05, 0.12) + rad; self.limb([0.; 3]); let q = |r: f32, y: f32| [foot[0] + a.cos() * r, foot[1] + y, foot[2] + a.sin() * r]; self.m.tube(&[q(rad * 0.4, y), q(s * 0.5, y * 0.45), q(s, -0.5)], &[rad * 0.24, rad * 0.32, rad * 0.2], 5, 0.); }
         self.m.limb = ([0.; 3], 0.);
@@ -109,8 +111,8 @@ impl<'a> Growth<'a> {
     fn shoot(&mut self, from: V3, dir: V3, l: f32, rad: f32, order: usize, seed: f32) {
         let p = self.p; let n = match order { 1 => if p.boughs >= 0.5 { 3 } else { 2 }, _ => if l > 2.4 { 2 } else { 1 } }; let (mut q, mut d) = (from, dir); let mut pts = vec![from]; let ease = 1. / order as f32;
         for k in 0..n { let t = k as f32 / n as f32; let w = any(&mut self.g); d = norm(add(d, add([0., (p.rise * (0.4 + t) - p.sag * (1. - 0.3 * t)) * ease * 1.4 / n as f32, 0.], mul(w, p.kink * 0.9 / n as f32)))); q = add(q, mul(d, l / n as f32)); pts.push(q); }
-        let r: Vec<f32> = (0..=n).map(|k| rad * mix(1., 0.22, k as f32 / n as f32)).collect();
-        if rad > if p.sweep >= 0.5 { 0.03 } else { 0.006 } { self.bark(); self.m.tube(&pts, &r, if rad > 0.09 { 6 } else if rad > 0.045 { 4 } else { 3 }, 0.25); }
+        let plump = self.dress.barks > 0.35; let rad = if plump { rad * 2.2 } else { rad }; let r: Vec<f32> = (0..=n).map(|k| rad * mix(1., if plump { 0.8 } else { 0.22 }, k as f32 / n as f32)).collect();
+        if rad > if p.sweep >= 0.5 { 0.03 } else { 0.006 } { self.bark(); self.m.tube(&pts, &r, if rad > 0.09 { 6 } else if rad > 0.045 { 4 } else { 3 }, 0.25); if plump { self.blunt(pts[n], d, r[n]); } }
         let last = if p.twigs >= 0.5 { 3 } else if p.boughs >= 0.5 { 2 } else { 1 };
         let at = |t: f32| { let u = (t * n as f32).clamp(0., n as f32 - 0.001); let k = u as usize; (lerp(pts[k], pts[k + 1], u - k as f32), norm(sub(pts[k + 1], pts[k]))) };
         if order >= last { let (_, d) = at(1.); self.tips(&pts, d, seed); return; }
