@@ -12,7 +12,7 @@ use std::f32::consts::TAU;
 enum Tile { Broad, Small, Needle, Bough, Frond, Strand, Fine, Fern, Reed, Daisy, Spike, Heath, Tuft, Twig, Big, Tall }
 use Tile::*;
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Tree { Oak, Birch, Spruce, Pine, Cypress, Acacia, Palm, Willow, Giant, Juniper, Cactus, Snag }
+pub enum Tree { Oak, Birch, Spruce, Pine, Cypress, Acacia, Palm, Willow, Giant, Juniper, Cactus, Snag, Strange }
 use Tree::*;
 
 struct L { v: Vec<f32>, c: V3, mid: V3, squash: f32 }
@@ -40,21 +40,23 @@ impl L {
 }
 fn any(g: &mut Rng) -> V3 { let (z, a) = (g.r(-1., 1.), g.r(0., TAU)); let r = (1. - z * z).sqrt(); [r * a.cos(), z, r * a.sin()] }
 
+/// How unearthly a province's plants are, from its world's strangeness.
+pub fn odd(r: &Region) -> f32 { r.strange }
 pub fn trees(r: &Region) -> [Tree; 3] {
     let mut g = Rng::new(hash(r.seed, 1, 0, 51));
     let (t, m) = (r.t, r.m); let mut o: Vec<Tree> = vec![];
     if m < 0.28 { if t > 0.72 { o.extend([Cactus, Juniper, Acacia]); } o.extend([Juniper, Snag]); }
     else { if t > 0.68 && m > 0.68 { o.extend([Giant, Palm, Giant]); } if t > 0.68 && m <= 0.68 { o.extend([Acacia, Pine, Cypress]); } if t <= 0.72 && t > 0.44 { o.extend([Oak, Oak, Birch, Pine]); if m > 0.75 { o.push(Willow); } } if t <= 0.52 { o.extend([Spruce, Pine, Birch]); if t < 0.45 { o.extend([Spruce, Spruce]); } } if r.form == 7 { o.extend([Willow, Willow]); } }
     g.shuffle(&mut o); let a = o[0]; let b = *o.iter().find(|q| **q != a).unwrap_or(&a);
-    [a, b, if r.feature == 4 { Snag } else { *g.pick(&o) }]
+    let mut v = [a, b, if r.feature == 4 { Snag } else { *g.pick(&o) }]; for (k, t) in v.iter_mut().enumerate() { if g.f() < r.strange * [0.55, 0.8, 1.][k] - 0.12 { *t = Strange; } } v
 }
-pub fn radius(r: &Region, slot: usize) -> f32 { if slot > 2 { 0.55 } else { match trees(r)[slot] { Giant => 0.75, Oak | Willow => 0.42, Spruce | Pine | Palm | Cactus => 0.27, _ => 0.2 } } }
+pub fn radius(r: &Region, slot: usize) -> f32 { if slot > 2 { 0.55 } else { match trees(r)[slot] { Giant => 0.75, Strange => 0.4, Oak | Willow => 0.42, Spruce | Pine | Palm | Cactus => 0.27, _ => 0.2 } } }
 
-/// Slots: 0 to 2 trees, 3 shrubs, 4 herbs, 5 rock.
-pub fn species(r: &Region, slot: usize) -> Vec<f32> {
-    let mut g = Rng::new(hash(r.seed, slot as i32, 0, 53));
+/// Slots: 0 to 2 trees, 3 shrubs, 4 herbs, 5 rock. Each grows as several individuals, told apart by `one`: the same kind, never the same plant.
+pub fn species(r: &Region, slot: usize, one: usize) -> Vec<f32> {
+    let mut g = Rng::new(hash(r.seed, slot as i32, one as i32, 53));
     let mut l = L { v: vec![], c: r.pal[5], mid: [0., 1., 0.], squash: 1. };
-    match slot { 0..=2 => tree(r, trees(r)[slot], &mut g, &mut l), 3 => shrub(r, &mut g, &mut l), 4 => herb(r, &mut g, &mut l), _ => rock(r, &mut g, &mut l) }
+    match slot { 0..=2 => { let k = trees(r)[slot]; if k == Strange { strange(r, slot, &mut g, &mut l) } else { tree(r, k, &mut g, &mut l) } }, 3 => shrub(r, &mut g, &mut l), 4 => herb(r, &mut g, &mut l), _ => rock(r, &mut g, &mut l) }
     l.v
 }
 
@@ -64,7 +66,7 @@ fn tree(r: &Region, k: Tree, g: &mut Rng, l: &mut L) {
     let green = lerp(hex(0x4a5f38), hex(0x6d7d45), g.f()); let blue = lerp(hex(0x46553a), hex(0x64724a), g.f());
     let base = if evergreen { if matches!(k, Spruce | Pine) { blue } else { green } } else { f1 }; let alt = if evergreen { mul(green, 1.25) } else { f2 };
     let bark = match k { Birch => hex(0xd9d3c6), Pine => hex(0x8a5a3c), Snag => hex(0x9a9186), Palm => hex(0x8b7355), Giant => hex(0x8d8272), _ => mul(hex(0x5e4a3a), g.r(0.8, 1.2)) };
-    let h = match k { Oak => g.r(9., 15.), Birch => g.r(9., 14.), Spruce => g.r(13., 22.), Pine => g.r(13., 21.), Cypress => g.r(9., 15.), Acacia => g.r(6., 9.), Palm => g.r(8., 13.), Willow => g.r(8., 12.), Giant => g.r(22., 32.), Juniper => g.r(2.5, 4.5), Cactus => g.r(3.5, 6.), Snag => g.r(6., 12.) } * if r.feature == 1 { 1.7 } else { 1. };
+    let h = match k { Oak => g.r(9., 15.), Birch => g.r(9., 14.), Spruce => g.r(13., 22.), Pine => g.r(13., 21.), Cypress => g.r(9., 15.), Acacia => g.r(6., 9.), Palm => g.r(8., 13.), Willow => g.r(8., 12.), Giant => g.r(22., 32.), Juniper => g.r(2.5, 4.5), Cactus => g.r(3.5, 6.), Snag => g.r(6., 12.), Strange => 9. } * if r.feature == 1 { 1.7 } else { 1. };
     let rad = h * match k { Oak | Willow => 0.036, Giant => 0.028, Palm => 0.017, Birch => 0.015, Juniper => 0.035, Cactus => 0.06, _ => 0.02 };
     let bend = g.r(-0.06, 0.06) * h * if matches!(k, Palm | Juniper | Snag) { 2.2 } else { 1. };
     let at = |t: f32| -> V3 { [bend * t * t, h * t, bend * 0.5 * (t * 2.6).sin()] };
@@ -96,6 +98,25 @@ fn tree(r: &Region, k: Tree, g: &mut Rng, l: &mut L) {
                 } }
         }
     }
+}
+
+/// Trees from no field guide. The kind is drawn once for the province: how it stands, how it branches, what it carries and what colour that is. The individual then grows to that plan.
+fn strange(r: &Region, slot: usize, g: &mut Rng, l: &mut L) {
+    let mut k = Rng::new(hash(r.seed, slot as i32, 9, 57)); let (habit, h0, crown, stem) = (k.n(6), k.r(5., 24.), k.n(4), k.r(0.018, 0.04)); let h = h0 * g.r(0.75, 1.25);
+    let hue = [0x7a3f52, 0x3f6f73, 0x8a7a3a, 0x54407a, 0xa85a38, 0x4a7a5a, 0x9a9488, 0x2f4a5f][k.n(8)]; let leaf = lerp(hex(hue), r.pal[5], k.r(0., 0.45)); let leaf2 = lerp(mul(leaf, 1.5), r.pal[8], k.r(0., 0.4)); let bark = lerp(hex([0x4a3d3a, 0x8f8577, 0x2f3338, 0x7a4a3a, 0xb0a48f][k.n(5)]), leaf, 0.15);
+    let tile = *k.pick(&[Broad, Small, Needle, Fine, Fern, Heath, Big, Strand]); let (arms, sweep, coil, tiers) = (3 + k.n(6), k.r(-0.5, 0.9), k.r(0.6, 2.4), 2 + k.n(5)); let rad = h * stem;
+    let tuft = |l: &mut L, g: &mut Rng, p: V3, size: f32, n: usize| for _ in 0..n { let o = any(g); let q = add(p, mul(o, size * 0.55 * g.f().sqrt())); l.mid = p; l.squash = 1.; l.c = mul(lerp(leaf, leaf2, g.f().powi(2)), g.r(0.75, 1.15)); let a = any(g); let b = norm(cross(a, any(g))); let z = size * g.r(0.4, 0.62); l.card(q, mul(a, z), mul(b, z), tile, 0.3); };
+    let cap = |l: &mut L, g: &mut Rng, p: V3, w: f32| { let n = 11; for i in 0..n { let a = i as f32 / n as f32 * TAU + g.r(-0.1, 0.1); let d = [a.cos(), -0.22, a.sin()]; let side = [-a.sin(), 0., a.cos()]; l.mid = add(p, [0., -w * 0.7, 0.]); l.squash = 1.6; l.c = mul(lerp(leaf, leaf2, 0.2 + 0.5 * (i % 2) as f32), g.r(0.85, 1.1)); l.card(add(p, mul(d, w * 0.5)), mul(side, w * 0.34), mul(d, w * 0.54), Frond, 0.25); } }; // an umbrella
+    let mut ends: Vec<(V3, f32)> = vec![];
+    match habit {
+        0 => { let turn = g.r(0., TAU); let p: Vec<V3> = (0..=16).map(|i| { let t = i as f32 / 16.; let a = turn + t * coil * TAU; let q = h * 0.13 * (1. - t * 0.5) * t.sqrt(); [a.cos() * q, h * t - if i == 0 { 0.8 } else { 0. }, a.sin() * q] }).collect(); let w: Vec<f32> = (0..=16).map(|i| rad * (1.3 - i as f32 / 15.)).collect(); l.tube(&p, &w, 9, bark, 0.1); for i in 5..=16 { if i % 2 == 0 || crown == 0 { ends.push((p[i], h * 0.1 * (1.6 - i as f32 / 16.))); } } } // a corkscrew
+        1 => { for i in 0..arms { let a = i as f32 / arms as f32 * TAU + g.r(-0.2, 0.2); let t = g.r(0.7, 1.); let f = |u: f32| { let q = h * 0.34 * u.powf(1.6 + sweep); [a.cos() * q, h * t * u - if u == 0. { 0.6 } else { 0. }, a.sin() * q] }; let p: Vec<V3> = (0..=8).map(|k| f(k as f32 / 8.)).collect(); let w: Vec<f32> = (0..=8).map(|k| rad * (1. - 0.09 * k as f32)).collect(); l.tube(&p, &w, 7, bark, 0.15); ends.push((p[8], h * 0.17)); } } // many stems from one root
+        2 => { l.tube(&[[0., -0.8, 0.], [0., h * 0.5, 0.], [0., h, 0.]], &[rad * 1.3, rad, rad * 0.5], 9, bark, 0.1); for i in 0..tiers { let t = 0.3 + 0.7 * (i as f32 + 0.6) / tiers as f32; cap(l, g, [0., h * t, 0.], h * 0.26 * (1.25 - 0.75 * t)); } } // parasols, one above another
+        3 => { l.tube(&[[0., -0.8, 0.], [0., h * 0.25, 0.], [0., h * 0.55, 0.], [0., h * 0.8, 0.], [0., h * 0.96, 0.]], &[rad * 1.6, rad * 3.4, rad * 4.2, rad * 2.2, rad * 0.5], 12, bark, 0.03); for i in 0..arms + 3 { let a = i as f32 * 2.4; ends.push(([a.cos() * h * 0.09, h * g.r(0.92, 1.02), a.sin() * h * 0.09], h * 0.14)); } } // a bottle
+        4 => { let mut tips = vec![([0., -0.6, 0.], [0f32, 1., 0.], h * 0.36, rad * 1.4)]; for d in 0..4 { let mut next = vec![]; for (p, dir, len, w) in tips { let e = add(p, mul(dir, len)); l.tube(&[p, e], &[w, w * 0.72], if d < 2 { 7 } else { 5 }, bark, 0.15); if d == 3 { ends.push((e, h * 0.085)); continue; } let a0 = g.r(0., TAU); for s in 0..2 + (d == 0) as usize { let a = a0 + s as f32 * TAU / if d == 0 { 3. } else { 2. }; next.push((e, norm(add(mul(dir, 1.1), [a.cos() * 0.8, 0.1 * sweep, a.sin() * 0.8])), len * g.r(0.58, 0.74), w * 0.68)); } } tips = next; } } // coral, forking
+        _ => { let top = [0., h * 0.86, 0.]; l.tube(&[[0., -0.8, 0.], [0., h * 0.45, 0.], top], &[rad * 1.2, rad * 0.9, rad * 0.7], 8, bark, 0.1); for i in 0..arms + 2 { let a = i as f32 / (arms + 2) as f32 * TAU; let q = |d: f32, y: f32| [a.cos() * h * d, h * y, a.sin() * h * d]; let p = [top, q(0.12, 0.97), q(0.25, 0.94), q(0.33, 0.78), q(0.35, g.r(0.4, 0.62))]; l.tube(&p, &[rad * 0.5, rad * 0.4, rad * 0.3, rad * 0.2, rad * 0.1], 5, bark, 0.4); ends.push((p[4], h * 0.1)); ends.push((p[2], h * 0.07)); } } // a fountain, weeping
+    }
+    for (p, s) in ends { match crown { 0 | 1 => tuft(l, g, p, s * 1.5, 12), 2 => cap(l, g, p, s * 1.5), _ => { let n = 7; for i in 0..n { let a = i as f32 / n as f32 * TAU; l.tube(&[add(p, [0., s * 0.5, 0.]), add(p, [a.cos() * s * 0.5, s * 0.1, a.sin() * s * 0.5]), add(p, [0., -s * 0.55, 0.])], &[s * 0.05, s * 0.24, s * 0.05], 5, if i % 2 == 0 { leaf } else { leaf2 }, 0.3); } } } } // leaves, parasols, or fruit like lanterns
 }
 
 fn shrub(r: &Region, g: &mut Rng, l: &mut L) {

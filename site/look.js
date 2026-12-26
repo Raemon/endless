@@ -206,7 +206,7 @@ const farQuad = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('p
 const FARV = /* glsl */`vec3 ip=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz; float sc=length(instanceMatrix[1].xyz); vec3 rt=normalize(vec3(viewMatrix[0][0],0.,viewMatrix[2][0])); vP=vec2(position.x,position.y); vec3 w=ip+rt*position.x*uBox.x*sc+vec3(0.,uBox.z+position.y*uBox.y,0.)*sc;`;
 function photograph(R, geo) {
   geo.computeBoundingBox(); const b = geo.boundingBox, w = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z) * 1.02, h = b.max.y - Math.max(-.3, b.min.y), y0 = Math.max(-.3, b.min.y), box = { value: new Vector3(w, h, y0) };
-  const rt = new THREE.WebGLRenderTarget(192, 384, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: 4, colorSpace: THREE.NoColorSpace });
+  const rt = new THREE.WebGLRenderTarget(192, 384, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, colorSpace: THREE.NoColorSpace });
   const cam = new THREE.OrthographicCamera(-w, w, y0 + h, y0, -60, 60); const s = new THREE.Scene(), m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ side: 2, uniforms: { uLeaf: U.uLeaf }, vertexShader: 'attribute vec4 aC; varying vec4 vC; varying vec2 vU; void main(){ vU=uv; vC=vec4(aC.rgb,clamp(length(position.xz)*.16+position.y*.03+.25,0.,1.)); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec4 vC; varying vec2 vU; uniform sampler2D uLeaf; void main(){ vec3 c=vC.rgb; if(vU.x>=0.){ vec4 t=texture2D(uLeaf,vU); if(t.a<.35) discard; c=mix(vec3(.1,.17,.045),vC.rgb,t.g)*t.r*1.5*(.5+vC.a*.6); } else c*=.8; gl_FragColor=vec4(sqrt(c),1.); }' })); m.frustumCulled = false; s.add(m);
   const a = geo.attributes.aC, mean = [0, 0, 0]; let n = 0; for (let i = 0; i < a.count; i += 7) if (geo.attributes.uv.getX(i) >= 0) { mean[0] += a.getX(i); mean[1] += a.getY(i); mean[2] += a.getZ(i); n++; } const cc = new Color(...mean.map(v => Math.sqrt(v / (n || 1) * .8)));
   const old = R.getRenderTarget(), oc = R.getClearColor(new Color()), oa = R.getClearAlpha(), sh = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false; R.setRenderTarget(rt); R.setClearColor(cc, 0); R.clear(); R.render(s, cam); R.setRenderTarget(old); R.setClearColor(oc, oa); R.shadowMap.autoUpdate = sh; m.material.dispose();
@@ -326,19 +326,6 @@ const Film = (() => {
     },
   };
 })();
-/* ---- A doorway onto somewhere else ---- */
-function portalMat(d) {
-  const c = a => new Color(a[0], a[1], a[2]);
-  return new THREE.ShaderMaterial({
-    side: 2, uniforms: { uTime: U.uTime, a: { value: c(d.sky) }, b: { value: c(d.hor) }, s: { value: c(d.sun) }, l: { value: c(d.land) }, f: { value: c(d.far) }, form: F(d.form), sd: F(Math.abs(d.x) % 97), day: U.uDay },
-    vertexShader: 'varying vec3 vP,vE; void main(){vP=position;vE=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: /* glsl */`varying vec3 vP,vE; uniform vec3 a,b,s,l,f; uniform float form,uTime,sd,day; ${NOISE}
-    float ridge(float x,float k){ float n=fb(vec2(x*2.2+k*13.+sd,k)); if(form==1.||form==11.||form==8.) return n*1.25-.08; if(form==2.||form==5.) return floor(n*6.)/6.; if(form==6.) return n*.4+.6*smoothstep(.45,.75,vn(vec2(x*8.+sd,k))); if(form==7.||form==4.) return n*.3; if(form==3.) return .3+.2*abs(sin(x*4.+n*2.)); return n*.7; }
-    void main(){ vec3 d=normalize(vP-vE); float side=vE.z>0.?1.:-1.; float x=atan(d.x,abs(d.z))*side; float y=d.y; vec3 c=mix(b,a,1.-exp(-max(y,0.)*3.5)); float q=length(vec2(x-.18,y-.3)); c+=s*(smoothstep(.04,.035,q)*3.+exp(-q*6.)*.3); c=mix(c,vec3(.95),smoothstep(.52,.8,fb(vec2(x*3.+uTime*.01,y*9.)))*.5*smoothstep(.02,.2,y));
-      for(int k=0;k<4;k++){ float fk=float(k); float hh=ridge(x*(1.+fk*.35),fk+1.)*(.3-fk*.05)-.05-fk*.07; vec3 g=mix(mix(f*.6,l,fk*.33),b,.72-fk*.22); c=mix(c,g*(.75+.35*fb(vec2(x*26.,y*26.))),smoothstep(0.,.004,hh-y)); }
-      gl_FragColor=vec4(c*(.25+.9*day),1.); }`,
-  });
-}
 const beamMat = (c, o) => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: 2, blending: 2, uniforms: { c: { value: new Color(c) }, o: { value: o } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u;uniform vec3 c;uniform float o;void main(){gl_FragColor=vec4(c,o*pow(1.-u.y,1.5));}' });
 /** Smoke or spray: soft round puffs that rise, spread and drift. */
 const newPuff = () => new THREE.ShaderMaterial({ uniforms: { ...U, c: K(), o: F(.5), px: F(800) }, transparent: true, depthWrite: false, vertexShader: 'attribute vec2 s; varying float a; uniform float px; void main(){ a=s.y; vec4 v=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*v; gl_PointSize=min(400.,s.x*px/-v.z); }', fragmentShader: `varying float a; uniform vec3 c,uAmbU,uLit; uniform float o; void main(){ vec2 p=gl_PointCoord-.5; float r=length(p)*2.; if(r>1.) discard; gl_FragColor=vec4(c*(uAmbU*.7+uLit*(.35-.3*p.y)),a*o*(1.-r*r)*(1.-r*r)); }` });

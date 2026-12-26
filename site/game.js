@@ -183,9 +183,12 @@ function act() {
 }
 
 /* ---- What places do on their own ---- */
+let dayT = 0;
 function places() {
+  let near = 0, pan = 0; const half = floor((day % 1 + 1) % 1 / .66), rung = half !== dayT; dayT = half; // town bells mark the ends of the day
   for (const s of sites.values()) { if (!s.grp) continue; const dx = me.x - s.x, dz = me.z - s.z, d = hypot(dx, dz), n = s.named; if (d > 700) continue;
     s.stacks.forEach((m, i) => m.tick(d < 500 ? 9 : 0, 2.2, d < 500 ? .22 + .05 * sin(i) : 0, .07)); if (d > 260) continue;
+    if (rung && s.kind === 'Town' && s.alive) Snd.toll(); if (s.maker && d < 70) { near = max(near, .1 * (1 - d / 70) ** 2); pan = clamp((-dx * cos(me.yaw) + dz * sin(me.yaw)) / max(d, 1), -1, 1); }
     if (d < s.r && (s.kind === 'Town' || s.kind === 'Camp') && !s.wait && limb.onGround && limb.mode === 'loco' && restAt(s.x, s.z, s.name)) told('rest', `If you fall, you will come back to ${s.name}.`);
     if (!s.tidied) { s.tidied = true; for (const h of [...s.hots]) if (['take', 'wear'].includes(h.act) && opened.has(s.key + h.act + h.p.map(v => v.toFixed(1)))) gone(h); }
     n.gift?.forEach((m, i) => { m.rotation.y += dt * .7; m.position.y = m.userData.p.p[1] + sin(time * 1.5 + i) * .05; });
@@ -194,7 +197,7 @@ function places() {
     if (s.works) waterworks(s, n); if (s.lock) lockLook(s, n); if (s.light) lightLook(s, n); if (s.words) wordsLook(s, n);
     if (n.door) { s.fall = mix(s.fall || 0, s.done ? 1 : 0, 1 - exp(-dt * .9)); const m = n.door[0]; m.position.y = .12 - s.fall * 2.35; m.position.x = m.userData.p.p[0] + (s.fall > .02 && s.fall < .95 ? sin(time * 60) * .006 : 0); m.visible = s.fall < .985; }
   }
-  Snd.hum(0, 0);
+  Snd.hum(near, pan);
 }
 
 /* ---- Puzzles. The generator proved each can be done; these are the same rules, acted out. ---- */

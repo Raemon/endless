@@ -31,7 +31,7 @@ const LAND: [Country; FORMS] = [
 
 pub struct Region {
     pub cell: (i32, i32), pub x: f64, pub z: f64, pub seed: u32, pub form: usize, pub amp: f32,
-    pub t: f32, pub m: f32, /** 0 spring, 1 summer, 2 autumn */ pub season: usize, pub pal: [V3; 13], pub trees: f32, pub grass: f32, pub feature: usize, axis: f64,
+    pub t: f32, pub m: f32, /** 0 spring, 1 summer, 2 autumn */ pub season: usize, pub pal: [V3; 13], pub trees: f32, pub grass: f32, pub feature: usize, /** how unearthly its plants are, 0 to 1 */ pub strange: f32, axis: f64,
 }
 
 /// What a place is for. Landmark and Town, 1 and 2, are drawn from miles off.
@@ -89,7 +89,7 @@ impl World {
             v(&mut g, leaf, 0.1), v(&mut g, leaf2, 0.1), hex(0x5e4a3a), hex(flower), hex(if t > 0.68 { 0x2f6fae } else { 0x3a74b4 }), hex(haze), hex(0xfff1dc), hex(if m < 0.3 { 0x3f6b62 } else { 0x1f4a50 })];
         let trees = g.r(c.trees.0, c.trees.1);
         let reg = Rc::new(Region { cell: (i, j), seed, form, t, m, season, pal, x: (i as f64 + g.r(-k, k) as f64) * REGION, z: (j as f64 + g.r(-k, k) as f64) * REGION,
-            amp: g.r(0.8, 1.2), trees: if home { 0.5 } else { trees }, grass: smooth(0.03, 0.4, m) * g.r(0.75, 1.), feature: if home { 0 } else if g.yes(0.25) { *g.pick(&[1, 4]) } else if g.f() * 1.1 < self.laws.strange - 0.35 { 2 } else { 0 }, axis: g.r(0., 3.14) as f64 });
+            amp: g.r(0.8, 1.2), trees: if home { 0.5 } else { trees }, grass: smooth(0.03, 0.4, m) * g.r(0.75, 1.), feature: if home { 0 } else if g.yes(0.25) { *g.pick(&[1, 4]) } else if g.f() * 1.1 < self.laws.strange - 0.35 { 2 } else { 0 }, axis: g.r(0., 3.14) as f64, strange: if home { self.laws.strange - 0.3 } else { self.laws.strange + 0.7 * (g.f() - 0.5) }.clamp(0., 1.) });
         if self.regions.len() > 3000 { self.regions.clear(); }
         self.regions.insert((i, j), reg.clone());
         reg

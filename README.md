@@ -4,7 +4,11 @@
 
 ![Dusk over a lake, a view across savanna to snow peaks, an old waterworks, and a forest of giant trees](docs/views.jpg)
 
-The country is generated as you walk, from a seed, with no edge. Rain has cut gullies into the hills, rivers run downhill into lakes, and climate decides what grows where. Weather drifts on the wind, herds graze and drink, hunters follow them, lightning finds the tallest thing about, and stones roll wherever the hill sends them. You choose where to go, which two odd objects to carry, and whose parcel to deliver.
+The country is generated as you walk, from a seed, with no edge. Rain has cut gullies into the hills, rivers run downhill into lakes, and climate decides what grows where. Where a hillside is too steep to walk it breaks into cliffs, and those you climb, one hand at a time. Weather drifts on the wind, herds graze and drink, hunters follow them.
+
+People settled where there was something worth having, and their towns have been through things since: fires, floods, sieges, good years, new rulers. You can read it in the walls, in the graves, and in what they tell you. Every world is rolled with laws of its own: how high, how wet, how old, how crowded, how strange.
+
+Do not fall.
 
 ## Run it
 
@@ -14,49 +18,64 @@ No build is needed; `site/` is a static page.
 python3 -m http.server -d site 8000
 ```
 
-Then open http://localhost:8000. It needs WebGL 2 and a network connection, because three.js and the font load from CDNs. Add `#w12345` to the address to walk a particular world.
+Then open http://localhost:8000. It needs WebGL 2. The address holds the world: `#w12345` is a seed, and `#w12345.r90.x80` is the same seed with relief at 90% and strangeness at 80%. The letters are `r` relief, `c` cliffs, `h` warmth, `m` rain, `s` sea, `p` people, `a` age, `x` strangeness; the sliders on the title page set them.
 
 | Key | Does |
 | --- | --- |
-| W A S D, mouse | walk, look |
-| Shift, Space | run, jump |
-| E or click | touch, take, talk |
-| Q and R | use what is in your left and right hand |
-| C | sit, and let time pass |
+| W A S D, mouse | walk, look; on a wall, climb |
+| Shift, Space | run, jump; on a wall, hold Space and let go to leap |
+| Left and right click | take hold with that hand, or let go with it |
+| C or Ctrl | crouch; at the edge of a drop, crouch and click to lower yourself over it |
+| X | let go with both hands |
+| E | touch, take, talk |
+| Q, R | use what is in your hand, change to the next thing |
+| Z | sit, and let time pass |
+| V, wheel | see yourself from behind |
 | M | sound on or off |
+
+You start able to carry one thing. Belts, satchels and packs are out there. If a fall kills you, you come back at the last place you rested, without any parcel you were carrying.
 
 There are on-screen controls for touch.
 
 ## How it fits together
 
-Rust decides what exists; JavaScript draws it and lets you walk about in it. The generator is compiled to WebAssembly and runs in a few web workers, with one more copy on the main thread for quick questions such as "how high is the ground here?".
+Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves about in it. The generator is compiled to WebAssembly and runs in a few web workers, with one more copy on the main thread for quick questions such as "how high is the ground here?". [docs/design.md](docs/design.md) says why things are the way they are.
 
 | Generator (`gen/src/`) | |
 | --- | --- |
-| `world.rs` | geology, erosion, rivers, climate, where sites and paths go |
+| `laws.rs` | what a whole world is like |
+| `world.rs` | geology, erosion, rivers, climate, where sites and roads go |
+| `people.rs` | domains, why each town was founded, its history, how its people build |
+| `kit.rs` | the pieces everything is built from: walls, openings, roofs, stairs, furniture |
+| `sites.rs` | each kind of place, built from its story with those pieces |
+| `puzzle.rs` | makes puzzles, solves them, and keeps the ones worth solving |
 | `flora.rs`, `fauna.rs`, `creatures.rs` | plants, animals, people |
-| `sites.rs`, `monument.rs`, `riddle.rs` | landmarks, ruins, puzzles |
-| `words.rs` | names, tales, letters, errands |
+| `words.rs` | names, notes, tales, errands |
 | `tex.rs`, `mesh.rs`, `noise.rs` | close-up materials, mesh building, noise |
-| `lib.rs` | the functions the page calls, and the tests |
+| `lib.rs` | the functions the page calls, the cliffs, and the tests |
 
 | Page (`site/`) | |
 | --- | --- |
-| `gen.js`, `generator.js` | runs the WebAssembly; `generator.js` is built, not written |
+| `generator.js`, `climber.js` | built, not written: see below |
+| `gen.js` | runs the WebAssembly |
 | `look.js` | materials, sky, water, grass, post-processing |
-| `land.js` | streaming terrain, plants and sites |
+| `land.js` | streaming terrain, plants, blocks and sites; what is solid |
 | `life.js` | weather, animals, birds, fire, rolling stones |
 | `sound.js` | all sound, synthesised live |
-| `game.js` | moving, looking, carrying, puzzles, time of day |
+| `game.js` | carrying, looking, puzzles, time of day, rolling a world |
+
+`climber/` is the body, hands and movement, brought over from funwalking; its README says what is whose.
 
 ## Change it
 
-Editing the page needs no build. After changing the Rust, rebuild `site/generator.js`:
+Editing the page needs no build. After changing the Rust or the climber, rebuild `site/generator.js` and `site/climber.js`:
 
 ```sh
 rustup target add wasm32-unknown-unknown
 ./build.sh
 ```
+
+Pushing to `main` tests it, builds it and puts it on GitHub Pages (`.github/workflows/pages.yml`). This needs Settings → Pages → Source set to "GitHub Actions" once.
 
 To look at the land from above without the browser (seed, x, z, metres across, pixels, output):
 
@@ -70,9 +89,9 @@ cd gen && cargo run --release --example map -- 7 0 0 5000 1000 map.ppm
 cd gen && cargo test --release
 ```
 
-These check, among other things, that every riddle has exactly one answer, rivers never rise downstream, lakes lie flat, and the ground has no tears in it.
+These check, among other things, that every puzzle can be solved and none can be got stuck in, that roads lead to towns, that rivers never rise downstream, lakes lie flat, and the ground has no tears in it.
 
-The scripts in `tests/` play the game in headless Chrome and print what happened. They need Python with `playwright` and `pillow`, a Chromium from `playwright install chromium`, and `npm`.
+The scripts in `tests/` play the game in headless Chrome and print what happened. They need Python with `playwright` and `pillow`, and a Chromium from `playwright install chromium`.
 
 ```sh
 cd tests && python3 puzzles.py && python3 climb.py && python3 chains.py

@@ -16,7 +16,7 @@ pub fn course(mat: usize) -> (f32, f32) { match mat { BRICK => (0.15, 0.45), STO
 pub struct Kit { pub b: Vec<Block>, pub c: V3, pub mat: usize, pub glow: f32, pub solid: usize, pub room: usize, pub g: Rng }
 /// Something cut through a wall, from u0 to u1 along it and y0 to y1 up.
 #[derive(Clone, Copy)]
-pub struct Hole { pub u0: f32, pub u1: f32, pub y0: f32, pub y1: f32, pub door: bool, pub blocked: bool }
+pub struct Hole { pub u0: f32, pub u1: f32, pub y0: f32, pub y1: f32, pub door: bool, pub blocked: bool, /** a plain gap: no sill, bars or leaf */ pub bare: bool }
 /// How far a wall still stands at a place, for ruins; f32::MAX where it is whole.
 pub type Wear<'a> = &'a dyn Fn(f32, f32) -> f32;
 
@@ -66,8 +66,8 @@ impl Kit {
             1 | 3 if w > 0.5 => { let k = 7; let r = w / 2. + 0.12; let rise = if s.arch == 3 { 0.95 } else { 0.5 }; for i in 0..k { let q = std::f32::consts::PI * (i as f32 + 0.5) / k as f32; let (u, y) = (m - q.cos() * r, h.y1 - 0.1 + q.sin() * r * rise); let c = mul(trim.1, self.g.r(0.9, 1.08)); let lean = if (i as f32 - 3.).abs() < 0.1 { 0. } else { (q - 1.5708) * if at(1., 0., 0.)[2] == 1. { 1. } else { -1. } }; self.of(trim.0, c).how(if i == 3 { BODY } else { AIR }).span(at(u - 0.09, y - 0.13, out * (t + 0.05)), at(u + 0.09, y + 0.13, out * t * 0.4)).turn(if at(1., 0., 0.)[2] == 1. { 1 } else { 2 }, lean); }
                  }
             _ => { for i in 0..2 { let e = i as f32; self.span(at(a - 0.12 + 0.1 * e, h.y1 - 0.24 * e, out * (t + 0.05)), at(a + 0.1 + 0.1 * (1. - e), h.y1 - 0.24 * e + 0.24, -out * t)); self.span(at(b + 0.12 - 0.1 * e, h.y1 - 0.24 * e, out * (t + 0.05)), at(b - 0.1 - 0.1 * (1. - e), h.y1 - 0.24 * e + 0.24, -out * t)); } self.span(at(a - 0.2, h.y1 + 0.2, out * (t + 0.08)), at(b + 0.2, h.y1 + 0.42, -out * t)); } }
-        self.of(trim.0, trim.1); if !h.door { self.span(at(a - 0.1, h.y0 - 0.12, out * (t + 0.09)), at(b + 0.1, h.y0, -out * t)); }
-        if h.blocked { return; }
+        self.of(trim.0, trim.1); if !h.door && !h.bare { self.span(at(a - 0.1, h.y0 - 0.12, out * (t + 0.09)), at(b + 0.1, h.y0, -out * t)); }
+        if h.blocked || h.bare { return; }
         if h.door { let f = if self.g.yes(0.5) { a + 0.05 } else { b - 0.05 }; self.of(WOOD, s.paint).how(AIR).span(at(f - 0.04, h.y0 + 0.02, -out * (t + 0.02)), at(f + 0.04, h.y1 - 0.05, -out * (t + w * 0.9))); return; }
         self.of(WOOD, s.wood).how(HAND).span(at(m - 0.025, h.y0, 0.03), at(m + 0.025, h.y1, -0.03)).span(at(a, (h.y0 + h.y1) / 2. - 0.025, 0.03), at(b, (h.y0 + h.y1) / 2. + 0.025, -0.03));
         if s.shutters && w < 1.4 { for e in [-1f32, 1.] { let u = if e < 0. { a } else { b }; self.of(WOOD, s.paint).how(AIR).span(at(u + e * 0.04, h.y0, out * (t + 0.02)), at(u + e * w * 0.5, h.y1, out * (t + 0.06))); } }

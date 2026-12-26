@@ -10,7 +10,7 @@ const Gen = (() => {
       init: (seed, laws) => (g.init(seed, ...laws), {}),
       chunk: (x, z, size, n, lod) => (g.chunk(x, z, size, n, lod), { pos: floats(0), nor: floats(1), water: floats(2), plants: floats(3), idx: ints(0), widx: ints(1), mat: raw(), blocks: floats(4) }),
       patch: (x, z, step, n) => (g.patch(x, z, step, n), { a: floats(0), b: floats(1) }),
-      species: (i, j, slot) => (g.species(i, j, slot), { mesh: floats(0), radius: floats(1)[0] }),
+      species: (i, j, slot, one) => (g.species(i, j, slot, one), { mesh: floats(0), radius: floats(1)[0] }),
       texture: k => (g.texture(k), { px: raw() }),
       site: (i, j) => (g.site(i, j), { json: JSON.parse(text()), mesh: floats(0), blocks: floats(1) }),
       creature: (kind, seed, i, j) => (g.creature(kind, seed, i, j), { parts: four() }),
