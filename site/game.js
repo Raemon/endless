@@ -87,7 +87,7 @@ async function waitHere(s, j) {
 async function deliver(h) {
   const j = h.job, t = h.temp; j.done = true; if (j.from) opened.add(j.from + 'sent'); if (job === j) job = null; jobT = 0; labels(); Snd.chord(1); wave(h.x, h.z, .6); caption(j.thanks, 7); const a = me.yaw; reward(h.x - cos(a) * 3, h.y - 1.3, h.z + sin(a) * 3);
   t.hot = { act: 'talk', label: 'Talk', r: 3.6, x: h.x, y: h.y, z: h.z, d: ['There are two more, if your hands are free. They go different ways.', j.thanks, 'You have been past ' + pick([...sites.values()].filter(q => q.name).map(q => q.name)) + ', by the look of your boots.'] };
-  for (const turn of [0, 1]) { const m = await giftMesh(8, newLook()), sd = (turn ? 1 : -1), x = h.x + cos(a) * sd * 1.5 - sin(a) * .9, z = h.z - sin(a) * sd * 1.5 - cos(a) * .9, y = surf(x, z); m.castShadow = true; m.rotation.y = random() * 3; const b = tempAdd(m, x, y, z, 900, () => {}); b.hot = { act: 'errand', label: 'Take this one', r: 3, x, y: y + .4, z, i: h.s.i, j: h.s.j, sd: abs(h.s.seed + 77) % 4e9, turn, temp: b }; errandOf(b.hot); }
+  for (const turn of [0, 1]) { const [form, ...from] = newLook(), said = abs(h.s.seed + 77) % 4e9, what = (await Gen.ask('errand', h.s.i, h.s.j, said, turn)).errand?.what || '', m = await giftMesh(8, [wrapped(what, form), ...from]), sd = (turn ? 1 : -1), x = h.x + cos(a) * sd * 1.5 - sin(a) * .9, z = h.z - sin(a) * sd * 1.5 - cos(a) * .9, y = surf(x, z); m.castShadow = true; m.rotation.y = random() * 3; const b = tempAdd(m, x, y, z, 900, () => {}); b.hot = { act: 'errand', label: 'Take this one', r: 3, x, y: y + .4, z, i: h.s.i, j: h.s.j, sd: said, turn, temp: b }; errandOf(b.hot); }
 }
 
 

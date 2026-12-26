@@ -24,7 +24,8 @@ const Gen = (() => {
       site: (i, j) => {
         g.site(i, j); const json = JSON.parse(text()), mesh = floats(0), blocks = floats(1);
         for (const h of json.hots) if (h.act === 'errand') { g.errand(h.i ?? i, h.j ?? j, h.sd ?? json.seed, h.turn || 0); h.e = JSON.parse(text()); }
-        return { json, parts: json.parts.map(p => shape.creased(mesh.subarray(p.o * 7, (p.o + p.c) * 7))), blocks: shape.squares(blocks, 24, [json.x, json.y, json.z]), panes: shape.panes(blocks) };
+        const e = json.hots.find(h => h.act === 'errand')?.e, parcel = e && (g.gift(8, shape.wrapped(e.what, json.seed % 99991), i, j), floats(0));
+        return { json, parts: json.parts.map(p => shape.creased(p.n === 'parcel' && parcel || mesh.subarray(p.o * 7, (p.o + p.c) * 7))), blocks: shape.squares(blocks, 24, [json.x, json.y, json.z]), panes: shape.panes(blocks) };
       },
       errand: (i, j, seed, turn) => (g.errand(i, j, seed, turn), { errand: JSON.parse(text()) }),
       creature: (kind, seed, i, j) => (g.creature(kind, seed, i, j), { parts: four().map(p => shape.creased(p)) }),

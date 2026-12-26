@@ -63,6 +63,8 @@ const shaping = () => {
   };
   /** Panes of glass with a light behind them: where, and what colour. */
   const panes = b => { const o = []; for (let i = 0; i < b.length; i += 12) if (b[i + 11] >= 1 && kindOf(b[i + 7]).mat === GLASS) o.push([b[i], b[i + 1], b[i + 2], b[i + 8], b[i + 9], b[i + 10]]); return o; };
-  return { ball, creased, plant, stands, squares, panes, kindOf };
+  /** The specimen of a parcel that looks like what it is said to be: tools::parcel makes a box, a chest, a jar, a sack, a basket or a roll. */
+  const wrapped = (what, form) => { const k = [/parcel|letter|crate/, /box|tin/, /jar/, /sack/, /basket/, /bundle/].findIndex(r => r.test(what.split(' of ')[0])); return form - form % 6 + (k < 0 ? form % 6 : k); };
+  return { wrapped, ball, creased, plant, stands, squares, panes, kindOf };
 };
-const kindOfBlock = shaping().kindOf;
+const { kindOf: kindOfBlock, wrapped } = shaping();
