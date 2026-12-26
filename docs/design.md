@@ -53,7 +53,8 @@ Questions asked while building, and what was decided. If you disagree with an an
 - *Hand things over a little at a time.* A rock cube is sent to the graphics card on its own, one to a frame, before it is shown, and its boxes go into the climber's world a few hundred at once.
 - *One call for many things.* Handing over a thing to draw costs the same for a pebble as for a wood, and again for each shadow map. New kinds of small thing join a grove, a square of blocks, or an album, and are not meshes of their own. Say which shadow maps they belong in (`castsIn`); the widest is redrawn all at once, and shows nothing smaller than a tree. Two instanced meshes never share one shape: give each a `twin`.
 - *Compile nothing while someone walks.* A new material goes in `rehearse`, which draws one of everything behind the title page. A material made per thing is a mistake; make one, and tell things apart by their numbers.
-- *Let nothing grow with the walk.* Whatever is kept because somebody passed it (squares, shapes, places) has a most, or goes when it is far off; `keep` in `stage.js` sees to it. What somebody has done is the only thing that may grow, because it is saved.
+- *Let nothing grow with the walk.* Whatever is kept because somebody passed it has a most, or goes when it is far off: `keep` in `stage.js` does it for shapes, `survey` for squares, `siteStream` for places. What somebody has done is the only thing that may grow, because it is saved.
+- *Do not throw away what is still coming.* A place or a square that has been asked for is kept until it arrives, however far off, or a slow machine asks for it again and again and never has it.
 - *Look at what is near, not at everything.* What happens in each frame goes over a few tens of things. Over hundreds, sort out the near ones now and then, as `gatherTrunks` does.
 - *Do not litter.* What is allocated every frame comes back as a pause every second or so. Search and sort a few times a second, not sixty: `every` says when.
 
@@ -65,9 +66,9 @@ What the code has settled on, so that the next thing is done as the last was.
 
 **Which file?** One to a subject; the README lists them. In the page all files share one scope and load in the order `index.html` gives, so a file may use another's functions, but may use its values while loading only if that one came first. `tests/names.py` finds names that are missing or taken.
 
-**How does something come and go?** `put` places a thing in the world. `drop` takes it away for good, and lets go of its shapes on the graphics card. A shape that several use comes from `keep`, which remembers the last few and marks them as shared, so that `drop` leaves them be. A shape that borrows another's numbers is a `twin`, and lets go only of its own. What is only here for a while goes in with `tempAdd`. Whoever puts things on the stage also says, with `onLeaving`, how they are cleared when somebody goes somewhere else entirely; `travel` knows nothing of them. (`stage.js`, `look.js`)
+**How does something come and go?** `put` places a thing in the world. `drop` takes it away for good, and lets go of its shapes on the graphics card. A shape that several use comes from `keep`, which remembers the last few and marks them as shared, so that `drop` leaves them be. A shape that borrows another's numbers is a `twin`, and lets go only of its own; the rest leaves the card when nobody remembers the shape it came from. What is only here for a while goes in with `tempAdd`. Whoever puts things on the stage also says, with `onLeaving`, how they are cleared when somebody goes somewhere else entirely; `travel` knows nothing of them. (`stage.js`, `look.js`)
 
-**What time is it?** `time`, in seconds, which stands still during a pause. `every` is for what happens now and then, `later` and `until` for what happens after a while. Only loading, and asking for the mouse, go by the browser's clock.
+**What time is it?** `time`, in seconds, which stands still during a pause. `every` is for what happens now and then, `later` and `until` for what happens after a while. Only what is about the page itself goes by the browser's clock: loading, the mouse, the pane, fading the sound.
 
 **How is the generator asked?** `Gen.ask` goes to a worker. If the answer matters only where somebody is now, wrap it: `await here(Gen.ask(…))` never comes back if they have left since, so nobody has to check. `Gen.now` answers at once and may take long; see above.
 
@@ -77,7 +78,7 @@ What the code has settled on, so that the next thing is done as the last was.
 
 **What do materials share?** `matter` puts our own light, air and noise into every one. What two shaders both need (`frosted`, `facing`, `painted`, `depthOnly`) is written once, in `look.js` or `green.js`.
 
-**What is saved?** Where somebody is, what they carry and wear, their errand, the time of day, and the keys of what they have opened or taken. Everything else comes from the seed, so a key must be made from the place and never from the order things were loaded in. (`save` in `worlds.js`)
+**What is saved?** Where somebody is and where they last rested, what they carry and wear, their errand, the time of day, and the keys of what they have opened or taken. Settings are kept apart, in `settings.js`. All else comes from the seed, so a key must be made from the place and never from the order things were loaded in. (`save` in `worlds.js`)
 
 ## How everything people build is made
 

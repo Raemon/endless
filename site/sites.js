@@ -8,9 +8,9 @@ const settling = every(.2), SOLID = 34, SOFT = 60;
 /** Chooses how much of each square of blocks to draw, and which are close enough to matter to a body. */
 function settle(now) {
   Rocks.settle(now); if (now) settling.now(); if (!settling()) return; let budget = now ? 999 : 1; const lamps_ = [];
-  const each = (b, shown) => { const d = reach(b); if (shown) { const far = Q.build, k = d < 38 * far ? 0 : 1; b.mesh.geometry = b.geo[k]; b.geo[k].instanceCount = d < 60 * far ? b.all : d < 210 * far ? max(b.some, 1) : max(b.few, 1); b.mesh.castShadow = d < 420 * far; }
+  const each = b => { const d = reach(b); const far = Q.build, k = d < 38 * far ? 0 : 1; b.mesh.geometry = b.geo[k]; b.geo[k].instanceCount = d < 60 * far ? b.all : d < 210 * far ? max(b.some, 1) : max(b.few, 1); b.mesh.castShadow = d < 420 * far;
     if (!b.boxes && d < SOLID) { if (budget-- > 0) harden(b); else settling.after(.03); } else if (d > SOFT) soften(b); };
-  for (const s of sites.values()) { if (!s.blocks) continue; for (const b of s.blocks) each(b, true); const near = hypot(s.x - me.x, s.z - me.z) < s.r + 30; if (near) for (const l of s.lights) { const d = hypot(l[0] - me.x, l[1] - me.y, l[2] - me.z); if (d < 26 && !l.off) lamps_.push([d, l]); }
+  for (const s of sites.values()) { if (!s.blocks) continue; for (const b of s.blocks) each(b); const near = hypot(s.x - me.x, s.z - me.z) < s.r + 30; if (near) for (const l of s.lights) { const d = hypot(l[0] - me.x, l[1] - me.y, l[2] - me.z); if (d < 26 && !l.off) lamps_.push([d, l]); }
     if (!!s.stone !== near) { if (near) s.stone = ground.addBoxes(s.sol); else { ground.take(s.stone); s.stone = null; } } for (const q of s.secrets) if (!!q.near !== near) firm(s, q, near); }
   lamps_.sort((a, b) => a[0] - b[0]); for (let i = 0; i < 6; i++) { const l = lamps_[i]?.[1]; lit6[i] = l || null; }
 }
@@ -23,7 +23,7 @@ const { CELL, SPAN, BLOCK, KIND } = SHARED, sites = new Map(), opened = new Set(
 function kindAt(a, b) { const i = floor(a / SPAN), j = floor(b / SPAN), k = i + ',' + j, q = domains.get(k); if (q) return q[(b - j * SPAN) * SPAN + a - i * SPAN]; if (q === undefined) { if (domains.size > 400) domains.clear(); domains.set(k, null); Gen.ask('kinds', i, j).then(r => { domains.set(k, r.kinds); siting.now(); }); } }
 function siteStream() {
   if (!siting()) return; const ci = round(me.x / CELL), cj = round(me.z / CELL);
-  for (const [k, s] of sites) if (hypot(s.i - me.x / CELL, s.j - me.z / CELL) > (s.kind === 'Landmark' || s.kind === 'Town' ? 9 : 3.8)) { killSite(s); sites.delete(k); }
+  for (const [k, s] of sites) if (hypot(s.i - me.x / CELL, s.j - me.z / CELL) > (s.wait || s.kind === 'Landmark' || s.kind === 'Town' ? 9 : 3.8)) { killSite(s); sites.delete(k); }
   for (let r = 0; r <= 8 && siteBusy < 2; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (max(abs(i), abs(j)) !== r || siteBusy > 1 || hypot(i, j) > 8) continue; const a = ci + i, b = cj + j, kd = kindAt(a, b); if (!kd || (r > 2 && kd !== KIND.Landmark && kd !== KIND.Town)) continue; const k = a + ',' + b; if (!sites.has(k)) loadSite(a, b, k); }
 }
 /** Parts that look like stonework close to. */
@@ -65,7 +65,7 @@ function plume(n, w, c) {
 /* ---- What places do on their own ---- */
 let dayT = 0;
 function places() {
-  let near = 0, pan = 0; const half = floor((day % 1 + 1) % 1 / .66), rung = half !== dayT; dayT = half; // town bells mark the ends of the day
+  let near = 0, pan = 0; const half = floor(wrapTo(day, 1) / .66), rung = half !== dayT; dayT = half; // town bells mark the ends of the day
   for (const s of sites.values()) { if (!s.grp) continue; const dx = me.x - s.x, dz = me.z - s.z, d = hypot(dx, dz), n = s.named; if (d > 700) continue;
     s.stacks.forEach((m, i) => m.tick(d < 500 ? 9 : 0, 2.2, d < 500 ? .22 + .05 * sin(i) : 0, .07)); if (d > 260) continue;
     if (rung && s.kind === 'Town' && s.alive) Snd.toll(); if (s.maker && d < 70) { near = max(near, .1 * (1 - d / 70) ** 2); pan = clamp((-dx * cos(me.yaw) + dz * sin(me.yaw)) / max(d, 1), -1, 1); }
