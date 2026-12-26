@@ -64,6 +64,8 @@ Questions asked while building, and what was decided. If you disagree with an an
 
 `tests/frames.py` walks through a town, runs across country and travels, and says how long each frame kept the thread and what the worst ones were doing. Run it before and after. (`land.js`, `shape.js`, `climber/src/endless/ground.ts`)
 
+**How much memory does it take?** In a steep world at Auto, the page's process holds about 530 MB on a phone and 630 on a desktop, of which each worker's generator has 30 to 75, and the graphics card another 420 and 640. The largest single thing is the album of far trees, 157 MB at every setting. `tests/memory.py` and `tests/climb.py` hold the page's process under a gigabyte.
+
 ## Where things go
 
 What the code has settled on, so that the next thing is done as the last was.
