@@ -118,7 +118,7 @@ const known = new Map();
 async function loadSite(i, j, k) {
   siteBusy++; const e = epoch, s = { i, j, wait: true, x: i * CELL, z: j * CELL }; sites.set(k, s); const r = await Gen.ask('site', i, j); siteBusy--;
   if (e !== epoch || sites.get(k) !== s) return;
-  Object.assign(s, r.json, { wait: false, done: opened.has(k), sent: opened.has(k + 'sent'), key: k, t: 0 });
+  Object.assign(s, r.json, { wait: false, done: opened.has(k), sent: opened.has(k + 'sent') || job?.from === k, key: k, t: 0 });
   const grp = put(new THREE.Group(), s.x, s.y, s.z); s.grp = grp; s.named = {};
   for (const p of s.parts) { const g = geom7(r.mesh.slice(p.o * 7, (p.o + p.c) * 7)); let mat = ['run', 'legs', 'spring', 'vault', 'dial'].includes(p.n) ? M.wall : M.thing;
     if (p.n === 'stream') { const n = g.attributes.position.count, d = new Float32Array(n * 3); for (let q = 0; q < n; q++) { d[q * 3] = .7; d[q * 3 + 1] = sin(p.ry); d[q * 3 + 2] = cos(p.ry); } g.setAttribute('aD', new THREE.BufferAttribute(d, 3)); mat = waterMat; }
@@ -136,7 +136,7 @@ function killSite(s) { s.blocks?.forEach(softly); if (s.stone) ground.take(s.sto
 function setup(s) {
   const n = s.named;
   if (s.kind === 'Geyser') { s.jets = s.vents.map(v => { const m = plume(26, 1.2, 0xffffff); m.position.set(v[0], 0, v[1]); s.grp.add(m); return m; }); }
-  s.stacks = s.smokes.slice(0, 5).map(q => { const m = plume(12, .35, 0x8f8b86); m.position.set(...q); s.grp.add(m); return m; }); if (s.lock) startLock(s); if (s.light) startLight(s); if (s.words) startWords(s);
+  s.stacks = s.smokes.slice(0, 5).map(q => { const m = plume(12, .35, 0x8f8b86); m.position.set(...q); s.grp.add(m); return m; }); if (s.lock) startLock(s); if (s.light) startLight(s); if (s.words) startWords(s); if (s.works) startWorks(s);
   if (n.flame) { s.smoke = plume(16, .5, 0x9a9690); s.smoke.position.set(n.flame[0].position.x, n.flame[0].position.y + .8, n.flame[0].position.z); s.grp.add(s.smoke); }
   if (s.done) finishLook(s);
 }

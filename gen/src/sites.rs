@@ -1,4 +1,5 @@
 //! Builds each place from its people's story: blocks to stand on and climb, parts that move, things to touch, and what they say.
+use crate::creatures;
 use crate::kit::*;
 use crate::mesh::*;
 use crate::noise::*;
@@ -305,9 +306,9 @@ pub fn build(w: &mut World, i: i32, j: i32, out: &mut Vec<f32>, blocks: &mut Vec
                 m.at(Xf::ID.mv(-0.6, 0., -4.4), |m| { m.col(acc).quad([-1.5, 0., -1.6], [-1.5, 0., 1.6], [0., 2.1, 1.6], [0., 2.1, -1.6]); m.quad([1.5, 0., -1.6], [1.5, 0., 1.6], [0., 2.1, 1.6], [0., 2.1, -1.6]); m.col(dark).tri([-1.5, 0., -1.55], [1.5, 0., -1.55], [0., 2.1, -1.55]); }); });
             b.flame([0., 0.2, 0.], 1.); let cloak = lerp(f1, dark, 0.35); b.part("traveller", p, face + PI, |m| { m.col(cloak).lathe(&[(0.66, 0.), (0.55, 0.45), (0.3, 0.95), (0.16, 1.05)], 8); m.col(hex(0xc98f6a)).at(Xf::ID.mv(0., 1.2, 0.03), |m| m.blob(0.2, 0.22, 0.2, 8, 0., 1)); m.col(trunk).at(Xf::ID.mv(0., 1.31, 0.).rx(0.12), |m| m.lathe(&[(0.5, 0.), (0.22, 0.05), (0.18, 0.28), (0., 0.3)], 9)); m.col(acc).beam([-0.55, 0., 0.3], [-0.42, 1.9, 0.12], 0.03, 5); }); b.cyl(p[0], p[2], 0.6, -1., 1.3);
             let t = words::tale(w, i, j, s.x, s.z, &mut g); b.hot("talk", [p[0], 1.1, p[2]], 4.6, "Talk", &format!("[{}]", t.iter().map(|x| q(x)).collect::<Vec<_>>().join(","))); b.hot("rest", [0., 0.5, 0.], 3., "Rest by the fire", "");
-            let pp = [2.7 * (face + 1.57).sin(), 0.5, 2.7 * (face + 1.57).cos()]; b.part("parcel", pp, face + 0.4, |m| { m.col(hex(0xc89a63)).bx(0.46, 0.34, 0.36); m.col(acc); m.at(Xf::ID.mv(0., -0.003, 0.), |m| { m.bx(0.07, 0.35, 0.37); m.bx(0.47, 0.35, 0.06); }); }); b.hot("errand", [pp[0], 0.75, pp[2]], 3., "Carry it for them", ""); if g.yes(0.35) { b.carrier([-2.7 * (face + 1.57).sin(), 0.62, -2.7 * (face + 1.57).cos()], *g.pick(&[0, 1, 2])); } own = "a camp".into(); hint = "Somebody on the road, with room by the fire.".into(); }
+            let pp = [2.7 * (face + 1.57).sin(), 0.5, 2.7 * (face + 1.57).cos()]; b.part("parcel", pp, face + 0.4, |m| { creatures::parcel(m, acc); }); b.hot("errand", [pp[0], 0.75, pp[2]], 3., "Carry it for them", ""); if g.yes(0.35) { b.carrier([-2.7 * (face + 1.57).sin(), 0.62, -2.7 * (face + 1.57).cos()], *g.pick(&[0, 1, 2])); } own = "a camp".into(); hint = "Somebody on the road, with room by the fire.".into(); }
         Kind::Table => { let half = 80f64; let n = 22; let (mut tx, mut tz) = (30., 0.);
-            for _ in 0..60 { let a = g.r(0., TAU) as f64; let d = g.r(34., 72.) as f64; tx = a.cos() * d; tz = a.sin() * d; let f = w.full(s.x + tx, s.z + tz); if f.0 > 1.2 && f.2 > 4. { break; } }
+            for _ in 0..60 { let a = g.r(0., TAU) as f64; let d = g.r(34., 72.) as f64; tx = a.cos() * d; tz = a.sin() * d; let p = w.point(s.x + tx, s.z + tz, 0.); if p.h > p.level + 0.5 && p.h > 1.2 && p.edge > 4. { break; } }
             let mut hs = vec![0f32; (n + 1) * (n + 1)]; let mut cs = vec![[0f32; 3]; hs.len()]; let mut lo = f32::MAX;
             for a in 0..=n { for c in 0..=n { let (x, z) = (s.x + (a as f64 / n as f64 * 2. - 1.) * half, s.z + (c as f64 / n as f64 * 2. - 1.) * half); let (h, gg, _) = w.full(x, z); let h2 = w.height(x + 1.5, z); let ny = 1. / (1. + ((h2 - h) / 1.5).powi(2)).sqrt(); let k = a * (n + 1) + c; hs[k] = h.max(0.); cs[k] = if h < 0. { World::blend(&gg, 12) } else { w.cover(x, z, h, ny).0 }; lo = lo.min(hs[k]); } }
             let sc = 1.15 / half as f32; let ty = w.height(s.x + tx, s.z + tz);

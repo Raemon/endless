@@ -96,5 +96,5 @@ These check, among other things, that every puzzle can be solved and none can be
 The scripts in `tests/` play the game in headless Chrome and print what happened. They need Python with `playwright` and `pillow`, and a Chromium from `playwright install chromium`.
 
 ```sh
-cd tests && python3 smoke.py && python3 puzzles.py && python3 indoors.py && python3 climb.py && python3 chains.py && python3 saving.py
+cd tests && python3 names.py && python3 smoke.py && python3 puzzles.py && python3 indoors.py && python3 climb.py && python3 chains.py && python3 saving.py
 ```

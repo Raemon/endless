@@ -69,7 +69,7 @@ let waveNow = null; function wave(x, z, s) { waveNow = { x, z, t: 0, s }; }
 function solve(s, x, z, note) { if (s.done) return; s.done = true; opened.add(s.key); Snd.chord(); wave(x, z, .8); s.solvedAt = time; const a = me.yaw; if (!s.door) reward(x + sin(a) * 1.6, groundH(x, z), z + cos(a) * 1.6); if (note) caption(note, 5); finishLook(s); }
 
 /* ---- Errands ---- */
-let job = null, person = null; const PACE = .75, pacesTo = (x, z) => round(hypot(x - me.x, z - me.z) / PACE / 50) * 50; let jobT = 0, aimAt = null;
+let job = null, person = null; const pacesTo = (x, z) => round(hypot(x - me.x, z - me.z) / .75 / 20) * 20; /* as words::paces */ let jobT = 0, aimAt = null;
 function errandOf(h) { return h.e === undefined ? h.e = Gen.errand(h.i ?? h.site.i, h.j ?? h.site.j, h.sd ?? h.site.seed, h.turn || 0) : h.e; }
 function errands() {
   $('aim').hidden = !aimAt; if (aimAt) $('aim').style.transform = `rotate(${atan2(aimAt[0] - me.x, me.z - aimAt[1]) + me.yaw}rad)`;
@@ -167,7 +167,7 @@ function look() {
   if (!t && !(hot && hot.act !== 'push')) { // long looks at far places
     let g = null, gs = .07; const far = [...sites.values()]; for (const b of beasts) far.push(Object.assign(b.r0 ||= {}, { b, name: b.f.name, x: b.x, z: b.z, y: b.y + b.H - 2.5, r: 0, life: 1, big: b.k, reach: 55 + b.k * 45 })); if (person && !person.dead) far.push(Object.assign(person.r0 ||= {}, { say: person.name, name: person.name, x: person.x, z: person.z, y: person.y - 1.2, r: 1, life: 1, big: 1, reach: 90 })); for (const b of boulders) far.push(Object.assign(b.r0 ||= {}, { name: b.name, hint: b.hint, x: b.x, z: b.z, y: b.y - 2.5, r: 0, reach: 150, big: 1.5, life: 0, small: 1 })); for (const f of fires) far.push(Object.assign(f.r0 ||= {}, { name: f.name, hint: f.hint, x: f.x, z: f.z, y: f.y + 25, r: 0, reach: 1500, wide: 24 })); for (const f of dead) far.push(Object.assign(f.r0 ||= {}, { name: f.name, hint: f.hint, x: f.x, z: f.z, y: f.y - 2.5, r: 0, reach: 600, wide: 12 }));
     for (const s of far) { if (!s.name || s.wait) continue; const dx = s.x - ex, dz = s.z - ez, d = hypot(dx, dz); if (d < (s.r || 0) * .8 || d > (s.reach || (s.kind === 'Landmark' || s.kind === 'Town' ? 1700 : 800))) continue; const hgt = s.y + (s.kind === 'Landmark' ? min((s.tall || 24) * .5, 18) : 2.5), dy = hgt - ey, D = hypot(d, dy), off = Math.acos(clamp((dx * dir.x + dy * dir.y + dz * dir.z) / D, -1, 1)) - min(.3, (s.wide || (s.kind === 'Town' ? 40 : s.kind === 'Landmark' ? 14 : s.big ? .5 + s.big * .55 : 6)) / D); if (off < gs && off + d * .00004 < gs) { let ok = true; const near = d < 160; for (let i = 1; i < 14 && ok; i++) { const k = i / 14; if ((near ? groundC : Gen.rough)(ex + dx * k, ez + dz * k) > ey + dy * k + 1.5) ok = false; } if (ok) { gs = off + d * .00004; g = s; } } }
-    if (g !== gaze?.s) gaze = g && { s: g, t: 0 }; else if (gaze) gaze.t += dt; if (gaze && gaze.t > .7) { const d = round(hypot(gaze.s.x - ex, gaze.s.z - ez) / .75 / 10) * 10; t = gaze.s.b ? doing(gaze.s.b) : gaze.s.life ? gaze.s.say : cap(gaze.s.name) + (d > 60 ? `, ${d} paces off.` : '.'); if (gaze.t > 2.6 && gaze.s.hint) t += ' ' + gaze.s.hint; } } else gaze = null;
+    if (g !== gaze?.s) gaze = g && { s: g, t: 0 }; else if (gaze) gaze.t += dt; if (gaze && gaze.t > .7) { const d = pacesTo(gaze.s.x, gaze.s.z); t = gaze.s.b ? doing(gaze.s.b) : gaze.s.life ? gaze.s.say : cap(gaze.s.name) + (d > 60 ? `, ${d} paces off.` : '.'); if (gaze.t > 2.6 && gaze.s.hint) t += ' ' + gaze.s.hint; } } else gaze = null;
   if (capT > time && !(t && hot && time > capAt + 1.6)) t = capText; if (t !== shown) { shown = t; if (t) $('text').textContent = t; $('text').classList.toggle('on', !!t); } if ($('act').textContent !== a) $('act').textContent = a; $('dot').classList.toggle('near', !!a); if (nameT && nameT < time) { nameT = 0; $('place').classList.remove('on'); }
 }
 
@@ -179,13 +179,13 @@ function act() {
     case 'rest': { restAt(me.x, me.z, s.name); me.sit = .01; Snd.puff(300, .1, .8, 1); caption('You will come back to here.', 4); break; }
     case 'dial': turnDial(s, h.d); break;
     case 'mirror': turnMirror(s, h.d); break;
-    case 'stone': { const w = s.words; w.set ^= 1 << h.d; Snd.puff(260, .2, .25, 2); break; }
+    case 'stone': turnStone(s, h.d); break;
     case 'pull': pull(s); break;
     case 'read': if (h.label) { h.open = true; Snd.puff(2000, .06, .12, 2); } break;
     case 'errand': { const e = errandOf(h); if (!e || s?.sent) break; if (!job && full()) { caption(room() === 1 ? 'You have one pair of hands, and something in them. A belt or a bag would help.' : 'There is no room for it.', 5); break; } job = { ...e, from: s?.key }; jobT = 0; Snd.note(4, .15, 0, 0); Snd.note(8, .12, 0, 0, .12); labels(); if (s) { s.sent = true; n.parcel.forEach(m => { m.visible = false; }); } else { const o = temp.filter(t => t.hot?.act === 'errand'); o.forEach(tempKill); } break; }
     case 'deliver': if (job === h.job) deliver(h); break;
     case 'push': { const b = h.b, a = atan2(b.x - me.x, b.z - me.z); b.go = true; b.t = 0; b.vx = sin(a) * 1.7; b.vz = cos(a) * 1.7; Snd.puff(120, .3, .5, 1); break; }
-    case 'gate': { const w = s.works; w.set[h.d] ^= 1; Snd.puff(240, .3, .25, 4); setTimeout(() => Snd.puff(500, .22, .9, .6), 220); s.since = time; break; }
+    case 'gate': turnGate(s, h.d); break;
     case 'talk': { h.line = ((h.line ?? -1) + 1) % h.d.length; caption(h.d[h.line], 9); h.label = 'Go on'; for (let i = 0; i < 5; i++) Snd.note(-3 + floor(random() * 4), .05, 0, 3, i * .11); break; }
     case 'dig': if (!s.done) { Snd.puff(300, .25, .5); solve(s, h.x, h.z, 'Just where the table said.'); h.off = true; } break;
   }

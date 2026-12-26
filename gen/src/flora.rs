@@ -40,8 +40,6 @@ impl L {
 }
 fn any(g: &mut Rng) -> V3 { let (z, a) = (g.r(-1., 1.), g.r(0., TAU)); let r = (1. - z * z).sqrt(); [r * a.cos(), z, r * a.sin()] }
 
-/// How unearthly a province's plants are, from its world's strangeness.
-pub fn odd(r: &Region) -> f32 { r.strange }
 pub fn trees(r: &Region) -> [Tree; 3] {
     let mut g = Rng::new(hash(r.seed, 1, 0, 51));
     let (t, m) = (r.t, r.m); let mut o: Vec<Tree> = vec![];

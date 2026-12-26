@@ -4,6 +4,8 @@ use crate::noise::*;
 use crate::world::Region;
 use std::f32::consts::TAU;
 
+pub fn parcel(m: &mut Mesh, acc: V3) { m.col(hex(0xc89a63)).bx(0.46, 0.34, 0.36); m.col(acc); m.at(Xf::ID.mv(0., -0.003, 0.), |m| { m.bx(0.07, 0.35, 0.37); m.bx(0.47, 0.35, 0.06); }); }
+
 pub fn build(kind: usize, seed: u32, r: &Region) -> [Mesh; 4] {
     let mut g = Rng::new(seed);
     let mut o = [Mesh::new(), Mesh::new(), Mesh::new(), Mesh::new()];
@@ -19,7 +21,7 @@ pub fn build(kind: usize, seed: u32, r: &Region) -> [Mesh; 4] {
             let m = &mut o[0]; let k = 14; let p: Vec<V3> = (0..=k).map(|i| { let t = i as f32 / k as f32; let a = t * 9.; [a.cos() * 0.35 * (1. - t), t, a.sin() * 0.35 * (1. - t)] }).collect(); let rs: Vec<f32> = (0..=k).map(|i| mix(0.55, 0.3, i as f32 / k as f32)).collect(); m.col(lerp(f1, hex(0x5aa845), 0.5)).tube(&p, &rs, 7);
             let m = &mut o[1]; let c = lerp(f2, hex(0x8ed05a), 0.5); for i in 0..9 { let (a, b) = (i as f32 / 9. * TAU, (i as f32 + 0.86) / 9. * TAU); m.col(if i % 2 == 0 { c } else { mul(c, 0.86) }).tri([0., -0.12, 0.], [a.cos() * 2.3, 0.12, a.sin() * 2.3], [b.cos() * 2.3, 0.12, b.sin() * 2.3]); } m.glow(acc, 0.4).at(Xf::ID.mv(0., -0.12, 0.), |m| m.blob(0.3, 0.12, 0.3, 8, 0., 1));
         }
-        10 => { let m = &mut o[0]; m.col(hex(0xc89a63)).bx(0.46, 0.34, 0.36); m.col(acc); m.at(Xf::ID.mv(0., -0.003, 0.), |m| { m.bx(0.07, 0.35, 0.37); m.bx(0.47, 0.35, 0.06); }); } // a parcel
+        10 => parcel(&mut o[0], acc),
         9 => { // someone who lives here: boots, legs or a skirt, a coat, arms, a face, hair or a hat, all cut to their own measure
             let cloth = [0x5b4a3a, 0x3f4b45, 0x6a5a44, 0x4a4552, 0x72503c, 0x38485a, 0x7a6a50, 0x5a3a36]; let dye = |g: &mut Rng| mul(hex(*g.pick(&cloth)), g.r(0.8, 1.25));
             let (coat, legs, hat) = (dye(&mut g), dye(&mut g), dye(&mut g)); let skin = hex(*g.pick(&[0xc98f6a, 0x8a5a3c, 0xe0b490, 0x5a3826, 0xa8714c, 0x6e4630])); let hair = hex(*g.pick(&[0x2a1f1a, 0x4a3222, 0x8a8078, 0x6b3f22, 0x15120f, 0xb0a898]));

@@ -24,6 +24,8 @@ pub fn syll(g: &mut Rng) -> String {
     s[..1].to_uppercase() + &s[1..]
 }
 
+/// As people count: three quarters of a metre each, to the nearest twenty.
+pub fn paces(dx: f64, dz: f64) -> i32 { ((dx.hypot(dz) / 0.75 / 20.).round() * 20.) as i32 }
 pub fn bearing(dx: f64, dz: f64) -> &'static str {
     const D: [&str; 8] = ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"];
     D[((dz.atan2(dx) / std::f64::consts::FRAC_PI_4).round() as i32).rem_euclid(8) as usize]
@@ -62,7 +64,7 @@ pub fn tale(w: &mut World, i: i32, j: i32, x: f64, z: f64, g: &mut Rng) -> Vec<S
     let mut out = vec![open.to_string()];
     for (s, (n, hint)) in near.iter().take(2) {
         let (dx, dz) = (s.x - x, s.z - z);
-        let d = ((dx.hypot(dz) / 0.75 / 20.).round() * 20.) as i32;
+        let d = paces(dx, dz);
         out.push(format!("About {d} paces {} of here you will come to {n}. {hint}", bearing(dx, dz)));
     }
     out.push(g.pick(&["If the sun is no use to you, remember that noon shadows point north.", "When birds go round and round, something has died under them. Or is about to.", "Follow the herds at dusk and they will take you to water.", "If the grazers all lift their heads at once, look where they are looking.", "Rain comes on the wind. Look upwind and you will know in good time.", "Rivers only do one thing, but they are very reliable about it.", "Mist in the morning means water underneath.", "Lightning likes the tallest thing about. Try not to be it.", "Anything round will roll, if the hill is steep enough. I have done some damage that way."]).to_string());
@@ -107,7 +109,7 @@ pub fn errand(w: &mut World, i: i32, j: i32, seed: u32, turn: usize) -> Option<S
     let what = { let n = *g.pick(&["a jar", "a parcel", "a small box", "a crate", "half a sack", "a bundle", "a sealed letter", "a tin", "a basket"]); format!("{n} of {}", g.pick(&["seed corn", "lamp glass", "medicine", "salt", "pears", "old coins, for melting", "candles", "blue dye", "nails", "honey", "rennet", "letters", "chisels", "somebody's good plates"])).replace("letter of", "letter about") };
     let who = format!("{} {}", syll(&mut g), g.pick(&["the surveyor", "the elder", "the younger", "the midwife", "the smith", "who keeps bees", "the glazier", "who was a sailor", "the carrier", "the baker", "the mason", "the widow"]));
     let thanks: String = g.pick(&["At last. I had almost learned to do without it.", "You carried it all that way? Sit down. Sit down.", "Oh, thank goodness. That is the winter sorted, then.", "It is for my mother. She will ask what you looked like, so stand still a moment.", "I sent for this in the spring.", "Not even dented. The last one came in two halves and an apology."]).to_string();
-    let d = ((dx.hypot(dz) / 0.75 / 20.).round() * 20.) as i32; let dir = bearing(dx, dz);
+    let d = paces(dx, dz); let dir = bearing(dx, dz);
     Some(format!("{{\"i\":{ti},\"j\":{tj},\"what\":{},\"who\":{},\"ask\":{},\"note\":{},\"thanks\":{}}}", q(&what), q(&who), q(&format!("{}, for {who}. They are waiting by {name}, about {d} paces {dir}.", cap(&what))), q(&format!("{} for {who}, by {name}, {dir}", cap(&what))), q(&thanks)))
 }
 /// Text as the page's JSON wants it.
