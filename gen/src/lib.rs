@@ -1,16 +1,18 @@
 //! The generator. Everything in the world comes from here as plain buffers; the page only draws it.
-pub mod creatures; pub mod fauna; pub mod flora; pub mod mesh; pub mod monument; pub mod noise; pub mod riddle; pub mod sites; pub mod tex; pub mod words; pub mod world;
+pub mod creatures; pub mod fauna; pub mod flora; pub mod kit; pub mod laws; pub mod mesh; pub mod noise; pub mod people; pub mod puzzle; pub mod sites; pub mod tex; pub mod words; pub mod world;
 use mesh::{lerp, norm};
 use noise::*;
 use std::fmt::Write;
 use world::*;
 
-pub struct State { w: World, f: [Vec<f32>; 4], idx: [Vec<u32>; 2], b: Vec<u8>, txt: String }
+pub struct State { w: World, f: [Vec<f32>; 5], idx: [Vec<u32>; 2], b: Vec<u8>, txt: String }
 static mut S: Option<State> = None;
 #[allow(static_mut_refs)]
 fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // one thread per instance
 
-#[no_mangle] pub extern "C" fn init(seed: u32) { unsafe { S = Some(State { w: World::new(seed), f: Default::default(), idx: Default::default(), b: vec![], txt: String::new() }) } }
+#[no_mangle] pub extern "C" fn init(seed: u32, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32, g: f32, h: f32) { unsafe { S = Some(State { w: World::rolled(seed, &[a, b, c, d, e, f, g, h]), f: Default::default(), idx: Default::default(), b: vec![], txt: String::new() }) } }
+/// What the world is like, as text.
+#[no_mangle] pub extern "C" fn world() { let s = st(); s.txt = s.w.laws.json(s.w.seed); }
 #[no_mangle] pub extern "C" fn fptr(i: usize) -> *const f32 { st().f[i].as_ptr() }
 #[no_mangle] pub extern "C" fn flen(i: usize) -> usize { st().f[i].len() }
 #[no_mangle] pub extern "C" fn iptr(i: usize) -> *const u32 { st().idx[i].as_ptr() }
@@ -70,6 +72,8 @@ fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // 
         s.idx[1].extend_from_slice(&[v[0], v[1], v[2], v[1], v[3], v[2]]);
     } }
 
+    if lod < 2 { crags(&mut s.w, &ps, (x0, z0, step, n), &mut s.f[4]); }
+
     // Plants. Every level of detail uses the same lattice of chances, so a wood keeps its shape as you walk up to it.
     let ground = |x: f64, z: f64| -> (f32, f32) { let (u, v) = ((x / step).clamp(0., n as f64 - 0.001), (z / step).clamp(0., n as f64 - 0.001)); let (a, b) = (u as usize, v as usize); let (u, v) = ((u - a as f64) as f32, (v - b as f64) as f32); let h = |a, b| ps[at(a, b)].h; let y = if u + v < 1. { h(a, b) + u * (h(a + 1, b) - h(a, b)) + v * (h(a, b + 1) - h(a, b)) } else { h(a + 1, b + 1) + (1. - u) * (h(a, b + 1) - h(a + 1, b + 1)) + (1. - v) * (h(a + 1, b) - h(a + 1, b + 1)) }; (y, slopes[a * (n + 1) + b]) };
     let keep = [1., 1., 0.42, 0.11, 0.028, 0., 0., 0.][lod.min(7) as usize]; let big = [1., 1., 1.12, 1.35, 1.6, 1., 1., 1.][lod.min(7) as usize];
@@ -104,6 +108,31 @@ fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // 
     }
 }
 
+/// Where a hillside is too steep to stand on it breaks into blocks: square-jointed rock, in ledges that run along the hill, each a stack of beds that stand out by a hand's depth here and there. A stack is as high as the highest corner under it, so it always covers the ground, and the beds line up from one to the next.
+fn crags(w: &mut World, ps: &[Point], (x0, z0, step, n): (f64, f64, f64, usize), out: &mut Vec<f32>) {
+    const GROUP: usize = 4; const CUTS: [&[usize]; 6] = [&[4], &[1, 3], &[3, 1], &[2, 2], &[1, 2, 1], &[2, 1, 1]];
+    let at = |a: usize, b: usize| (a + 1) * (n + 3) + b + 1; let mut v: Vec<kit::Block> = vec![]; let seed = w.seed; let far = step > 3.; let st = step as f32;
+    let slope = |a: usize, b: usize| { let q = [at(a, b), at(a + 1, b), at(a, b + 1), at(a + 1, b + 1)].map(|k| ps[k].h); ((q[1] + q[3] - q[0] - q[2]) / 2. / st, (q[2] + q[3] - q[0] - q[1]) / 2. / st) };
+    for ga in 0..n / GROUP { for gb in 0..n / GROUP {
+        let (mut gx, mut gz, mut top) = (0f32, 0f32, 0f32); for a in 0..GROUP { for b in 0..GROUP { let (x, z) = slope(ga * GROUP + a, gb * GROUP + b); gx += x.abs(); gz += z.abs(); top = top.max(x.hypot(z)); } } if top < 0.86 { continue; }
+        let along_z = gx > gz; // ledges follow the contour
+        for line in 0..GROUP { let (la, lb) = ((x0 / step).round() as i64 as i32 + (ga * GROUP) as i32, (z0 / step).round() as i64 as i32 + (gb * GROUP) as i32); let mut g = Rng::new(hash(seed ^ 6, la.wrapping_add(line as i32 * 7919), lb, 81)); let mut from = 0;
+            for &len in CUTS[if far { [0, 0, 0, 3][g.n(4)] } else { [0, 0, 1, 2, 3, 3, 4, 5][g.n(8)] }] { let (a0, b0, a1, b1) = if along_z { (ga * GROUP + line, gb * GROUP + from, ga * GROUP + line + 1, gb * GROUP + from + len) } else { (ga * GROUP + from, gb * GROUP + line, ga * GROUP + from + len, gb * GROUP + line + 1) }; from += len;
+                let (mut hi, mut lo, mut steep) = (f32::MIN, f32::MAX, 0f32); for a in a0..=a1 { for b in b0..=b1 { let h = ps[at(a, b)].h; hi = hi.max(h); lo = lo.min(h); if a < a1 && b < b1 { let (x, z) = slope(a, b); steep = steep.max(x.hypot(z)); } } } if steep < 0.86 { continue; }
+                let p = &ps[at(a0, b0)]; if p.edge < 1. || lo < p.level - 1.5 { continue; } let (x, z) = ((a0 + a1) as f64 / 2. * step, (b0 + b1) as f64 / 2. * step); let (wx, wz) = (x0 + x, z0 + z); if p.edge < 170. && w.path(wx, wz) < 4.2 { continue; }
+                let dip = 5. * noise(seed ^ 46, wx / 160., wz / 160.); let bed = if far { 2.4 } else { 0.95 }; let plane = |k: i32| (k as f32 + 0.42 * (hash(seed, k, far as i32, 82) & 255) as f32 / 255.) * bed - dip;
+                let mut k = ((hi + dip) / bed).floor() as i32 - 1; while plane(k) < hi - 0.04 { k += 1; } if steep > 1.25 && g.yes(0.3) { k += 1; } // here and there a harder bed stands up
+                let half = [(a1 - a0) as f32 * st / 2., (b1 - b0) as f32 * st / 2.]; let grow = [g.r(0., 0.34), g.r(0., 0.34), g.r(0., 0.34), g.r(0., 0.34)]; let turf0 = smooth(0.2, 0.7, p.g.w.iter().map(|(r, w)| r.grass * w).sum::<f32>()); let snow = smooth(0.155, 0.075, p.temp);
+                let mut top = plane(k); let mut first = true; while top > lo - 0.5 { k -= 1; let bot = plane(k); let (c, _) = w.stone(&ps[at(a0, b0)].g, wx, wz, (top + bot) / 2.); let o = if far { 0. } else { match g.n(8) { 0 => 0.07, 1 => 0.11, 2 => 0.16, 3 => -0.08, _ => 0. } }; let e = grow.map(|q| q + o + 0.006 * g.f());
+                    v.push(kit::Block { p: [x as f32 + (e[0] - e[1]) / 2., (top + bot) / 2., z as f32 + (e[2] - e[3]) / 2.], h: [half[0] + (e[0] + e[1]) / 2., (top - bot) / 2., half[1] + (e[2] + e[3]) / 2.], mat: 0, c: mesh::mul(c, g.r(0.84, 1.1)), glow: if first { if snow > 0.4 { 1. + snow } else { turf0 * g.r(0.3, 1.) } } else { 0. }, axis: 0, ang: 0., solid: kit::BODY, room: 0 });
+                    if !far && !first && g.yes(0.62) { // a knob to hold, on the side that faces down the hill
+                        let (sx, sz) = slope(a0, b0); let i = if along_z { 0 } else { 1 }; let s = if along_z { -sx.signum() } else { -sz.signum() }; let q = v.last().unwrap(); let (c, along) = (q.c, g.r(-0.8, 0.8) * half[1 - i]); let d = g.r(0.05, 0.085); let mut p = [q.p[0], g.r(bot + 0.1, top - 0.12), q.p[2]]; let face = q.p[i * 2] + s * q.h[i * 2]; p[i * 2] = face + s * (d - 0.03); p[2 - i * 2] += along; let mut h = [0.; 3]; h[1] = g.r(0.05, 0.11); h[i * 2] = d + 0.03; h[2 - i * 2] = g.r(0.09, 0.3); v.push(kit::Block { p, h, mat: 0, c: mesh::mul(c, g.r(0.9, 1.15)), glow: 0., axis: 0, ang: 0., solid: kit::HAND, room: 0 }); }
+                    top = bot; first = false; }
+            } }
+    } }
+    sites::pack(&mut v, out);
+}
+
 /// Close-up ground around the walker for grass: buffer 0 is height and thickness, buffer 1 is colour, as RGBA texels.
 #[no_mangle] pub extern "C" fn patch(x0: f64, z0: f64, step: f64, n: usize) {
     let s = st();
@@ -134,11 +163,11 @@ fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // 
 
 #[no_mangle] pub extern "C" fn species(i: i32, j: i32, slot: usize) { let s = st(); let r = s.w.region(i, j); s.f[0] = flora::species(&r, slot); s.f[1] = vec![flora::radius(&r, slot)]; }
 #[no_mangle] pub extern "C" fn texture(layer: usize) { st().b = tex::bake(layer); }
-#[no_mangle] pub extern "C" fn site(i: i32, j: i32) { let s = st(); let mut v = vec![]; s.txt = sites::build(&mut s.w, i, j, &mut v); s.f[0] = v; }
+#[no_mangle] pub extern "C" fn site(i: i32, j: i32) { let s = st(); let mut v = vec![]; let mut b = vec![]; s.txt = sites::build(&mut s.w, i, j, &mut v, &mut b); s.f[0] = v; s.f[1] = b; }
 /// Parts of an animal in buffers 0 to 3; see creatures.rs for which is which.
-#[no_mangle] pub extern "C" fn creature(kind: usize, seed: u32, i: i32, j: i32) { let s = st(); let r = s.w.region(i, j); s.f = creatures::build(kind, seed, &r).map(|m| m.v); }
+#[no_mangle] pub extern "C" fn creature(kind: usize, seed: u32, i: i32, j: i32) { let s = st(); let r = s.w.region(i, j); for (f, m) in s.f.iter_mut().zip(creatures::build(kind, seed, &r)) { *f = m.v; } }
 /// The animals of a province: parts in the buffers, manners in the text. Role 0 grazes, 1 hunts.
-#[no_mangle] pub extern "C" fn fauna(i: i32, j: i32, role: usize) { let s = st(); let r = s.w.region(i, j); let b = fauna::build(&r, role); s.f = b.parts.map(|m| m.v); s.txt = b.json; }
+#[no_mangle] pub extern "C" fn fauna(i: i32, j: i32, role: usize) { let s = st(); let r = s.w.region(i, j); let b = fauna::build(&r, role); for (f, m) in s.f.iter_mut().zip(b.parts) { *f = m.v; } s.txt = b.json; }
 #[no_mangle] pub extern "C" fn errand(i: i32, j: i32, seed: u32, turn: usize) { let s = st(); s.txt = words::errand(&mut s.w, i, j, seed, turn).unwrap_or("null".into()); }
 #[no_mangle] pub extern "C" fn site_kind(i: i32, j: i32) -> u32 { st().w.site(i, j).kind as u32 }
 #[no_mangle] pub extern "C" fn letter(seed: u32) { st().txt = words::letter(&mut Rng::new(seed)); }
@@ -148,19 +177,30 @@ fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // 
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test] fn riddles_have_one_answer() { for s in 0..5000 { let r = riddle::make(&mut Rng::new(s)); assert_eq!(riddle::solve(&r.says, r.truths), vec![r.way]); } }
+    /// Every puzzle made can be solved by the moves it says, was not solved to begin with, and has no way to get stuck.
+    #[test] fn puzzles_are_sound() {
+        let mut hard = [0f32; 5];
+        for s in 0..150 { let level = s as usize % 5; let l = puzzle::lock(&mut Rng::new(s), level); let mut q = l.start.clone(); assert!(q.iter().any(|x| *x > 0)); for i in &l.sol { q = l.press(&q, *i).expect("held fast"); } assert!(q.iter().all(|x| *x == 0)); hard[level] += l.sol.len() as f32 / 30.;
+            let p = puzzle::light(&mut Rng::new(s), level); assert!(!p.run(p.start).1); assert!(p.run(p.sol.iter().fold(p.start, |a, i| p.turn(a, *i))).1); assert!(p.sol.len() >= 2);
+            let t = puzzle::words(&mut Rng::new(s), level); assert_eq!(t.answers(), vec![t.answer]); }
+        println!("turns to open a lock, by level: {hard:?}"); assert!(hard[4] > hard[0]);
+    }
+    /// From any place with a road, following roads leads to its town.
+    #[test] fn roads_lead_to_town() { let mut w = World::new(3); for i in -10..10 { for j in -10..10 { let d = w.domain(i, j); let (mut a, mut b) = (i, j); for _ in 0..6 { if (a, b) == d.town { break; } let next = people::roads(&mut w, a, b).find(|q| w.domain(a + q.0, b + q.1).id == d.id); match next { Some(q) => { a += q.0; b += q.1; } None => { assert_eq!((a, b), (i, j), "a road that stops"); break; } } } } } }
+    /// Worlds really are different from one another.
+    #[test] fn worlds_differ() { let mut high = vec![]; for s in 0..12 { let mut w = World::new(s); let mut top = 0f32; for i in 0..40 { for j in 0..40 { top = top.max(w.height(i as f64 * 90., j as f64 * 90.)); } } high.push(top); println!("  {} {:?} top {top}", laws::Laws::name(s), w.laws.say()); } let (a, b) = (high.iter().copied().fold(f32::MAX, f32::min), high.iter().copied().fold(0., f32::max)); assert!(b > a * 1.8); }
     #[test] fn sites_build_everywhere() {
         let mut kinds = std::collections::BTreeMap::new(); let mut steep = 0f32;
-        for seed in 0..4 { let mut w = World::new(seed); for i in -8..8 { for j in -8..8 { let mut v = vec![]; let t = sites::build(&mut w, i, j, &mut v); assert_eq!(v.len() % 21, 0); assert!(v.iter().all(|x| x.is_finite()), "{t}"); assert!(!t.contains("NaN") && !t.contains("inf,")); let s = w.site(i, j); let p = w.point(s.x, s.z, 0.); if s.kind != Kind::Empty { assert!(p.h > p.level, "under water: {t:.90}"); steep = steep.max((p.h - w.height(s.x + s.r as f64, s.z)).abs()); } let e: &mut (usize, usize) = kinds.entry(format!("{:?}", s.kind)).or_default(); e.0 += 1; e.1 = e.1.max(v.len() / 21); } } }
-        println!("kind: (count, most triangles) {kinds:?}; worst drop across a site {steep}");
+        for seed in 0..4 { let mut w = World::new(seed); for i in -8..8 { for j in -8..8 { let mut v = vec![]; let mut bl = vec![]; let t = sites::build(&mut w, i, j, &mut v, &mut bl); assert!(bl.iter().all(|x| x.is_finite())); assert_eq!(bl.len() % 12, 0); assert_eq!(v.len() % 21, 0); assert!(v.iter().all(|x| x.is_finite()), "{t}"); assert!(!t.contains("NaN") && !t.contains("inf,")); let s = w.site(i, j); let p = w.point(s.x, s.z, 0.); if s.kind != Kind::Empty { assert!(p.h > p.level, "under water: {t:.90}"); steep = steep.max((p.h - w.height(s.x + s.r as f64, s.z)).abs()); } let e: &mut (usize, usize) = kinds.entry(format!("{:?}", s.kind)).or_default(); e.0 += 1; e.1 = e.1.max(bl.len() / 12); } } }
+        println!("kind: (count, most blocks) {kinds:?}; worst drop across a site {steep}");
     }
     #[test] fn far_from_home_still_works_and_repeats_exactly() {
         for x in [0., 1e5, -3e7, 1.5e9] { let (mut a, mut b) = (World::new(9), World::new(9)); let _ = b.height(5., 5.); for k in 0..200 { let (p, q) = (x + k as f64 * 7.3, k as f64 * 11.1); let h = a.height(p, q); assert!(h.is_finite() && h.abs() < 900.); assert_eq!(h, b.height(p, q)); } }
     }
     /// Follow every river point for a kilometre: the surface must never rise downstream.
     #[test] fn rivers_run_downhill() {
-        let mut w = World::new(4); let (mut n, mut up) = (0, 0);
-        for i in 0..160 { for j in 0..160 { let (x, z) = (i as f64 * 25., j as f64 * 25.); let p = w.point(x, z, 0.); if p.bank < -0.5 && p.flow != [0., 0.] && p.level > 0.5 && p.edge > 60. { let q = w.point(x + p.flow[0] as f64 * 6., z + p.flow[1] as f64 * 6., 0.); if q.bank < 2. { n += 1; up += (q.level > p.level + 0.12) as i32; } } } }
+        let (mut n, mut up) = (0, 0);
+        for seed in [4, 7, 9, 21] { let mut w = World::new(seed); for i in 0..160 { for j in 0..160 { let (x, z) = (i as f64 * 25., j as f64 * 25.); let p = w.point(x, z, 0.); if p.bank < -0.5 && p.flow != [0., 0.] && p.level > 0.5 && p.edge > 60. { let q = w.point(x + p.flow[0] as f64 * 6., z + p.flow[1] as f64 * 6., 0.); if q.bank < 2. { n += 1; up += (q.level > p.level + 0.12) as i32; } } } } }
         println!("{up} of {n} river points rise downstream"); assert!(n > 40 && up * 25 < n);
     }
     /// Lakes lie flat. Measured well inside standing water, over two metres.

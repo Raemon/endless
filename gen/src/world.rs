@@ -1,6 +1,8 @@
 //! The land: provinces with their own geology, rock worn into gullies, rivers that find their way downhill, and where things stand.
+use crate::laws::Laws;
 use crate::mesh::{hex, lerp, mul, V3};
 use crate::noise::*;
+use crate::people::{self, Domain};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -32,10 +34,10 @@ pub struct Region {
     pub t: f32, pub m: f32, /** 0 spring, 1 summer, 2 autumn */ pub season: usize, pub pal: [V3; 13], pub trees: f32, pub grass: f32, pub feature: usize, axis: f64,
 }
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Kind { Empty, Landmark, Doors, Gifts, Figure, Riddle, Chimes, Odd, Map, Sundial, Camp, Hum, Vignette, Works, Geyser, Ruin }
+/// What a place is for. Landmark and Town, 1 and 2, are drawn from miles off.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Kind { Empty, Landmark, Town, Farm, Mill, Quarry, Beacon, Shrine, Graves, Sky, Vault, Ruin, Relic, Camp, Table, Geyser }
 use Kind::*;
-const DECK: [Kind; 16] = [Landmark, Doors, Gifts, Figure, Riddle, Chimes, Odd, Map, Sundial, Camp, Works, Vignette, Ruin, Ruin, Hum, Empty];
 
 #[derive(Clone, Copy)]
 pub struct Site { pub x: f64, pub z: f64, pub base: f32, pub r: f32, pub kind: Kind, pub sub: usize, pub seed: u32 }
@@ -50,13 +52,14 @@ pub struct Point { pub h: f32, pub g: Ground, pub edge: f32, pub level: f32, pub
 /// What the ground is made of there.
 pub struct Cover { pub grass: V3, pub rock: V3, pub loose: V3, pub bare: f32, pub sand: f32, pub snow: f32, pub floor: f32, pub wet: f32, pub turf: f32, pub strata: f32 }
 
-pub struct World { pub seed: u32, regions: HashMap<(i32, i32), Rc<Region>>, sites: HashMap<(i32, i32), Site>, nodes: HashMap<(i32, i32), Node>, floors: HashMap<(i32, i32), (f64, f64, f32, bool)> }
+pub struct World { pub seed: u32, pub laws: Laws, domains: HashMap<(i32, i32), Rc<Domain>>, regions: HashMap<(i32, i32), Rc<Region>>, sites: HashMap<(i32, i32), Site>, nodes: HashMap<(i32, i32), Node>, floors: HashMap<(i32, i32), (f64, f64, f32, bool)> }
 
 /// The six neighbours in a staggered grid, so rivers have no square corners to turn.
 fn sides(j: i32) -> [(i32, i32); 6] { let o = j.rem_euclid(2); [(1, 0), (-1, 0), (o - 1, 1), (o, 1), (o - 1, -1), (o, -1)] }
 
 impl World {
-    pub fn new(seed: u32) -> Self { World { seed, regions: HashMap::new(), sites: HashMap::new(), nodes: HashMap::new(), floors: HashMap::new() } }
+    pub fn new(seed: u32) -> Self { World::rolled(seed, &[-1.; 8]) }
+    pub fn rolled(seed: u32, set: &[f32; 8]) -> Self { World { seed, laws: Laws::new(seed, set), domains: HashMap::new(), regions: HashMap::new(), sites: HashMap::new(), nodes: HashMap::new(), floors: HashMap::new() } }
 
     pub fn region(&mut self, i: i32, j: i32) -> Rc<Region> {
         if let Some(r) = self.regions.get(&(i, j)) { return r.clone(); }
@@ -65,10 +68,10 @@ impl World {
         let home = i == 0 && j == 0;
         let k = if home { 0. } else { 0.3 };
         let shift = hash(self.seed, i.div_euclid(5), j.div_euclid(5), 12) as i64 >> 3;
-        let mut form = (i as i64 * 3 + j as i64 * 5 + shift).rem_euclid(FORMS as i64) as usize; // neighbours always differ
-        match (i, j) { (0, 0) => form = 0, (0, -1) => form = 1, (1, 0) => form = 4, (-1, 0) => form = 6, (0, 1) => form = 2, _ => {} }
+        let mut form = self.laws.forms[(i as i64 * 3 + j as i64 * 5 + shift).rem_euclid(FORMS as i64) as usize];
+        if home && matches!(form, 1 | 3 | 7 | 8) { form = 0; } // begin somewhere you can stand and look about
         let c = &LAND[form];
-        let (t, m) = (g.r(c.t.0, c.t.1), g.r(c.m.0, c.m.1));
+        let (t, m) = ((g.r(c.t.0, c.t.1) + 0.34 * (self.laws.warmth - 0.5)).clamp(0.12, 1.), (g.r(c.m.0, c.m.1) + 0.4 * (self.laws.wet - 0.5)).clamp(0., 1.));
         let season = if t > 0.68 { 1 } else { *g.pick(&[0, 1, 1, 2]) };
         let v = |g: &mut Rng, h: u32, q: f32| { let c = hex(h); let k = g.r(1. - q, 1. + q); let w = g.r(-0.04, 0.04); [c[0] * k * (1. + w), c[1] * k, c[2] * k * (1. - w)] };
         let grass = |m: f32| { // straw, sage, meadow, moss, tundra
@@ -86,7 +89,7 @@ impl World {
             v(&mut g, leaf, 0.1), v(&mut g, leaf2, 0.1), hex(0x5e4a3a), hex(flower), hex(if t > 0.68 { 0x2f6fae } else { 0x3a74b4 }), hex(haze), hex(0xfff1dc), hex(if m < 0.3 { 0x3f6b62 } else { 0x1f4a50 })];
         let trees = g.r(c.trees.0, c.trees.1);
         let reg = Rc::new(Region { cell: (i, j), seed, form, t, m, season, pal, x: (i as f64 + g.r(-k, k) as f64) * REGION, z: (j as f64 + g.r(-k, k) as f64) * REGION,
-            amp: g.r(0.8, 1.2), trees: if home { 0.5 } else { trees }, grass: smooth(0.03, 0.4, m) * g.r(0.75, 1.), feature: if home { 0 } else { *g.pick(&[0, 0, 0, 1, 2, 3, 4, 5]) }, axis: g.r(0., 3.14) as f64 });
+            amp: g.r(0.8, 1.2), trees: if home { 0.5 } else { trees }, grass: smooth(0.03, 0.4, m) * g.r(0.75, 1.), feature: if home { 0 } else if g.yes(0.25) { *g.pick(&[1, 4]) } else if g.f() * 1.1 < self.laws.strange - 0.35 { 2 } else { 0 }, axis: g.r(0., 3.14) as f64 });
         if self.regions.len() > 3000 { self.regions.clear(); }
         self.regions.insert((i, j), reg.clone());
         reg
@@ -116,7 +119,10 @@ impl World {
     }
 
     /// Bare geology of one kind of country, before water has been at it.
-    fn shape(&self, r: &Region, x: f64, z: f64) -> f32 {
+    fn shape(&self, r: &Region, x: f64, z: f64) -> f32 { self.lawful(self.raise(r, x, z)) }
+    /// The same land in a taller or flatter world, with the sea in or out.
+    fn lawful(&self, h: f32) -> f32 { (if h > 20. { 20. + (h - 20.) * self.laws.tall() } else { h }) - self.laws.flood() }
+    fn raise(&self, r: &Region, x: f64, z: f64) -> f32 {
         let s = self.seed; let a = r.amp;
         let n = |k: u32, d: f64| noise(s ^ (100 + k), x / d, z / d);
         let f = |k: u32, d: f64, o: u32| fbm(s ^ (200 + k), x / d, z / d, o);
@@ -137,7 +143,7 @@ impl World {
         }
     }
     /// The height rivers think they are flowing over. Only canyon country hides a much lower floor.
-    fn floor(&self, r: &Region, x: f64, z: f64) -> f32 { if r.form == 5 { 34. + 24. * fbm(self.seed ^ 211, x / 700., z / 700., 2) } else if r.form == 6 { 9. + 12. * noise(self.seed ^ 115, x / 420., z / 420.) } else { self.shape(r, x, z) } }
+    fn floor(&self, r: &Region, x: f64, z: f64) -> f32 { if r.form == 5 { self.lawful(34. + 24. * fbm(self.seed ^ 211, x / 700., z / 700., 2)) } else if r.form == 6 { self.lawful(9. + 12. * noise(self.seed ^ 115, x / 420., z / 420.)) } else { self.shape(r, x, z) } }
 
     fn spot(&mut self, i: i32, j: i32) -> (f64, f64, f32, bool) {
         if let Some(n) = self.floors.get(&(i, j)) { return *n; }
@@ -236,6 +242,13 @@ impl World {
         dh
     }
 
+    /// Hard beds stand out as cliffs with ledges between them, wherever a hillside is steep enough to show them. They come and go along the hill, so there is always a way round.
+    fn terrace(&self, x: f64, z: f64, h: f32, k: f32) -> f32 {
+        let here = smooth(-0.12, 0.2, noise(self.seed ^ 27, x / 130., z / 130.) + (self.laws.cliffs - 0.5) * 0.5); if here <= 0. { return h; }
+        let bed = 15. + 6. * noise(self.seed ^ 28, x / 900., z / 900.); let q = h / bed + 1.6 * noise(self.seed ^ 29, x / 420., z / 420.); let f = q.floor();
+        h + ((f + smooth(0.34, 0.66, q - f) * 0.86 + 0.14 * (q - f)) - q) * bed * k.min(0.85) * here
+    }
+
     /// Height without sites. `finest` skips detail smaller than the caller can show.
     fn raw(&mut self, x: f64, z: f64, finest: f32) -> Point {
         let g = self.ground(x, z);
@@ -246,6 +259,7 @@ impl World {
         let strength = g.land(|c| c.wear); let slope = gx.hypot(gz);
         if strength > 0.05 && h > -8. { h += self.wear(x, z, gx, gz, strength, g.land(|c| c.span), finest) * smooth(-4., 6., h); }
         if finest < 40. { h += 0.7 * fbm(self.seed ^ 20, x / 23., z / 23., 2) + 5. * smooth(0.5, 1.2, slope) * (0.4 - noise(self.seed ^ 21, x / 31., z / 31.).abs()); }
+        let steps = self.laws.cliffs * smooth(0.3, 0.75, slope) * smooth(3., 14., h); if steps > 0.05 { h = self.terrace(x, z, h, steps); }
         let vw = g.land(|c| c.valley); let canyon: f32 = g.sum(|r| (r.form == 5) as u32 as f32);
         let (l, d, flow, deep, pan) = self.water(x, z);
         let (mut level, mut rim, mut bank) = (0f32, -99f32, 9e3f32);
@@ -265,31 +279,39 @@ impl World {
         Point { h, g, edge: 999., level, rim, bank, flow, pan: if d < 30. { pan * smooth(26., 6., d) } else { 0. }, temp }
     }
 
-    /// Every 4x4 block of cells deals the whole deck, so nothing is ever far away and nothing comes twice in a row.
+    /// The people who hold the land round a cell, and what they have made of it.
+    pub fn domain(&mut self, i: i32, j: i32) -> Rc<Domain> {
+        let id = (i.div_euclid(people::SPAN), j.div_euclid(people::SPAN));
+        if let Some(d) = self.domains.get(&id) { return d.clone(); }
+        let d = Rc::new(people::settle(self, id));
+        if self.domains.len() > 600 { self.domains.clear(); }
+        self.domains.insert(id, d.clone());
+        d
+    }
+    /// A look at a cell before anyone has built there: height, how rough, metres to water, moisture, form.
+    pub fn survey(&mut self, i: i32, j: i32) -> people::Lie {
+        let (x, z) = (i as f64 * CELL, j as f64 * CELL); let p = self.raw(x, z, 30.);
+        let q = 42.; let rough: f32 = [(q, 0.), (-q, 0.), (0., q), (0., -q)].iter().map(|(a, b)| (self.raw(x + a, z + b, 30.).h - p.h).abs()).sum::<f32>() / 4.;
+        people::Lie { h: p.h, rough, bank: p.bank, still: p.flow == [0.; 2], m: p.g.sum(|r| r.m), t: p.temp, trees: p.g.sum(|r| r.trees), form: p.g.w[0].0.form, dry: p.h > p.level + 0.5 && p.h > 0.5 }
+    }
+
     pub fn site(&mut self, i: i32, j: i32) -> Site {
         if let Some(s) = self.sites.get(&(i, j)) { return *s; }
         let seed = hash(self.seed, i, j, 21);
         let mut g = Rng::new(seed);
-        let (bi, bj) = (i.div_euclid(4), j.div_euclid(4));
-        let mut deck = DECK;
-        Rng::new(hash(self.seed, bi, bj, 22)).shuffle(&mut deck);
-        let mut kind = deck[(j.rem_euclid(4) * 4 + i.rem_euclid(4)) as usize];
-        let bs = hash(self.seed, bi.div_euclid(3), bj.div_euclid(3), 23) as i64;
-        let mut sub = if kind == Landmark { (bi as i64 * 2 + bj as i64 * 5 + bs).rem_euclid(9) as usize } else { g.u() as usize >> 4 };
-        if kind == Landmark && g.yes(0.6) { sub = 9; }
-        match (i, j) { (0, 0) => kind = Gifts, (1, -1) => { kind = Landmark; sub = (hash(self.seed, 0, 0, 24) % 3) as usize; } (0, -1) => kind = Camp, (1, 0) => kind = Works, (-1, 0) => kind = Ruin, (-1, -1) => kind = Figure, (0, 1) => kind = Odd, _ => {} }
+        let mut kind = self.domain(i, j).kind(i, j); let sub = g.u() as usize >> 4;
         if kind == Ruin && self.ground(i as f64 * CELL, j as f64 * CELL).w[0].0.form == 8 { kind = Geyser; } // hot ground
-        let r = match kind { Landmark => 24., Figure => 19., Empty => 5., Vignette => 8., Riddle | Odd | Chimes => 14., Works => 20., Ruin => 15., Doors => 11., _ => 12. };
-        // Of a few places nearby, whoever built it chose the flattest dry one.
-        let mut best = (f32::MAX, 0., 0., 0.);
-        for _ in 0..7 {
-            let (x, z) = ((i as f64 + g.r(-0.27, 0.27) as f64) * CELL, (j as f64 + g.r(-0.27, 0.27) as f64) * CELL);
+        let r = match kind { Town => 46., Landmark => 27., Relic => 20., Empty => 5., Farm => 21., Mill => 22., Quarry => 17., Sky => 15., Ruin => 17., Shrine | Vault => 14., Beacon | Graves => 12., Camp => 9., _ => 11. };
+        // Of a few places nearby, whoever built it chose the flattest dry one. A beacon wants height, a mill wants water.
+        let mut best = (f32::MAX, 0., 0., 0.); let far = if kind == Town { 0.18 } else { 0.27 };
+        for _ in 0..if kind == Empty { 1 } else if kind == Town { 12 } else { 8 } {
+            let (x, z) = ((i as f64 + g.r(-far, far) as f64) * CELL, (j as f64 + g.r(-far, far) as f64) * CELL);
             let p = self.raw(x, z, 30.); let q = r as f64 * 0.8;
-            let rough: f32 = [(q, 0.), (-q, 0.), (0., q), (0., -q)].iter().map(|(a, b)| (self.raw(x + a, z + b, 30.).h - p.h).abs()).sum();
-            let bad = rough + if p.h < p.level + 1.5 || p.h < 1.5 { 200. } else { 0. } + smooth(r + 6., 0., p.bank) * 60. - if kind == Landmark { p.h * 0.05 } else { 0. };
-            if bad < best.0 { best = (bad, x, z, p.h.max(p.level + 1.2).max(1.6)); }
+            let around: Vec<f32> = [(q, 0.), (-q, 0.), (0., q), (0., -q)].iter().map(|(a, b)| self.raw(x + a, z + b, 30.).h).collect(); let rough: f32 = around.iter().map(|h| (h - p.h).abs()).sum();
+            let bad = rough + if p.h < p.level + 1.5 || p.h < 1.5 { 200. } else { 0. } + smooth(r + 6., 0., p.bank) * 60. - match kind { Beacon | Landmark => p.h * 0.6, Mill => smooth(120., 20., p.bank) * 25., _ => 0. };
+            if bad < best.0 { let mean = (around.iter().sum::<f32>() + p.h) / 5.; best = (bad, x, z, mix(p.h, mean, 0.5).max(p.level + 1.2).max(1.6)); }
         }
-        let s = Site { x: best.1, z: best.2, base: best.3 + if kind == Landmark { 4. } else { 0. }, r, kind, sub, seed };
+        let s = Site { x: best.1, z: best.2, base: best.3, r, kind, sub, seed };
         if self.sites.len() > 8000 { self.sites.clear(); }
         self.sites.insert((i, j), s);
         s
@@ -312,7 +334,7 @@ impl World {
     pub fn full(&mut self, x: f64, z: f64) -> (f32, Ground, f32) { let p = self.point(x, z, 0.); (p.h, p.g, p.edge) }
     pub fn height(&mut self, x: f64, z: f64) -> f32 { self.point(x, z, 0.).h }
 
-    /// Distance to the nearest worn path. Paths join neighbouring sites.
+    /// Distance to the nearest road. Every place has one to its town, and towns to each other.
     pub fn path(&mut self, x: f64, z: f64) -> f32 {
         let s = self.seed;
         let qx = x + 14. * noise(s ^ 31, x / 48., z / 48.) as f64;
@@ -322,8 +344,7 @@ impl World {
         for a in -1..=1 { for b in -1..=1 {
             let (i, j) = (i.wrapping_add(a), j.wrapping_add(b));
             let p = self.site(i, j);
-            for (k, (di, dj)) in [(1, 0), (0, 1)].into_iter().enumerate() {
-                if hash(s, i, j, 33 + k as u32) % 10 > 4 { continue; }
+            for (di, dj) in people::roads(self, i, j) {
                 let q = self.site(i.wrapping_add(di), j.wrapping_add(dj));
                 let (ux, uz) = (q.x - p.x, q.z - p.z);
                 let t = (((qx - p.x) * ux + (qz - p.z) * uz) / (ux * ux + uz * uz)).clamp(0., 1.);
@@ -344,6 +365,12 @@ impl World {
         let t = p.g.sum(|r| r.trees); let river = smooth(60., 8., p.bank) * 0.45 * smooth(0.02, 0.2, p.g.sum(|r| r.m));
         ((t * smooth(0.36 - t * 0.75, 0.62 - t * 0.6, c + 0.12) + river).min(1.)) * smooth(0.13, 0.24, p.temp) * smooth(0.7, 0.84, ny) * smooth(p.level + 0.5, p.level + 1.4, p.h)
     }
+    /// The colour of the rock at a height, and how plainly its beds show.
+    pub fn stone(&self, g: &Ground, x: f64, z: f64, y: f32) -> (V3, f32) {
+        let s = self.seed; let layers: f32 = g.sum(|r| [0.25, 0.2, 1., 0.3, 0.45, 1., 0.2, 0., 0.15, 0.15, 1., 0.2][r.form]); let rock = Self::blend(g, 3); if layers <= 0.12 { return (rock, layers); }
+        let y = y as f64 + 4. * noise(s ^ 43, x / 220., z / 220.) as f64; let b = noise(s ^ 44, y / 7.5, 0.5) + 0.5 * noise(s ^ 45, y / 2.6, 0.5); // beds of different stone, seen edge on
+        (lerp(rock, if b > 0. { mul(lerp(rock, hex(0xe8d3b4), 0.5), 1.05) } else { mul(rock, 0.62) }, (b.abs() * 1.3).min(0.85) * layers), layers)
+    }
     pub fn surface(&mut self, x: f64, z: f64, p: &Point, ny: f32) -> Cover {
         let s = self.seed; let g = &p.g;
         let n = fbm(s ^ 41, x / 70., z / 70., 3); let n2 = noise(s ^ 42, x / 380., z / 380.);
@@ -360,12 +387,7 @@ impl World {
         if g.w[0].0.form == 8 { bare = bare.max(smooth(-0.1, 0.35, n) * 0.9 * g.w[0].1); }
         let snow = smooth(0.155, 0.075, p.temp + 0.05 * n) * smooth(0.5, 0.72, ny);
         let floor = self.woods(x, z, p, ny) * smooth(0.15, 0.4, m);
-        let layers: f32 = g.sum(|r| [0.1, 0.12, 1., 0.3, 0.35, 1., 0.1, 0., 0.15, 0.05, 1., 0.12][r.form]);
-        let mut rock = Self::blend(g, 3);
-        if layers > 0.2 { // beds of different stone, seen edge on
-            let y = p.h as f64 + 4. * noise(s ^ 43, x / 220., z / 220.) as f64; let b = noise(s ^ 44, y / 7.5, 0.5) + 0.5 * noise(s ^ 45, y / 2.6, 0.5);
-            rock = lerp(rock, if b > 0. { mul(lerp(rock, hex(0xe8d3b4), 0.5), 1.05) } else { mul(rock, 0.62) }, (b.abs() * 1.3).min(0.85) * layers);
-        }
+        let (rock, layers) = self.stone(g, x, z, p.h);
         let turf = turf0 * (1. - worn) * (1. - snow) * (1. - sand) * (1. - 0.7 * stand / 0.4) * smooth(0.72, 0.86, ny) * (1. - 0.8 * bare) * (1. - 0.55 * floor);
         let mut loose = lerp(Self::blend(g, 2), Self::blend(g, 4), smooth(0.2, 0.7, sand)); if p.pan > 0.3 { loose = lerp(loose, [0.72, 0.68, 0.62], p.pan); }
         Cover { grass, rock, loose, bare, sand, snow, floor, wet: smooth(7., 0., p.bank).max(smooth(p.level + 0.8, p.level + 0.1, p.h)), turf, strata: layers }

@@ -8,7 +8,7 @@ document.body.classList.toggle('touch', touch);
 const cv = $('view'), R = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' });
 let ratio = min(devicePixelRatio || 1, touch ? 1 : 1.35);
 R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.info.autoReset = false;
-const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, .12, 9000);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 1, .07, 9000);
 cam.rotation.order = 'YXZ'; scene.add(cam);
 const SPAN = [26, 105, 620], lamps = SPAN.map((r, i) => { const l = new THREE.DirectionalLight(0xffffff, 1); l.castShadow = true; l.shadow.mapSize.set(2048, 2048); l.shadow.autoUpdate = false; Object.assign(l.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: i === 2 ? 3000 : 900 }); scene.add(l, l.target); return l; });
 scene.add(sky, Air.o);
@@ -43,7 +43,7 @@ function survey() {
   roots.forEach(([x, z]) => show(T, x, z));
   for (const [k, n] of nodes) { if (n.g) n.g.visible = up.has(k); if (!seen.has(k) && !up.has(k) && !n.busy) { fell(n); nodes.delete(k); } }
 }
-function fell(n) { if (!n.g) return; drop(n.g); n.g.traverse(o => { if (o.isInstancedMesh) o.dispose(); else o.geometry?.dispose(); }); for (const s of n.uses || []) s.uses--; n.g = null; if (n.l === 0) trunkDue = true; }
+function fell(n) { if (!n.g) return; n.blocks?.forEach(softly); n.blocks = null; drop(n.g); n.g.traverse(o => { if (o.isInstancedMesh) o.dispose(); else o.geometry?.dispose(); }); for (const s of n.uses || []) s.uses--; n.g = null; if (n.l === 0) trunkDue = true; }
 let surveyT = 0;
 function stream(now) { if (now || time > surveyT) { surveyT = time + .25; survey(); } while (want.length && inflight < Gen.size() * 2) load(want.shift()); }
 async function load({ l, x, z, k }) {
@@ -53,7 +53,7 @@ async function load({ l, x, z, k }) {
   g.setAttribute('position', new THREE.BufferAttribute(r.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(r.nor, 3)); at('aG', g, 0, ib, true); at('aR', g, 4, ib, true); at('aM', g, 8, ib, true); at('aL', g, 12, ib, true); g.setIndex(new THREE.BufferAttribute(r.idx, 1)); g.computeBoundingSphere();
   const grp = new THREE.Group(), m = new THREE.Mesh(g, M.land); m.receiveShadow = l < 4; m.castShadow = l < 4; grp.add(m);
   if (r.widx.length) { const w = new THREE.BufferGeometry(), b = new THREE.InterleavedBuffer(r.water, 6); w.setAttribute('position', new THREE.InterleavedBufferAttribute(b, 3, 0)); w.setAttribute('aD', new THREE.InterleavedBufferAttribute(b, 3, 3)); w.setIndex(new THREE.BufferAttribute(r.widx, 1)); w.computeBoundingSphere(); const q = new THREE.Mesh(w, waterMat); q.renderOrder = 2; grp.add(q); }
-  n.plants = r.plants; grp.visible = false; put(grp, x * s, 0, z * s); n.g = grp; surveyT = 0; plant(n); if (l === 0) trunkDue = true;
+  if (r.blocks.length) { n.blocks = blockGroup(r.blocks, l ? 96 : 32); for (const b of n.blocks) { b.mesh.castShadow = l === 0; b.at = [x * s, 0, z * s]; b.rock = true; grp.add(b.mesh); } } n.plants = r.plants; grp.visible = false; put(grp, x * s, 0, z * s); n.g = grp; surveyT = 0; plant(n); if (l === 0) trunkDue = true;
 }
 /* Plants belong to the square they stand on: real trees up close, their portraits beyond. */
 function kindOf(i, j, slot) { const k = `${i},${j},${slot}`; let s = kinds.get(k); if (!s) { kinds.set(k, s = { uses: 0, k, slot }); s.ready = Gen.ask('species', i, j, slot).then(r => { s.geo = geomLeaf(r.mesh); s.r = r.radius; s.top = s.geo.boundingBox.max.y; return s; }); } return s; }
@@ -81,12 +81,33 @@ const groundC = (x, z) => hp(round(x / 2) * 2, round(z / 2) * 2);
 /** Ground or water surface, whichever is higher. */
 const surf = (x, z) => max(groundH(x, z), Gen.water(x, z));
 
+/* ---- What is solid. Blocks near the walker are handed to the climber's world, and taken back as they fall behind. ---- */
+const softly = b => { if (b.boxes) { ground.take(b.boxes); b.boxes = null; } b.geo.forEach(g => g.dispose()); };
+const reach = b => hypot(max(b.at[0] + b.lo[0] - me.x, 0, me.x - b.at[0] - b.hi[0]), max(b.at[2] + b.lo[2] - me.z, 0, me.z - b.at[2] - b.hi[2]));
+function harden(b) {
+  const a = b.a, o = []; for (let i = 0; i < a.length; i += 12) { const how = floor(a[i + 7] % 512 / 128); if (!how) continue; let hx = a[i + 4], hy = a[i + 5], hz = a[i + 6]; const t = a[i + 3], ax = floor(a[i + 7] % 128 / 32); if (abs(t) > .5 && ax === 0) { const c = abs(cos(t)), s = abs(sin(t)); [hx, hz] = [(hx * c + hz * s) * .86, (hx * s + hz * c) * .86]; } else if (ax && abs(t) > .3) hy = max(hy, min(hx, hz, .42) * sin(abs(t)) * .9); const x = b.at[0] + a[i], y = b.at[1] + a[i + 1], z = b.at[2] + a[i + 2]; o.push(x - hx, y - hy, z - hz, x + hx, y + hy, z + hz, how); }
+  b.boxes = ground.add6(new Float64Array(o));
+}
+let settleT = 0; const SOLID = 34, SOFT = 60;
+/** Chooses how much of each square of blocks to draw, and which are close enough to matter to a body. */
+function settle(now) {
+  if (!now && time < settleT) return; settleT = time + .2; let budget = now ? 999 : 2; const lamps_ = [];
+  const each = (b, shown) => { const d = reach(b); if (shown) { const k = d < (b.rock ? 26 : 38) ? 0 : 1; b.mesh.geometry = b.geo[k]; b.geo[k].instanceCount = b.rock || d < 60 ? b.all : d < 210 ? max(b.some, 1) : max(b.few, 1); if (!b.rock) b.mesh.castShadow = d < 420; }
+    if (!b.boxes && d < SOLID && budget > 0) { budget--; harden(b); } else if (b.boxes && d > SOFT) { ground.take(b.boxes); b.boxes = null; } };
+  for (const n of nodes.values()) if (n.blocks && n.l === 0) for (const b of n.blocks) each(b, n.g?.visible); else if (n.blocks) for (const b of n.blocks) { b.mesh.geometry = b.geo[1]; }
+  for (const s of sites.values()) { if (!s.blocks) continue; for (const b of s.blocks) each(b, true); const near = hypot(s.x - me.x, s.z - me.z) < s.r + 30; if (near) for (const l of s.lights) { const d = hypot(l[0] - me.x, l[1] - me.y, l[2] - me.z); if (d < 26 && !l.off) lamps_.push([d, l]); }
+    if (!!s.stone !== near) { if (near) s.stone = ground.add6(s.sol); else { ground.take(s.stone); s.stone = null; } } if (s.doorAt && !s.doorBox && near && !s.done) s.doorBox = ground.add6(new Float64Array([...s.doorAt, 3])); if (s.doorBox && s.done) { ground.take(s.doorBox); s.doorBox = null; } }
+  lamps_.sort((a, b) => a[0] - b[0]); for (let i = 0; i < 6; i++) { const l = lamps_[i]?.[1]; lit6[i] = l || null; }
+}
+const lit6 = Array(6).fill(null);
+function lampLight() { for (let i = 0; i < 6; i++) { const l = lit6[i], v = U.uLp.value[i]; if (!l) { v.w = 0; continue; } const d = hypot(l[0] - me.x, l[2] - me.z); v.set(l[0] - org.x, l[1], l[2] - org.z, l[4] * smooth(26, 17, d)); const f = l[5] * (1 + .12 * sin(time * 9 + i * 2) * sin(time * 5.3 + i)); U.uLc.value[i].setRGB(l[3][0] * f, l[3][1] * f, l[3][2] * f); } }
+
 /* ---- Sites ---- */
 const sites = new Map(), opened = new Set(); let siteBusy = 0;
 function siteStream() {
   const ci = round(me.x / CELL), cj = round(me.z / CELL);
-  for (const [k, s] of sites) if (hypot(s.i - me.x / CELL, s.j - me.z / CELL) > (s.kind === 'Landmark' ? 9 : 3.4)) { if (s.grp) killSite(s); sites.delete(k); }
-  for (let r = 0; r <= 8 && siteBusy < 2; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (max(abs(i), abs(j)) !== r || siteBusy > 1 || hypot(i, j) > 8) continue; const a = ci + i, b = cj + j, k = a + ',' + b; if (sites.has(k)) continue; if (r > 2 && known.get(k) === 0) continue; const kd = Gen.kind(a, b); known.set(k, kd === 1 ? 1 : 0); if (!kd || (r > 2 && kd !== 1)) continue; loadSite(a, b, k); }
+  for (const [k, s] of sites) if (hypot(s.i - me.x / CELL, s.j - me.z / CELL) > (s.kind === 'Landmark' || s.kind === 'Town' ? 9 : 3.4)) { if (s.grp) killSite(s); sites.delete(k); }
+  for (let r = 0; r <= 8 && siteBusy < 2; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (max(abs(i), abs(j)) !== r || siteBusy > 1 || hypot(i, j) > 8) continue; const a = ci + i, b = cj + j, k = a + ',' + b; if (sites.has(k)) continue; if (r > 2 && known.get(k) === 0) continue; const kd = Gen.kind(a, b); known.set(k, kd === 1 || kd === 2 ? 1 : 0); if (!kd || (r > 2 && kd !== 1 && kd !== 2)) continue; loadSite(a, b, k); }
   if (known.size > 4000) known.clear();
 }
 const known = new Map();
@@ -95,24 +116,27 @@ async function loadSite(i, j, k) {
   if (e !== epoch || sites.get(k) !== s) return;
   Object.assign(s, r.json, { wait: false, done: opened.has(k), key: k, t: 0 });
   const grp = put(new THREE.Group(), s.x, s.y, s.z); s.grp = grp; s.named = {};
-  for (const p of s.parts) { const g = geom7(r.mesh.slice(p.o * 7, (p.o + p.c) * 7)); let mat = ['wall', 'rubble', 'run', 'legs', 'spring', 'arch', 'tower', 'vault'].includes(p.n) ? M.wall : M.thing; if (p.n === 'portal') mat = portalMat(s.doors[(s.named.portal || []).length]);
+  for (const p of s.parts) { const g = geom7(r.mesh.slice(p.o * 7, (p.o + p.c) * 7)); let mat = ['run', 'legs', 'spring', 'vault', 'dial'].includes(p.n) ? M.wall : M.thing;
     if (p.n === 'stream') { const n = g.attributes.position.count, d = new Float32Array(n * 3); for (let q = 0; q < n; q++) { d[q * 3] = .7; d[q * 3 + 1] = sin(p.ry); d[q * 3 + 2] = cos(p.ry); } g.setAttribute('aD', new THREE.BufferAttribute(d, 3)); mat = waterMat; }
-    const m = new THREE.Mesh(g, mat); m.position.set(...p.p); m.rotation.y = p.ry; m.castShadow = !['portal', 'flame', 'veil', 'stream'].includes(p.n); m.receiveShadow = true; m.userData.p = p; grp.add(m); (s.named[p.n] ||= []).push(m); }
+    const m = new THREE.Mesh(g, mat); m.position.set(...p.p); m.rotation.y = p.ry; m.castShadow = !['flame', 'stream'].includes(p.n); m.receiveShadow = true; m.userData.p = p; grp.add(m); (s.named[p.n] ||= []).push(m); }
   for (const h of s.hots) { h.site = s; h.x = s.x + h.p[0]; h.z = s.z + h.p[2]; h.y = s.y + h.p[1]; }
-  s.sol = s.solids.map(q => ({ box: q[0], x: s.x + q[1], z: s.z + q[2], a: q[3], b: q[4], ry: q[5], y0: s.y + q[6], y1: s.y + q[7] }));
+  s.blocks = blockGroup(r.blocks); for (const b of s.blocks) { b.at = [s.x, s.y, s.z]; grp.add(b.mesh); }
+  // parts that are not blocks are upright boxes, or cylinders made of three
+  const o = []; for (const q of s.solids) { const [box, x, z, a, b, ry, y0, y1] = q, c = abs(cos(ry)), n = abs(sin(ry)); for (const [i, j] of box ? [[a * c + b * n, a * n + b * c]] : [[a * .95, a * .38], [a * .72, a * .72], [a * .38, a * .95]]) o.push(s.x + x - i, s.y + y0, s.z + z - j, s.x + x + i, s.y + y1, s.z + z + j, 1); } s.sol = new Float64Array(o);
+  s.lights = []; const L = (x, y, z, c, r, k) => s.lights.push([s.x + x, s.y + y, s.z + z, c, r, k]); for (let i = 0; i < r.blocks.length; i += 12) if (r.blocks[i + 11] >= 1 && r.blocks[i + 7] % 32 === 9) { const b = r.blocks; L(b[i], b[i + 1] + .15, b[i + 2], [b[i + 8], b[i + 9], b[i + 10]], 8, 1.5); } for (const m of s.named.flame || []) L(m.position.x, m.position.y + .7, m.position.z, [1, .42, .12], 13, 3.4); if (s.maker) L(0, 3, 0, s.maker, 12, 1.1);
+  s.doorAt = s.door && [s.x + s.door[0], s.y + s.door[1], s.z + s.door[2], s.x + s.door[3], s.y + s.door[4], s.z + s.door[5]];
+  s.people = []; for (const [x, z, ry, sd, lines] of s.folk) creature(9, sd).then(([g]) => { if (!s.grp) return; const m = new THREE.Mesh(g, M.thing); m.castShadow = m.receiveShadow = true; m.position.set(x, 0, z); m.rotation.y = ry; grp.add(m); s.people.push({ m, ry }); const h = { act: 'talk', label: 'Talk', r: 3.4, d: lines, site: s, x: s.x + x, y: s.y + 1.3, z: s.z + z, p: [x, 1.3, z] }; s.hots.push(h); });
   setup(s);
 }
-function killSite(s) { s.grp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); drop(s.grp); }
+function killSite(s) { s.blocks?.forEach(softly); if (s.stone) ground.take(s.stone); if (s.doorBox) ground.take(s.doorBox); s.stone = s.doorBox = s.blocks = null; s.grp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); drop(s.grp); s.grp = null; }
 function setup(s) {
   const n = s.named;
-  if (s.kind === 'Odd' && s.odd === 2) n.odd[0].castShadow = false;
-  if (s.kind === 'Riddle') n.veil.forEach(v => { v.visible = false; });
-  if (s.kind === 'Landmark' && s.sub === 5) { const g = new THREE.CylinderGeometry(.5, 11, 150, 16, 1, true); g.translate(0, -75, 0); g.rotateX(-PI / 2); s.beam = new THREE.Mesh(g, beamMat(0xffe9b0, .3)); s.beam.position.copy(n.lamp[0].position); s.beam.scale.z = -1; s.grp.add(s.beam); }
   if (s.kind === 'Geyser') { s.jets = s.vents.map(v => { const m = plume(26, 1.2, 0xffffff); m.position.set(v[0], 0, v[1]); s.grp.add(m); return m; }); }
-  if (s.flame === undefined && n.flame) { s.smoke = plume(16, .5, 0x9a9690); s.smoke.position.set(0, 1, 0); s.grp.add(s.smoke); }
+  s.stacks = s.smokes.slice(0, 5).map(q => { const m = plume(12, .35, 0x8f8b86); m.position.set(...q); s.grp.add(m); return m; }); if (s.lock) startLock(s); if (s.light) startLight(s); if (s.words) startWords(s);
+  if (n.flame) { s.smoke = plume(16, .5, 0x9a9690); s.smoke.position.set(n.flame[0].position.x, n.flame[0].position.y + .8, n.flame[0].position.z); s.grp.add(s.smoke); }
   if (s.done) finishLook(s);
 }
-function finishLook(s) { const n = s.named; for (const p of ['mound', 'hum']) n[p]?.forEach(m => { m.visible = false; }); if (s.kind === 'Riddle') n.veil[s.riddle.way].visible = true; }
+function finishLook(s) { s.named.mound?.forEach(m => { m.visible = false; }); s.lights.forEach(l => { l.off = false; }); }
 /** A column of soft puffs. Set .tick(height, spread, opacity, lean) every frame. */
 function plume(n, w, c) {
   const g = new THREE.BufferGeometry(), p = new Float32Array(n * 3), s = new Float32Array(n * 2), k = Array.from({ length: n }, () => [random(), random() * 6.28, random()]); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('s', new THREE.BufferAttribute(s, 2));

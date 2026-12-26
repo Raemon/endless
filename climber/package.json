@@ -1,0 +1,9 @@
+{
+  "name": "endless-climber",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/endless/walk.ts --bundle --minify --target=es2021 --format=iife --alias:three=./src/three.js --alias:@=./src --banner:js=\"// Built from climber/ by npm run build. Do not edit.\" --outfile=../site/climber.js",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": { "@types/three": "0.160.0", "esbuild": "0.25.0", "typescript": "5.7.3" }
+}

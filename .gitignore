@@ -3,3 +3,4 @@ tests/.cache/
 __pycache__/
 *.png
 *.ppm
+node_modules/

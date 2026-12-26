@@ -1,7 +1,7 @@
 //! Names, inscriptions, letters and tales.
 use crate::noise::{hash, Rng};
-use crate::monument;
-use crate::world::{Kind, Region, Site, World, CELL};
+use crate::people::{Event, Fate, Story};
+use crate::world::{Kind, Region, World};
 
 const FORM: [[&str; 5]; 12] = [
     ["Downs", "Hills", "Vale", "Common", "Wolds"], ["Fells", "Peaks", "Range", "Heights", "Horns"], ["Mesas", "Tables", "Steps", "Red Hills", "Buttes"], ["Sands", "Erg", "Dunes", "Drift", "Waste"],
@@ -29,45 +29,29 @@ pub fn bearing(dx: f64, dz: f64) -> &'static str {
     D[((dz.atan2(dx) / std::f64::consts::FRAC_PI_4).round() as i32).rem_euclid(8) as usize]
 }
 
-pub const MARK: [&str; 9] = ["the stair", "the ring", "the old tree", "the held island", "the sleeper", "the lighthouse", "the chair", "the bell", "the ribs"];
-
-/// What someone would call a place, and one true thing about it.
-pub fn place(s: &Site) -> Option<(String, String)> {
-    let (k, sub) = (s.kind, s.sub);
-    if k == Kind::Landmark && sub >= 9 { return Some(monument::describe(&monument::plan(s.seed))); }
-    let (a, b) = match k {
-        Kind::Landmark => (MARK[sub], ["It goes up and then it stops. Something is kept at the top.", "It frames whatever you walk towards.", "There are shelves of fungus all the way up. They hold a person.", "Someone has tied stepping stones to it.", "It is not dead. Stand in front of it and be polite.", "Nobody keeps it, but it will still show you something if you ask.", "Whoever it belongs to left their books beside it.", "It carries for miles. Everything with ears will look up.", "Walk the whole length of it, inside."][sub]),
-        Kind::Doors => ("some doors", "Each one has a different sky in it. Look before you go through."),
-        Kind::Gifts => ("a row of plinths", "Take one thing. Think about what you would rather not carry."),
-        Kind::Figure => ("some broken lines in the air", "They are not broken. You are standing in the wrong place."),
-        Kind::Riddle => ("three arches", "They do not all tell the truth, but they are fair about it."),
-        Kind::Chimes => ("stones that ring", "The wind plays them. The tune they want is cut into the slab."),
-        Kind::Odd => ("a crowd of little figures", "One of them is not like the rest."),
-        Kind::Map => ("a table with the land on it", "Whoever made it buried something and marked the spot."),
-        Kind::Sundial => ("a needle with a ring of slabs", "It wants a certain hour. You could sit and wait for it."),
-        Kind::Hum => ("something buried and humming", "You will hear it before you see it."),
-        Kind::Geyser => ("steam", "Stand on a vent and count. It throws harder than you would think."),
-        Kind::Works => ("an old waterworks", "One of the channels still runs a wheel, if the gates are set right."),
-        Kind::Ruin => (["a roofless house", "walls, mostly down", "what is left of a tower", "an abandoned farm"][sub % 4], ["Built from the hill it stands on, and going back to it.", "Somebody chose this spot for the view, or the well.", "The door faces away from the weather."][(s.seed >> 7) as usize % 3]),
-        _ => return None,
-    };
-    Some((a.into(), b.into()))
-}
+/// What someone here would call a place, and one true thing about it. Only places worth walking to have names.
+pub fn place(w: &mut World, i: i32, j: i32) -> Option<(String, String)> {
+    let k = w.site(i, j).kind; let d = w.domain(i, j); let t = &d.story.town; Some(match k {
+        Kind::Town => (t.clone(), match d.story.fate { Fate::Living => "They will feed you.", Fate::Fading => "Go before the last of them leaves.", _ => "Nobody lives there now. Mind the stairs." }.into()),
+        Kind::Farm => (format!("a farm of {t}"), "They keep to themselves, but they keep a good well.".into()), Kind::Mill => (format!("the {t} mill"), "The gates have been wrong since the old miller died.".into()), Kind::Quarry => (format!("the {t} quarry"), "It is a good place to learn to climb.".into()),
+        Kind::Beacon => (format!("the {t} beacon"), "Go up. You will see where everything is.".into()), Kind::Shrine => (format!("the spring shrine of {t}"), "People leave things there for other people.".into()), Kind::Graves => (format!("where {t} buries its dead"), "Read the dates.".into()),
+        Kind::Sky => (format!("the sky-house of {t}"), "The door opens to light and nothing else.".into()), Kind::Vault => (format!("the barrow of {}", d.story.hero), "Bring patience.".into()), Kind::Landmark => (format!("the great work of {t}"), "They were proud, and I think they were right to be.".into()),
+        Kind::Table => ("a table with the land on it".into(), "Somebody marked a spot on it, and I never had a spade.".into()), Kind::Relic => ("something the Makers left".into(), "I did not stay after dark.".into()), _ => return None }) }
 
 /// A tale that ends in a true direction to a real place nearby.
 pub fn tale(w: &mut World, i: i32, j: i32, x: f64, z: f64, g: &mut Rng) -> Vec<String> {
     let mut near = vec![];
-    for a in -2..=2 { for b in -2..=2 { if (a, b) != (0, 0) { let s = w.site(i + a, j + b); if let Some(p) = place(&s) { near.push((s, p)); } } } }
+    for a in -2..=2 { for b in -2..=2 { if (a, b) != (0, 0) { let s = w.site(i + a, j + b); if let Some(p) = place(w, i + a, j + b) { near.push((s, p)); } } } }
     g.shuffle(&mut near);
     let open = *g.pick(&[
-        "Sit if you like. The fire does not mind which side of it you are on.",
-        "You are the second one today. The first was also you, I think, but going faster.",
-        "I used to be in a hurry. I left it on a fence post somewhere and never went back for it.",
-        "I am drawing a map of everywhere I have not been. It is going very well.",
-        "I have walked nine years in a straight line. Yesterday I found my own hat.",
-        "I was a surveyor. Then the hills started answering, so I stopped writing them down.",
-        "I only came out to post a letter.",
-        "People ask what is at the end. I tell them soup.",
+        "Sit if you like. There is room, and the wood is dry.",
+        "You came over the rock? I went round. It took me a day longer and I still have my knees.",
+        "I carry letters. Nobody pays me until they arrive, so I do not hurry on the downhills.",
+        "I was born in a town that is not there any more. It makes you look carefully at the ones that are.",
+        "I mend roofs. You can tell everything about a place from its roofs.",
+        "Three days since I spoke to anyone. Forgive me if I go on.",
+        "I am walking to the sea. I have heard it described both ways.",
+        "Good boots, those. The stone here eats them.",
     ]);
     let mut out = vec![open.to_string()];
     for (s, (n, hint)) in near.iter().take(2) {
@@ -80,46 +64,46 @@ pub fn tale(w: &mut World, i: i32, j: i32, x: f64, z: f64, g: &mut Rng) -> Vec<S
 }
 
 pub fn letter(g: &mut Rng) -> String {
-    let n = syll(g);
-    match g.n(12) {
-        0 => format!("Dear {n}, I have moved the hill as you asked. Please check that it is the right one."),
-        1 => format!("{n}, the lake was delivered on Tuesday. There were fish in it that we did not order. We are keeping them."),
-        2 => format!("To whoever opens this: the weather on the other side is better. The company is better on this one. {n}"),
-        3 => format!("Dear {n}, you were right about the moon. I owe you a sandwich."),
-        4 => format!("{n}, stop writing to me. I live next door. Come round."),
-        5 => format!("Notice: the horizon will be closed for repairs. Please walk towards it as usual. By order, {n}."),
-        6 => format!("Dear {n}, I counted the trees again and there is one more than yesterday. It says it is a cousin."),
-        7 => format!("{n}, I waited here until the shadow reached my boots, then until it reached my hat. Then I had lunch."),
-        8 => format!("I have hidden it where the birds turn. Do not tell {n}."),
-        9 => format!("Dear {n}, thank you for the stairs. We do not have an upstairs, but we are very pleased with them."),
-        10 => format!("{n}: left at the big one, right at the other big one. You cannot miss it. I have missed it twice."),
-        _ => format!("Dear {n}, nothing happened today. It was wonderful. I will tell you all about it."),
+    let n = syll(g); let m = syll(g);
+    match g.n(8) {
+        0 => format!("{n}, the well is lower again. If you are coming, come before the heat. {m}"),
+        1 => format!("Dear {n}, the roof held. I take back what I said about your brother. {m}"),
+        2 => format!("{n}: owed, two sacks and a day's work. Paid, one sack. I am not worried. I am only writing it down."),
+        3 => format!("{n}, they have closed the upper road. Go by the shrine and keep left of the scar."),
+        4 => format!("To whoever finds this: I went on ahead. If you see {n}, say I waited until the fire was out."),
+        5 => format!("Dear {n}, your sister has the blue room now. We kept your chair."),
+        6 => format!("{n}, I have found another of those things, with the sides. It was warm. I have put it back."),
+        _ => format!("{n}, nothing to report. The lambs are well. It rained. I thought you would like to know it is all still here. {m}"),
     }
 }
+/// Something written down and left in a house, by someone living through the town's story.
+pub fn note(s: &Story, shut: bool, lived: bool, g: &mut Rng) -> String {
+    if shut { return format!("They are bricking the door in the morning. We are not sick. I have told them we are not sick. {}", syll(g)); }
+    if !lived { if let Some((y, _)) = s.events.last() { return match g.n(4) { 0 => format!("Year {y}. We have taken the beds and the good pans. The table would not go through the door. It never would. He built it in here."), 1 => format!("{}, if you come back and we are gone: we are only at {}'s, two valleys over. The key is where it always was.", syll(g), syll(g)), 2 => "Accounts. The last nine pages are blank, and then there is a drawing of a dog.".into(), _ => format!("Whoever has this house after us: the third stair is loose, and the chimney draws best with the door open. Be happy in it. Year {y}.") }; } }
+    let (_, who, goods) = s.trade.words(); match g.n(5) { 0 => format!("A ledger, neatly kept. {} in, coin out. Someone has added the same column three times and got three answers.", cap(goods)), 1 => format!("Rules of the guild of {who}. One: nobody works on the founder's day. Two: nobody asks {} about the boat.", syll(g)), 2 => letter(g), 3 => format!("A child's writing. My town is {}. It is {} years old. I am seven.", s.town, s.now - s.born), _ => if let Some(y) = s.when(Event::Fire) { format!("Grandfather's list of what was lost in {y}. Four looms. The cat, who came back. All the books but one, which was this one.") } else { "A list. Nails. Lamp oil. Something nice for tomorrow.".into() } }
+}
+pub fn tomb(s: &Story, g: &mut Rng) -> String { format!("{} of {}, who came here in {} with {}, and said: here will do. {}", s.hero, s.town, s.born, g.pick(&["two carts and a sick ox", "eleven others, and buried four of them the first winter", "nothing but a rope", "a map of somewhere else"]), g.pick(&["Take what is on the stone. It was found, not made, and it was never ours.", "What you see was lent to us by whoever had the hill before.", "If you got this far you have the kind of mind we were always short of."])) }
+pub fn stars(s: &Story, g: &mut Rng) -> String { let y = s.born + ((s.now - s.born) as f32 * g.r(0.4, 0.9)) as i32; format!("Year {y}. Clear. The {} rose an hour late, or we are an hour early. {} says the sky does not make mistakes. I have written to {} to ask whether theirs is late too.", g.pick(&["Plough", "Kettle", "Two Dogs", "Weaver", "Low Lamp", "Long Bridge"]), syll(g), syll(g)) }
+pub fn prayer(s: &Story, g: &mut Rng) -> String { format!("{} Leave something if you can. Take something if you need it.", match s.events.iter().rev().find(|e| matches!(e.1, Event::Fire | Event::Flood | Event::Plague | Event::Quake | Event::Siege)) { Some((y, Event::Fire)) => format!("In thanks for rain, year {y}, which came a day late."), Some((y, Event::Flood)) => format!("The water stopped at this step in {y}. We put the shrine where it stopped."), Some((y, Event::Plague)) => format!("For those of {y}, who were not visited."), Some((y, Event::Quake)) => format!("This stood, in {y}, when nothing else did."), Some((y, _)) => format!("Sworn here in {y}: that we would not do that again."), None => (*g.pick(&["The spring was here first.", "Drink. It is why we stopped here."])).to_string() }) }
+/// About the people who were here before the town, or on its edge.
+pub fn before(s: &Story, g: &mut Rng) -> String { let y = s.born - 40 - g.n(400) as i32; match g.n(4) { 0 => format!("A date over the door, {y}. That is before there was a {}.", s.town), 1 => format!("Boundary of {}. The name has been cut out and {} put in.", syll(g), s.town), 2 => format!("{} built this, {y}, and {} years later somebody else built on it, and here we are.", syll(g), 30 + g.n(90)), _ => "The stone is worn in the middle, by people going in and out. Four hundred years, a mason would say.".into() } }
+
 /// Something to carry, someone to carry it to, and what they will say. The place is real and the direction is true.
 pub fn errand(w: &mut World, i: i32, j: i32, seed: u32, turn: usize) -> Option<String> {
     let mut g = Rng::new(seed ^ 0xE44A);
     let here = w.site(i, j);
     let mut all = vec![];
-    for a in -4i32..=4 { for b in -4i32..=4 { let d = a.abs().max(b.abs()); if d < 2 { continue; } let s = w.site(i + a, j + b); if s.kind == Kind::Riddle { continue; } if let Some(p) = place(&s) { if p.0.len() < 60 { all.push((i + a, j + b, s, p.0)); } } } }
+    for a in -4i32..=4 { for b in -4i32..=4 { let d = a.abs().max(b.abs()); if d < 2 { continue; } let s = w.site(i + a, j + b); if let Some(p) = place(w, i + a, j + b) { if p.0.len() < 60 { all.push((i + a, j + b, s, p.0)); } } } }
     if all.is_empty() { return None; }
     let k = (g.n(all.len()) + turn * all.len() / 2) % all.len(); // two offers point different ways
     let (ti, tj, s, name) = &all[k];
     let (dx, dz) = (s.x - here.x, s.z - here.z);
-    let what = { let of = g.yes(0.6); let n = *g.pick(&["a jar", "a parcel", "a small box", "a crate", "half a sack", "an envelope", "a hatbox", "a bottle", "a tin", "a basket"]); if of { format!("{n} of {}", g.pick(&["last Tuesday", "very good echoes", "spare corners", "somebody's patience", "unripe thunder", "borrowed buttons", "north", "quiet", "second thoughts", "tomorrow's bread", "the smell of rain", "lost gloves", "the sea, folded", "old applause", "unfinished knots", "warm stones"])) } else { format!("{n} that {}", g.pick(&["is humming", "keeps getting lighter", "must not be told where it is going", "has been here before", "is slightly warm", "smells of oranges", "rattles when you lie", "wants to be carried the right way up", "belongs to nobody", "is bigger on Sundays"])) } };
-    let who = format!("{} {}", syll(&mut g), g.pick(&["the surveyor", "the elder", "the other one", "of the late post", "who counts", "the undecided", "the tuner", "who was a sailor", "the third", "the baker", "who mends hills", "the brief"]));
-    let thanks = match g.n(8) { 0 => "At last. I had almost learned to do without it.".into(), 1 => format!("{}! And you carried it all that way? I only asked for the box.", cap(&what)), 2 => "Put it down anywhere. No, not there.".into(), 3 => "Oh, it is not for me. But I know who it is for.".into(), 4 => "I sent this. I wondered where it would end up.".into(), 5 => "You are exactly as late as I hoped.".into(), 6 => "Wonderful. Now I can go home. After this one other thing.".into(), _ => "I shall not open it. It is enough to know it came.".into() };
+    let what = { let n = *g.pick(&["a jar", "a parcel", "a small box", "a crate", "half a sack", "a bundle", "a sealed letter", "a tin", "a basket"]); format!("{n} of {}", g.pick(&["seed corn", "lamp glass", "medicine", "salt", "pears", "old coins, for melting", "candles", "blue dye", "nails", "honey", "rennet", "letters", "chisels", "somebody's good plates"])).replace("letter of", "letter about") };
+    let who = format!("{} {}", syll(&mut g), g.pick(&["the surveyor", "the elder", "the younger", "the midwife", "the smith", "who keeps bees", "the glazier", "who was a sailor", "the carrier", "the baker", "the mason", "the widow"]));
+    let thanks: String = g.pick(&["At last. I had almost learned to do without it.", "You carried it all that way? Sit down. Sit down.", "Oh, thank goodness. That is the winter sorted, then.", "It is for my mother. She will ask what you looked like, so stand still a moment.", "I sent for this in the spring.", "Not even dented. The last one came in two halves and an apology."]).to_string();
     let d = ((dx.hypot(dz) / 0.75 / 20.).round() * 20.) as i32; let dir = bearing(dx, dz);
     let q = |s: &str| format!("\"{}\"", s.replace('"', "'"));
     Some(format!("{{\"i\":{ti},\"j\":{tj},\"what\":{},\"who\":{},\"ask\":{},\"note\":{},\"thanks\":{}}}", q(&what), q(&who), q(&format!("{}, for {who}. They are waiting by {name}, about {d} paces {dir}.", cap(&what))), q(&format!("{} for {who}, by {name}, {dir}", cap(&what))), q(&thanks)))
 }
 fn cap(s: &str) -> String { s[..1].to_uppercase() + &s[1..] }
 
-pub fn bench(g: &mut Rng) -> &'static str {
-    g.pick(&["In memory of an afternoon.", "Sit here until you have changed your mind.", "She always said there was a view. There is.", "Reserved for the wind, but it is hardly ever in.", "For anyone who has come far enough.", "He preferred the other bench.", "Donated by the hill.", "This seat is facing the right way."])
-}
-pub fn sleeper(g: &mut Rng) -> &'static str {
-    g.pick(&["Oh. It is only you. Good.", "Is it still the same hill?", "I was dreaming you. Keep going, I want to see how it ends.", "You are very quick. Everything is, lately.", "I will be up in a minute. I said that before there were trees.", "Do not worry about being late. I have checked."])
-}
-/// Gaze text for a site's own title: name, then what a longer look shows.
-pub fn cell_of(x: f64) -> i32 { (x / CELL).round() as i32 }

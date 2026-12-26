@@ -1,0 +1,3 @@
+The climber's rig, copied unchanged from [Raemon/climbing](https://github.com/Raemon/climbing) `src/` at commit 9a89dee: `player.js` (how the body moves, holds on, slides and runs along walls), `body.js` and `hands.js` (the skeleton: bones of fixed length, elbows, wrists and knees that bend only as far as a body's do), `climbers.js`, `climberHead.js` and `climberPaint.js` (how the climbers look), `feel.js` (what effort does to the eye), `world.js` (the boxes they climb on) and `core.js` (their arithmetic).
+
+Each file adds to a global, `PA`, and finds three.js in another, `THREE`; `../pa.ts` sets both up and gives them types. Nothing here is edited, so a newer version can be copied straight over these; what funwalking does differently is in the files beside this folder.

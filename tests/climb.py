@@ -1,15 +1,30 @@
-"""Walks up each kind of climbable landmark."""
+"""Climbs by hand, comes back down by hand, and falls: on the first tower, and on the nearest cliff."""
 from browser import *
-t=T(7,320,200); t.go()
-r=t.g.evaluate("""async()=>{const out=[];const want=[0,2,3,6,9,9];const tried=new Set();
-for(const w of want){let S=null;for(let r=0;r<60&&!S;r++)for(let i=-r;i<=r&&!S;i++)for(let j=-r;j<=r&&!S;j++){if(Math.max(Math.abs(i),Math.abs(j))!==r||Gen.kind(i,j)!==1||tried.has(i+','+j))continue;const s=(await Gen.ask('site',i,j)).json;if(s.sub===w&&(w<9||s.parts.some(p=>p.n==='ledge')))S=s}
- tried.add(S.i+','+S.j);await walk.travel(S.x+30,S.z);const m=walk.me;for(let i=0;i<80&&!(walk.sites.get(S.i+','+S.j)?.sol);i++){walk.tick(.01);await new Promise(r=>setTimeout(r,40))}
- const steps=w===6?S.solids.slice(-16-2).filter(q=>q[0]===1).slice(-16):S.solids.filter(q=>w===9||w===0?q[0]===1:(q[0]===0&&Math.abs(q[7]-q[6]-.3)<.01)).sort((a,b)=>a[7]-b[7]);
- const key=(c,d)=>dispatchEvent(new KeyboardEvent(d?'keydown':'keyup',{code:c}));
- const p0=steps[0];m.x=S.x+p0[1]+(w===6?p0[3]+1.5:0);m.z=S.z+p0[2]+(w===6?0:-1.5);m.y=S.y+.5;m.vx=m.vz=0;for(let i=0;i<10;i++)walk.tick(.03);
- key('KeyW',1);let k=0,n=0;const g=S.hots.filter(h=>h.act==='take')[0];
- const path=[...steps.map(q=>[S.x+q[1]+(w===6?q[3]-.45:0),S.z+q[2],S.y+q[7]]),[S.x+g.p[0],S.z+g.p[2],S.y+g.p[1]-1.4]];
- while(k<path.length&&n<9000){n++;const p=path[k];m.yaw=Math.atan2(m.x-p[0],m.z-p[1]);const d=Math.hypot(m.x-p[0],m.z-p[1]);if(d<(k===path.length-1?2.2:.8)&&m.y>p[2]-.75)k++;if(w===6&&p[2]-m.y>.6&&m.ground)key('Space',1);else key('Space',0);walk.tick(.016);if(n%60===0)await new Promise(r=>setTimeout(r,1))}
- key('KeyW',0);key('Space',0);out.push({w,name:S.name,steps:steps.length,reached:k+'/'+path.length,height:(m.y-S.y).toFixed(1),gift:(g.p[1]-1.4).toFixed(1),secs:(n*.016).toFixed(0)})}
-return out}""")
-for x in r: print(x)
+t=T(int(sys.argv[1]) if len(sys.argv)>1 else 7,320,200,laws='.c90'); t.go(); t.step(20,.02)
+HELP="""window.H={key:(c,d)=>dispatchEvent(new KeyboardEvent(d?'keydown':'keyup',{code:c})),
+ run:async(n,f)=>{for(let i=0;i<n;i++){if(f&&f(i))return i;walk.tick(1/60);if(i%40===0)await new Promise(r=>setTimeout(r,1))}return n},
+ // up a face as a person would: look about above for a hold higher than the one you have, move one hand to it, pull, repeat
+ up:async(yaw,secs,top)=>{const l=walk.limb,m=walk.me;let best=m.y,wait=0,stuck=0;const looks=[];for(const p of [1.1,.8,.5,1.35,.2])for(const y of [0,.35,-.35,.75,-.75])looks.push([p,y]);
+  const seek=(h,over)=>{let q=null;for(const [p,y] of looks){m.pitch=p;m.yaw=yaw+y;const v=walk.body.view;v.eye.set(l.eye.x,l.eye.y,l.eye.z);l.look.x=-Math.sin(m.yaw)*Math.cos(p);l.look.y=Math.sin(p);l.look.z=-Math.cos(m.yaw)*Math.cos(p);const g=l.findGrip(h,true,true);if(g&&g.y>over+.04&&(!q||g.y>q.y))q={...g,p,y}}if(q){m.pitch=q.p;m.yaw=yaw+q.y}else{m.pitch=.6;m.yaw=yaw}return q};
+  H.key('KeyW',1);const n=await H.run(secs*60,i=>{best=Math.max(best,m.y);if(m.y>top-.3&&l.onGround||l.mode==='dead')return true;if(l.mode==='mantle'||i<wait)return;const [a,b]=l.hands,free=[a,b].findIndex(h=>h.state==='free');
+   if(l.mode!=='hang'){if(l.onGround){m.yaw=yaw;m.pitch=.5;const h=i%2,q=seek(l.hands[h],l.pos.y+.6);if(q){walk.press.hands[h]=true;l.hands[h].armed=false;wait=i+30}else{m.yaw=yaw;wait=i+15}}return}
+   if(free>=0){const o=l.hands[1-free],q=seek(l.hands[free],o.hold?o.hold.y-.35:-1e9);if(q){walk.press.hands[free]=true;wait=i+28;stuck=0}else{wait=i+12;if(++stuck>12){stuck=0;walk.press.jump=true;H.key('Space',1);setTimeout(()=>H.key('Space',0),1);wait=i+40}}return}
+   if(a.state==='grip'&&b.state==='grip'){const h=a.hold.y<b.hold.y?0:1;walk.press.hands[h]=true;wait=i+26}});H.key('KeyW',0);return {secs:(n/60).toFixed(1),best,mode:l.mode,grips:l.stats.grips,stamina:l.stamina.toFixed(2)}}}"""
+t.ev(HELP)
+r=t.g.evaluate("""async()=>{const s=[...walk.sites.values()].find(s=>s.kind==='Beacon'),l=walk.limb,m=walk.me,o={};
+ walk.place(s.x+1.9,s.y+.02,s.z+3.4);walk.settle(true);await H.run(20);const y0=m.y;const a=await H.up(0,45,s.y+30);o.tower={climbed:(a.best-y0).toFixed(2),...a};
+ // step off a ten-metre top
+ walk.place(s.x,s.y+30,s.z+7);await H.run(30);o.falling=l.mode;await H.run(300,()=>l.mode==='dead');o.fell=l.mode;walk.rest.name='the beacon';return o}""")
+print(r)
+t.g.evaluate("async()=>{for(let i=0;i<900&&(walk.limb.mode==='dead'||walk.away()||i<30);i++){walk.tick(.03);await new Promise(r=>setTimeout(r,20))}}"); print('after the fall:',t.ev("walk.limb.mode"),'|',t.ev("document.getElementById('text').textContent"))
+r=t.g.evaluate("""async()=>{ // a real face with firm ground at its foot: found by feeling for one near steep places
+ const l=walk.limb,m=walk.me,G=walk.ground;const tried=[];let f=null;const x0=m.x,z0=m.z;
+ for(let a=0;a<6.28&&!f&&tried.length<7;a+=.4)for(let d=40;d<1600;d+=8){const x=x0+Math.cos(a)*d,z=z0+Math.sin(a)*d,q=Gen.spot(x,z);if(!(q.slope>1.6&&q.h>q.level+6)||tried.some(p=>Math.hypot(p[0]-x,p[1]-z)<60))continue;tried.push([x,z]);
+  await walk.travel(x,z);for(let i=0;i<30;i++){walk.tick(.01);await new Promise(r=>setTimeout(r,15))}walk.place(x,Gen.height(x,z)+3,z);walk.settle(true);
+  for(let i=-22;i<=22&&!f;i+=1.5)for(let j=-22;j<=22&&!f;j+=1.5){const px=x+i,pz=z+j,q=Gen.spot(px,pz),y=walk.body.climber.hills.floor(px,pz,0);if(q.slope>.55||q.h<q.level+.5||!l.fits(px,y+.03,pz,1.75))continue;for(const [nx,nz] of [[1,0],[-1,0],[0,1],[0,-1]]){let h=0;while(h<12&&G.raycast(px,y+h+.3,pz,-nx*(1.4+h*.25),0,-nz*(1.4+h*.25))<=1)h+=.5;const n=G.ledgesNear(px-nx*.8,pz-nz*.8,1,[],y+.8,y+h).length;if(h>=4.5&&h<11.5&&n>=8){f={x:px,y,z:pz,nx,nz,h,n};break}}}break}
+ if(!f)return 'no face found in '+tried.length;walk.place(f.x,f.y+.05,f.z);await H.run(10);const y0=m.y;const a=await H.up(Math.atan2(f.nx,f.nz),50,y0+f.h);return {face:f.h,holds:f.n,gained:(a.best-y0).toFixed(1),...a}}""")
+print('cliff:',r)
+r=t.g.evaluate("""async()=>{ // down over the edge of a tower: crouch, take the edge, lower
+ const s=[...walk.sites.values()].find(s=>s.kind==='Beacon'&&s.grp),l=walk.limb,m=walk.me;if(!s)return 'no tower';let top=0;for(const q of walk.ground.query(s.x-2.6,s.y,s.z-2.6,s.x+2.6,s.y+30,s.z+2.6,[]))top=Math.max(top,q.y1);
+ const e=walk.ground.ledgesNear(s.x,s.z,4,[],top-.02,top+.02)[0];if(!e)return 'no edge';const x=e.alongZ?e.e-e.nx*.2:(e.lo+e.hi)/2,z=e.alongZ?(e.lo+e.hi)/2:e.e-e.nz*.2;walk.place(x,top+.05,z);m.yaw=Math.atan2(-e.nx,-e.nz);H.key('KeyC',1);await H.run(30);walk.press.hands[1]=true;await H.run(60);walk.press.hands[0]=true;await H.run(40);const y0=m.y;H.key('KeyC',0);H.key('KeyS',1);await H.run(90);H.key('KeyS',0);return {hung:l.mode,below:(top-m.y).toFixed(2),grips:l.hands.filter(h=>h.state==='grip').length}}""")
+print('over the edge:',r); print([e for e in t.err if 'GL Driver' not in e and 'deprecated' not in e and 'ERR_FAILED' not in e][:5])
