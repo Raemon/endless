@@ -31,13 +31,13 @@ fn at(layer: usize, u: f32, v: f32) -> (f32, f32) {
         6 => { let mut h = 0.3 + 0.3 * fb(61, u * 6., v * 6., 6, 4); let mut c = 0.55 + 0.5 * fb(62, u * 5., v * 5., 5, 3); for k in 0..3 { let f = [17, 29, 43][k]; let (a, _, i) = cells(63 + k as u32, u * f as f32 + 0.25 * pn(66, u * 30., v * 30., 30), v * f as f32, f); if i > 0.35 { let q = sm(0.42, 0.3, a); h = h.max(q * (0.4 + 0.35 * i)); c = c * (1. - q * 0.75) + q * 0.75 * (0.35 + 0.95 * i); } } (h, c) }
         7 => { let row = (v * 12.).floor(); let x = u * 6. + if row as i32 % 2 == 0 { 0.5 } else { 0. }; let (a, b) = (x - x.floor(), v * 12. - row); let e = a.min(1. - a).min((b.min(1. - b)) * 0.5); let i = (hash(71, (x.floor() as i32).rem_euclid(6), row as i32, 2) & 255) as f32 / 255.; let n = fb(72, u * 9., v * 9., 9, 5); let k = sm(0.008, 0.045, e + 0.018 * n); (0.2 + 0.5 * k + 0.22 * n + 0.1 * i, 0.5 + 0.3 * k + 0.4 * n + 0.28 * (i - 0.5)) }
         // broken planes at two sizes, pits, and crystals; nothing that closes into a net
-        _ => { let w = fb(81, u * 3., v * 3., 3, 3); let n = fb(82, u * 9., v * 9., 9, 5); let chip = |f: i32, k: u32| { let q = pn(k, u * f as f32 + w, v * f as f32 - w, f); let r = pn(k + 1, u * f as f32 * 2., v * f as f32, f * 2); (q + 0.6 * r).max(-0.12).min(0.3) }; let c = chip(7, 83) + 0.55 * chip(17, 86) + 0.3 * chip(37, 89); let grit = pn(92, u * 128., v * 128., 128); let pit = sm(0.5, 0.75, pn(93, u * 46., v * 46., 46)); (0.45 + 0.75 * c + 0.22 * n + 0.05 * grit - 0.12 * pit, 0.84 + 0.4 * n + 0.45 * c + 0.13 * grit - 0.2 * pit) }
+        _ => { let w = fb(81, u * 3., v * 3., 3, 3); let n = fb(82, u * 9., v * 9., 9, 5); let chip = |f: i32, k: u32| { let q = pn(k, u * f as f32 + w, v * f as f32 - w, f); let r = pn(k + 1, u * f as f32 * 2., v * f as f32, f * 2); (q + 0.6 * r).max(-0.12).min(0.3) }; let c = chip(7, 83) + 0.55 * chip(17, 86) + 0.3 * chip(37, 89); let grit = pn(92, u * 128., v * 128., 128); let pit = sm(0.5, 0.75, pn(93, u * 46., v * 46., 46)); (0.45 + 0.75 * c + 0.22 * n + 0.05 * grit - 0.12 * pit, 0.8 + 0.22 * n + 0.2 * c + 0.1 * grit - 0.12 * pit) }
     }
 }
 pub fn bake(layer: usize) -> Vec<u8> {
     let g: Vec<(f32, f32)> = (0..N * N).map(|k| at(layer, (k % N) as f32 / N as f32, (k / N) as f32 / N as f32)).collect();
     let q = |x: usize, y: usize| g[(y % N) * N + x % N];
-    let s = [7., 7., 11., 5., 4., 9., 7., 9., 9.][layer];
+    let s = [7., 7., 11., 5., 4., 9., 7., 9., 5.5][layer];
     let mut o = Vec::with_capacity(N * N * 4);
     for y in 0..N { for x in 0..N { let (dx, dy) = ((q(x + N - 1, y).0 - q(x + 1, y).0) * s, (q(x, y + N - 1).0 - q(x, y + 1).0) * s); let l = 1. / (1. + dx * dx + dy * dy).sqrt(); let c = q(x, y); let b = |v: f32| (v.clamp(0., 1.) * 255.) as u8; o.extend_from_slice(&[b(dx * l * 0.5 + 0.5), b(dy * l * 0.5 + 0.5), b(c.0), b(c.1 * 0.6)]); } }
     o
