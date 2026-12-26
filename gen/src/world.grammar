@@ -86,8 +86,8 @@ street_floor: 3 paved | 2 ?poor wheel_ruts | 1 ?old paved
 lane_floor: 2 paved | 2 bays 1.2 ranks 1.4 maybe 0.35 paver | 1 cobble_strip
 square_floor: ?grass bays 2 ranks 2 maybe 0.12 paver | 3 paved | 2 ?rich patterned
 quay_floor: paved
-paved by town: 3 bays 1.15 ranks 1.7 maybe 0.86 paver | 2 bays 1.9 ranks 1.2 maybe 0.9 paver | 2 bays 1.4 ranks 1.4 maybe 0.85 paver
-patterned: bays 1.35 ranks 1.35 { ?odd paver_dark | paver }
+paved by town: 3 bays 1.4 ranks 2 maybe 0.88 paver | 2 bays 2.1 ranks 1.4 maybe 0.9 paver | 2 bays 1.7 ranks 1.7 maybe 0.87 paver
+patterned: bays 1.6 ranks 1.6 { ?odd paver_dark | paver }
 wheel_ruts: across { ~ -, 0.5 ranks 1.8 maybe 0.7 paver, 1.1 -, 0.5 ranks 1.8 maybe 0.7 paver, ~ - }
 cobble_strip: wide 1 ranks 1.2 paver
 paver: grow -0.02 high 0.03..0.06 @stone tone 0.62..0.85 block
@@ -304,12 +304,12 @@ panel_emblem: clear up { ~ -, 0.8..1.2 across { ~ -, 0.8..1.2 emblem, ~ - }, ~ -
 # a people's sign: one square cut again and again in the same way, so that it is the same wherever they put it
 emblem: { out 0.03 @second soft block trim 6% out 0.07 @paint soft motif }
 motif by people:
-    ?wide<0.16 block | ?high<0.1 block
-  | 2 ?wide>0.16 ?high>0.1 across { ~ motif, ~ 0.6 -, ~ motif }
-  | 2 ?wide>0.16 ?high>0.1 up { ~ motif, ~ 0.6 -, ~ motif }
-  | 2 ?wide>0.16 ?high>0.1 up { ~ across { ~ motif, ~ -, ~ motif }, ~ across { ~ -, ~ motif, ~ - }, ~ across { ~ motif, ~ -, ~ motif } }
-  | 2 ?wide>0.16 ?high>0.1 { up { 12% block, ~ ends 12% block, 12% block } trim 28% motif }
-  | 1 ?wide>0.16 ?high>0.1 up { ~ across { ~ -, ~ motif, ~ - }, ~ across { ~ motif, ~ motif, ~ motif }, ~ across { ~ -, ~ motif, ~ - } }
+    ?wide<0.24 block | ?high<0.1 block
+  | 2 ?wide>0.24 ?high>0.1 across { ~ motif, ~ 0.6 -, ~ motif }
+  | 2 ?wide>0.24 ?high>0.1 up { ~ motif, ~ 0.6 -, ~ motif }
+  | 2 ?wide>0.24 ?high>0.1 up { ~ across { ~ motif, ~ -, ~ motif }, ~ across { ~ -, ~ motif, ~ - }, ~ across { ~ motif, ~ -, ~ motif } }
+  | 2 ?wide>0.24 ?high>0.1 { up { 12% block, ~ ends 12% block, 12% block } trim 28% motif }
+  | 1 ?wide>0.24 ?high>0.1 up { ~ across { ~ -, ~ motif, ~ - }, ~ across { ~ motif, ~ motif, ~ motif }, ~ across { ~ -, ~ motif, ~ - } }
 
 foot by people: 3 out 0.07 @trim block | 2 up { ~ out 0.12 @rubble block } | 1 -
 dress:
@@ -333,7 +333,7 @@ inner_doorway: { up { 2.1 hole, ~ - } high 2.18 grow 0 mirrored out 0.03 @frame 
 colonnade by people:
     3 { top 0.2 @frame block bays post_gap across { 0.2 clear post, ~ - } across { ~ -, 0.2 clear post } }
   | 3 { top 0.24 @trim block bays post_gap { across { 0.24 clear post, ~ clear up { ~ -, 50% of wide @trim arch 2 2, 0.24 - } } } across { ~ -, 0.24 clear post } }
-  | 2 { top 0.2 @frame block bays post_gap { across { 0.18 clear post, ~ up { ~ -, 0.7 brace_pair, 0.2 - } } } across { ~ -, 0.18 clear post } }
+  | 2 { top 0.2 @frame block bays post_gap { across { 0.18 clear post, ~ clear up { ~ -, 0.7 brace_pair, 0.2 - } } } across { ~ -, 0.18 clear post } }
 brace_pair: @frame { across { 0.6 brace -1 0.05, ~ -, 0.6 brace 1 0.05 } }
 post_gap by building = 1.9..2.8
 post by people: 2 @frame thin 0.18 block | 2 @trim up { 0.2 grow 0.05 block, ~ drum, 0.18 grow 0.05 block } | 1 @paint thin 0.16 up { ~ block, 0.15 grow 0.05 block } | 1 @trim up { 0.35 grow 0.04 block, ~ thin 0.2 block, 0.12 grow 0.03 block, 0.1 grow 0.07 block }
@@ -349,7 +349,7 @@ yard_wall by people:
   | 1 ?wooded high 1..1.4 thin 0.12 @wood bays 0.28 high 85..100% grip block
 gate: { ends 0.18 @trim { high 2.1 block } up { 2.1 -, 0.16 grow 0.08 @frame block } gate_roof }
 gate_roof: 2 - | 1 up { 2.24 -, ~ - }
-yard_floor: ?garden - | bays 1.3 ranks 1.5 maybe 0.4 paver | ?court bays 1.1 ranks 1.1 paver
+yard_floor: ?garden - | bays 1.3 ranks 1.5 maybe 0.4 paver | ?court bays 1.5 ranks 1.5 paver
 yard_things:
     ?garden { anywhere 2.6 0.4 1 garden_bed anywhere 2.6 0.4 1 garden_bed anywhere 0.8 0.8 0.8 pot }
   | ?court { in_middle 1.6 1 1.6 little_basin in_corner 0.6 0.9 0.6 pot in_corner 0.6 0.9 0.6 pot by_wall 1.4 0.5 0.4 bench }

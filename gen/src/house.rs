@@ -91,7 +91,7 @@ impl House<'_> {
             for c in stains { self.stain(m, &c, &holes, if z { 2 } else { 0 }); }
         }
         m.keep.truncate(kept); let decay = m.decay; let p = m.named(pen, "wall"); m.k.name = p.path as usize; m.k.room = if s.to.is_some() { 1 } else { 0 };
-        let mut look = m.look.clone(); if s.to.is_some() || self.is_party(b, q) { look.proud = 0.; } m.k.wall(z, v, lo, hi, y0, y1, t, &look, &holes, out, &|x, z| decay.stands(x, z)); m.k.room = 0;
+        let mut look = m.look.clone(); if s.to.is_some() { look.proud = 0.; } m.k.wall(z, v, lo, hi, y0, y1, t, &look, &holes, out, &|x, z| decay.stands(x, z)); m.k.room = 0;
     }
     /// Covers a space on a wall but for the openings in it. `axis` is the one the wall runs along.
     fn stain(&self, m: &mut Maker, c: &Call, holes: &[Hole], axis: usize) {

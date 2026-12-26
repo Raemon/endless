@@ -42,18 +42,23 @@ impl Kit {
     pub fn wall(&mut self, z: bool, v: f32, u0: f32, u1: f32, y0: f32, y1: f32, thick: f32, s: &Style, holes: &[Hole], out: f32, wear: Wear) {
         let at = |u: f32, y: f32, o: f32| if z { [v + o, y, u] } else { [u, y, v + o] }; let t = thick / 2.; let (ch, cw) = course(s.wall);
         self.of(s.wall, s.wallc); let was = self.room; self.room = if was == 1 { 1 } else if out > 0. { 3 } else { 2 };
-        // up from the bottom in panels: each stretch between openings, then what is under and over each opening
+        // up from the bottom in panels, which lap over one another so that no light shows between them: each stretch between openings, then what is under and over each opening
         let mut cuts = vec![u0, u1]; for h in holes { cuts.push(h.u0.max(u0)); cuts.push(h.u1.min(u1)); } cuts.sort_by(|a, b| a.total_cmp(b));
         for w in cuts.windows(2) { let (a, b) = (w[0], w[1]); if b - a < 0.02 { continue; } let m = (a + b) / 2.; let mut y = y0; let mut inside: Vec<&Hole> = holes.iter().filter(|h| m > h.u0 && m < h.u1).collect(); inside.sort_by(|p, q| p.y0.total_cmp(&q.y0));
-            for h in inside.iter().copied().map(Some).chain([None]) { let top = h.map_or(y1, |h| h.y0); if top - y > 0.02 { self.panel(&at, a, b, y, top, t, cw, ch, wear); } if let Some(h) = h { if h.blocked { let (c, m) = (self.c, self.mat); self.of(RUBBLE, mul(c, 0.8)).span(at(a, h.y0, -t * 0.8), at(b, h.y1, t * 0.6)); self.of(m, c); } y = h.y1; } } }
+            for h in inside.iter().copied().map(Some).chain([None]) { let top = h.map_or(y1, |h| h.y0); if top - y > 0.02 { self.panel(&at, if a > u0 + 0.01 { a - 0.025 } else { a }, if b < u1 - 0.01 { b + 0.025 } else { b }, y, top, t, cw, ch, wear); } if let Some(h) = h { if h.blocked { let (c, m) = (self.c, self.mat); self.of(RUBBLE, mul(c, 0.8)).span(at(a, h.y0, -t * 0.8), at(b, h.y1, t * 0.6)); self.of(m, c); } y = h.y1; } } }
         self.room = was;
-        // stones that have worked out, or were left out for a scaffold: one to each square metre of wall, so an arm's reach of it always has something to hold
+        self.stones(z, v, u0, u1, y0, y1, thick, s, holes, out, wear);
+    }
+    /// What there is to hold on one face of a wall: stones that have worked out, or were left out for a scaffold, one to each square metre, so an arm's reach of it always has something.
+    #[allow(clippy::too_many_arguments)]
+    pub fn stones(&mut self, z: bool, v: f32, u0: f32, u1: f32, y0: f32, y1: f32, thick: f32, s: &Style, holes: &[Hole], out: f32, wear: Wear) {
+        let at = |u: f32, y: f32, o: f32| if z { [v + o, y, u] } else { [u, y, v + o] }; let t = thick / 2.; let (ch, cw) = course(s.wall); self.of(s.wall, s.wallc);
         if s.proud <= 0. { return; } let patch = mix(1.12, 0.95, smooth(0.05, 0.3, s.proud)); let (lo, hi) = (y0 + 0.3, y1 - 0.1); let (nu, ny) = (((u1 - u0) / patch).ceil(), ((hi - lo) / patch).ceil().max(0.));
         for i in 0..(nu * ny) as usize { let (pu, py) = (i as f32 % nu, (i as f32 / nu).floor());
             // another place in the same patch, if an opening is in the way of the first
             let spot = (0..4).find_map(|_| { let row = (mix(lo, hi, (py + self.g.f()) / ny) / ch).floor(); let k = (mix(u0, u1, (pu + self.g.f()) / nu) / cw).floor(); let (a, b) = ((k + 0.5 * (row.rem_euclid(2.))) * cw, (k + 1. + 0.5 * (row.rem_euclid(2.))) * cw); let (a, b) = (a.max(u0), b.min(u1)); let y = row * ch;
                 let bad = b - a < 0.12 || holes.iter().any(|h| b > h.u0 - 0.05 && a < h.u1 + 0.05 && y + ch > h.y0 - 0.1 && y < h.y1 + 0.35) || y + ch > wear(at((a + b) / 2., 0., 0.)[0], at((a + b) / 2., 0., 0.)[2]).min(y1); (!bad).then_some((a, b, y)) });
-            let Some((a, b, y)) = spot else { continue }; let (a, b) = if self.mat == PLASTER { let w = (b - a).min(self.g.r(0.3, 0.5)); let a = a + self.g.f() * (b - a - w); (a, a + w) } else { (a, b) }; // what shows through plaster is the end of a stone or a beam
+            let Some((a, b, y)) = spot else { continue }; let (a, b) = if self.mat == PLASTER { let w = (b - a).min(self.g.r(0.42, 0.64)); let a = a + self.g.f() * (b - a - w); (a, a + w) } else { (a, b) }; // what shows through plaster is the end of a stone or a beam
             let o = if self.g.yes(0.6) { self.g.r(0.095, 0.15) } else { self.g.r(0.045, 0.09) }; let c = self.c; self.c = mul(c, self.g.r(0.86, 1.12)); if self.mat == PLASTER { self.mat = if s.frame { WOOD } else { RUBBLE }; } self.how(HAND).span(at(a + 0.012, y + 0.01, out * (t - 0.05)), at(b - 0.012, y + ch - 0.01, out * (t + o))); self.of(s.wall, c); }
     }
     #[allow(clippy::too_many_arguments)]

@@ -237,12 +237,12 @@ impl Maker {
     }
     /// The stones set round an arch.
     fn voussoirs(&mut self, [p, q]: [f32; 2], at: Space, pen: Pen) {
-        let n = 7; let turn = if at.q % 2 == 0 { 2 } else { 1 }; let way = if at.q < 2 { 1. } else { -1. };
+        let n = 5; let turn = if at.q % 2 == 0 { 2 } else { 1 }; let way = if at.q < 2 { 1. } else { -1. };
         let spot = |k: f32| { let a = PI * k; let t = a.sin().max(0.); (at.w / 2. - a.cos().signum() * curve(t, p, q) * (at.w / 2. + 0.05), t * at.h) };
         for i in 0..n {
             let ((x0, y0), (x1, y1)) = (spot(i as f32 / n as f32), spot((i + 1) as f32 / n as f32)); let len = (x1 - x0).hypot(y1 - y0); let ang = (y1 - y0).atan2(x1 - x0);
             if len < 0.03 || !self.brush(at, pen) { continue; }
-            let c = at.at((x0 + x1) / 2., (y0 + y1) / 2., at.d / 2.); let thick = if i == n / 2 { 0.13 } else { 0.095 };
+            let c = at.at((x0 + x1) / 2., (y0 + y1) / 2., at.d / 2.); let thick = if i == n / 2 { 0.14 } else { 0.1 };
             let h = if turn == 2 { [len / 2. + 0.02, thick, at.d / 2.] } else { [at.d / 2., thick, len / 2. + 0.02] };
             self.k.how(if i == n / 2 { HAND } else { AIR }).span([c[0] - h[0], c[1] - h[1], c[2] - h[2]], [c[0] + h[0], c[1] + h[1], c[2] + h[2]]).turn(turn, ang * way);
         }

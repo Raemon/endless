@@ -15,7 +15,7 @@ pub struct Lot { pub r: Rect, pub face: usize, pub party: [bool; 4], pub closed:
 pub struct Layout { pub lots: Vec<Lot>, pub ways: Vec<(Rect, Pen, &'static str)>, pub greens: Vec<(Rect, Pen)> }
 
 /// Blocks in the houses of a town, and no more.
-const MOST: usize = 15000;
+const MOST: usize = 12500;
 
 /// A round town with square corners: the corners of its outline, in steps, as parts of its radius.
 const STEPS: [(f32, f32); 3] = [(0.92, 0.38), (0.7, 0.7), (0.38, 0.92)];
@@ -61,7 +61,7 @@ pub fn town(b: &mut B, w: &mut World, p: &mut Place) {
     // its main street follows the roads, or it turns to its water
     let q = match shore { Some((q, _)) if st.trade == Trade::Harbour => q, _ => { let along: i32 = roads(w, p.i, p.j).map(|r| (r.1 * r.1 - r.0 * r.0).signum()).sum(); if along == 0 { p.quarter } else if along > 0 { p.quarter / 2 * 2 } else { p.quarter / 2 * 2 + 1 } } };
     b.as_folk(&st.founders); let mut pen = b.m.pen(); if shore.is_some() { pen = b.m.tagged(pen, &["shore"]); } let mut l = lay(&mut b.m, "town", rad, q, pen);
-    let years = st.age().max(1.); let want = ((9. + years * 0.035) * if st.had(Event::Boom) { 1.35 } else { 1. }).clamp(10., 23.) as usize;
+    let years = st.age().max(1.); let want = ((8. + years * 0.034) * if st.had(Event::Boom) { 1.35 } else { 1. }).clamp(10., 23.) as usize;
     // the hall takes the biggest of the plots that look on the square
     let on_square = |lot: &Lot| l.ways.iter().any(|(r, _, k)| *k == "square" && meets(&strip(lot.face, line(&lot.r, lot.face), run(&lot.r, lot.face).0, run(&lot.r, lot.face).1, 0., 0.5), r, -0.05)); let area = |r: &Rect| (r[2] - r[0]) * (r[3] - r[1]);
     let hall = (0..l.lots.len()).filter(|i| on_square(&l.lots[*i])).max_by(|a, b| area(&l.lots[*a].r).total_cmp(&area(&l.lots[*b].r))).unwrap_or(0); if !l.lots.is_empty() { let h = l.lots.remove(hall); l.lots.insert(0, h); }
@@ -125,7 +125,7 @@ fn rampart(b: &mut B, w: &mut World, p: &mut Place, l: &Layout, rad: f32) {
             let (u0, u1) = (if first { lo } else { u0 }, if last { hi } else { u1 }); if u1 - u0 < 1.2 { continue; }
             let r = strip(q, l0, u0, u1, -thick, 0.); let v = if q < 2 { l0 - thick / 2. } else { l0 + thick / 2. }; let mid = (u0 + u1) / 2.; let broken = k == breach; let seed = p.s.seed;
             let stands = move |x: f32, z: f32| if broken { let u = if q % 2 == 0 { x } else { z }; let d = (u - mid).abs(); if d < 3. { 0.5 + d * 0.25 + noise(seed, u as f64 * 0.8, 3.) } else if d < 5. { d } else { f32::MAX } } else { f32::MAX };
-            b.m.k.name = pen.path as usize; b.m.k.of(RUBBLE, look.wallc).span([r[0], -2., r[1]], [r[2], 0., r[3]]); b.m.k.wall(q % 2 == 1, v, u0, u1, 0., high, thick, &look, &[], if q < 2 { 1. } else { -1. }, &stands);
+            b.m.k.name = pen.path as usize; b.m.k.of(RUBBLE, look.wallc).span([r[0], -2., r[1]], [r[2], 0., r[3]]); let out = if q < 2 { 1. } else { -1. }; b.m.k.wall(q % 2 == 1, v, u0, u1, 0., high, thick, &look, &[], out, &stands); b.m.k.stones(q % 2 == 1, v, u0, u1, 0., high, thick, &look, &[], -out, &stands);
             if broken { let c = centre(&strip(q, l0, mid - 1., mid + 1., -3., -1.)); b.m.k.fallen(c[0], c[1], 3.5, 26, RUBBLE, look.wallc); for (x, y) in [(u0, mid - 5.), (mid + 5., u1)] { if y - x > 1. { b.grow("rampart_top", Space::over(strip(q, l0, x, y, -thick, 0.), high, 1.2, q), pen); } } } else { b.grow("rampart_top", Space::over(r, high, 1.2, q), pen); }
             for (end, u) in [(first, u0), (last, u1)] { if !end { b.grow("gate_post", Space::over(strip(q, l0, u - 0.9, u + 0.9, -thick - 0.35, 0.35), 0., high + 1.6, q), pen); } }
         }
