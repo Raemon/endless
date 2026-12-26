@@ -9,7 +9,7 @@ const splits = (l, x, z) => l > 0 && away(l, x, z) < side(l) * (l === 1 ? .6 * Q
 let want = [];
 function survey() {
   want = []; const seen = new Set(), T = Q.view - 1, s = side(T), cx = floor(me.x / s), cz = floor(me.z / s), roots = [];
-  const visit = (l, x, z) => { const k = nid(l, x, z); seen.add(k); const n = nodes.get(k); if (!n) want.push({ l, x, z, k, p: away(l, x, z) / side(l) - l * .9 + (l === 0 && away(0, x, z) < 40 ? -9 : 0) }); if (splits(l, x, z)) for (let q = 0; q < 4; q++) visit(l - 1, x * 2 + (q & 1), z * 2 + (q >> 1)); };
+  const visit = (l, x, z) => { const k = nid(l, x, z); seen.add(k); const n = nodes.get(k); if (!n) want.push({ l, x, z, k, p: away(l, x, z) / side(l) - l * .9 + (l === 0 && away(0, x, z) <= CH / 2 ? -9 : 0) }); if (splits(l, x, z)) for (let q = 0; q < 4; q++) visit(l - 1, x * 2 + (q & 1), z * 2 + (q >> 1)); };
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { roots.push([cx + i, cz + j]); visit(T, cx + i, cz + j); }
   want.sort((a, b) => a.p - b.p);
   const up = new Set(), full = (l, x, z) => { const n = nodes.get(nid(l, x, z)); return !!(n && n.g); };

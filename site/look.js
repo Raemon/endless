@@ -67,7 +67,7 @@ void stone(float l,vec3 p,vec3 n,float sc,inout vec3 b,out vec4 t){ vec3 w=pow(a
 `;
 const M = {
   land: matter('land', {
-    head: 'attribute vec4 aG,aR,aM,aL; varying vec4 vG,vR,vM,vL; varying vec3 vN;', vert: 'vG=vec4(aG.rgb*aG.rgb,aG.a);vR=vec4(aR.rgb*aR.rgb,aR.a);vM=aM;vL=aL*aL;vN=normal;',
+    head: 'attribute vec4 aG,aR,aM,aL; varying vec4 vG,vR,vM,vL; varying vec3 vN;', vert: 'vG=vec4(aG.rgb*aG.rgb,aG.a);vR=vec4(aR.rgb*aR.rgb,aR.a);vM=aM;vL=vec4(aL.rgb*aL.rgb,aL.a);vN=normal;',
     fhead: 'varying vec4 vG,vR,vM,vL; varying vec3 vN;' + TEX,
     surf: /* glsl */`{ vec3 N=normalize(vN); vec3 P=vec3(vW.x+mod(uOrg.x,3072.),vW.y,vW.z+mod(uOrg.y,3072.)); float D=distance(vW,cameraPosition); float near=smoothstep(70.,12.,D),mid=smoothstep(900.,120.,D);
       vec4 g1=tx(0.,P.xz/3.),g2=tx(0.,P.xz/24.+.3),g3=tx(4.,P.xz/192.); float wide=(g2.a-.43)*1.1*mid+(g3.b-.5)*.7;
@@ -76,8 +76,9 @@ const M = {
       vec3 bump=vec3(g1.x-.5,0.,g1.y-.5)*.9*near; alb=vG.rgb*(1.+wide)*mix(1.,.42+g1.a*1.25,near*.85); ao=mix(1.,.55+.6*g1.b,near); gloss=0.;
       float lit_=vM.y; if(lit_>.02){ float k=smoothstep(0.,.35,lit_*1.35+(l1.b-.5)*.8*near-.25); alb=mix(alb,vec3(.105,.068,.036)*(.5+l1.a*1.5),k*.85); bump=mix(bump,vec3(l1.x-.5,0.,l1.y-.5)*1.1*near,k); }
       float loose=max(vG.a,vR.a); { float k=smoothstep(.32,.68,loose+(s1.b-.45)*.7*near+(g2.b-.5)*.35); vec4 q=mix(s1,d1,smoothstep(.3,.6,vR.a)); alb=mix(alb,vL.rgb*mix(1.,.3+q.a*1.25,near*.9+.1)*(1.+wide*.35),k); bump=mix(bump,vec3(q.x-.5,0.,q.y-.5)*1.15*near,k); ao=mix(ao,.6+.55*q.b,k*near); }
-      if(steep>.01){ vec3 b1=vec3(0.),b2=vec3(0.); stone(2.,P,N,1./6.,b1,r1); stone(2.,P,N,1./48.,b2,r2); float k=smoothstep(.2,.7,steep+(r1.b-.5)*.5*near); float a=mix(1.,.35+r1.a*1.35,near*.9)*(.78+r2.a*.5); alb=mix(alb,vR.rgb*a,k); bump=mix(bump,b1*1.05*near+b2*.5*smoothstep(2600.,300.,D),k); ao=mix(ao,.45+.45*r2.b+.35*r1.b*near,k); gloss=.12*k;
-        if(D<16.){ vec3 b3=vec3(0.); vec4 r3; stone(2.,P+5.,N,1./1.4,b3,r3); float c=smoothstep(16.,5.,D)*k; alb*=mix(1.,.5+r3.a,c*.75); bump+=b3*1.1*c; if(D<5.){ vec3 b4=vec3(0.); vec4 r4; stone(2.,P,N,3.1,b4,r4); float f=smoothstep(5.,1.2,D)*k; alb*=mix(1.,.55+r4.a*.9,f*.7); bump+=b4*.8*f; } } }
+      if(steep>.01){ vec3 b1=vec3(0.),b2=vec3(0.); stone(8.,P,N,1./6.,b1,r1); stone(2.,P,N,1./48.,b2,r2); float k=smoothstep(.2,.7,steep+(r1.b-.5)*.5*near); float a=mix(1.,.35+r1.a*1.35,near*.9)*(.78+r2.a*.5); alb=mix(alb,vR.rgb*a,k); bump=mix(bump,b1*1.05*near+b2*.5*smoothstep(2600.,300.,D),k); ao=mix(ao,.45+.45*r2.b+.35*r1.b*near,k); gloss=.12*k;
+        if(D<16.){ vec3 b3=vec3(0.); vec4 r3; stone(8.,P+5.,N,1./1.4,b3,r3); float c=smoothstep(16.,5.,D)*k; alb*=mix(1.,.5+r3.a,c*.75); bump+=b3*1.1*c; if(D<5.){ vec3 b4=vec3(0.); vec4 r4; stone(8.,P,N,3.1,b4,r4); float f=smoothstep(5.,1.2,D)*k; alb*=mix(1.,.55+r4.a*.9,f*.7); bump+=b4*.8*f; } }
+        float lip=vL.a*2.008-1.008; if(abs(lip)>.03&&D<40.){ lip*=.55+r1.a*.9; float c=smoothstep(40.,10.,D)*k,up=smoothstep(.05,.8,lip)*c,under=smoothstep(-.03,-.7,lip)*c; alb=mix(alb,vec3(dot(alb,vec3(.33))),.25*up)*(1.+.42*up)*(1.-.42*under); bump.y+=.3*up-.35*under; } }
       float sn=max(vM.x,uFrost*.75*step(.3,1.-loose)); if(sn>.01){ vec4 w1=tx(4.,P.xz/8.); float k=smoothstep(.35,.6,sn*(1.-steep*.72)+(.5-g2.b)*.5+(1.-ao)*.1); alb=mix(alb,vec3(.56,.61,.68)*(.72+w1.a*.46),k); bump=mix(bump,vec3(w1.x-.5,0.,w1.y-.5)*.8*near,k); ao=mix(ao,1.,k); gloss=mix(gloss,.3,k); }
       float wt=max(vM.z,uWet*(1.-vM.x)*.8); alb*=1.-.5*wt; gloss=max(gloss,wt*(.25+.6*smoothstep(.45,.25,mix(g1.b,s1.b,.5))*uWet));
       n=normalize(N+bump); }`,
