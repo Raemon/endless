@@ -2,14 +2,14 @@
 // lightning finds the tallest thing; stones roll downhill. Each acts on the others, so one thing leads to another.
 
 /* ---- Weather. Fronts are places: they drift with the wind, and you can walk out from under one. ---- */
-const W = { a: random() * 6.28, v: .4, cover: .35, rain: 0, snow: 0, wet: 0, frost: 0, mist: 0, here: null, bolt: 12, flash: 0, dx: random() * 9e4, dz: random() * 9e4, was: 0 };
+const W = { a: random() * 6.28, v: .4, cover: .35, rain: 0, snow: 0, wet: 0, frost: 0, mist: 0, here: null, flash: 0, dx: random() * 9e4, dz: random() * 9e4, was: 0 };
 const hash2 = (x, y) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
 const vnoise = (x, y) => { const i = floor(x), j = floor(y), u = smooth(0, 1, x - i), v = smooth(0, 1, y - j); return mix(mix(hash2(i, j), hash2(i + 1, j), u), mix(hash2(i, j + 1), hash2(i + 1, j + 1), u), v); };
 /** How overcast it is at a place, 0 to 1. Damp country makes its own cloud. */
 const overcast = (x, z) => { const u = (x - W.dx) / 2600, v = (z - W.dz) / 2600; return clamp((vnoise(u, v) * .7 + vnoise(u * 2.3 + 9, v * 2.3) * .3 - .36 + (moodNow.m - .5) * .42) * 2.1 + .28, .04, 1); };
-let hereT = 0, heardT = 0;
+const looking = every(.7), hearing = every(.1), bolts = every(0, 12);
 function weather() {
-  if (time > hereT) { hereT = time + .7; W.here = spotAt(me.x, me.z); let lo = W.here.h; for (let i = 0; i < 6; i++) { const a = i * 1.047; lo = min(lo, farH(me.x + sin(a) * 160, me.z + cos(a) * 160)); } W.low = lo; W.ahead = overcast(me.x - U.uWind.value.x * 900, me.z - U.uWind.value.y * 900); }
+  if (looking()) { W.here = spotAt(me.x, me.z); let lo = W.here.h; for (let i = 0; i < 6; i++) { const a = i * 1.047; lo = min(lo, farH(me.x + sin(a) * 160, me.z + cos(a) * 160)); } W.low = lo; W.ahead = overcast(me.x - U.uWind.value.x * 900, me.z - U.uWind.value.y * 900); }
   const h = W.here; W.a += dt * .012 * (vnoise(time * .02, 3) - .5) * 2; W.v = .12 + .75 * vnoise(time * .013, 8) ** 1.6 + W.rain * .3 + smooth(120, 420, me.y) * .25; const ws = (3 + W.v * 11) * (me.sit > .6 ? 20 : 1); W.dx += sin(W.a) * ws * dt; W.dz += cos(W.a) * ws * dt;
   const c = overcast(me.x, me.z), m = moodNow.m, cold = h.temp - U.uNight.value * .07, k = min(1, dt * (me.sit > .6 ? 2 : .25)); W.cover = mix(W.cover, c, k); const fall = smooth(.74, .97, W.cover) * smooth(.12, .4, m); W.rain = mix(W.rain, cold > .2 ? fall : 0, k); W.snow = mix(W.snow, cold <= .2 ? fall : 0, k);
   W.wet = clamp(W.wet + dt * (W.rain > .05 ? W.rain * .05 : -.006 * (1 + 3 * U.uDay.value * (1 - W.cover))), 0, 1); W.frost = mix(W.frost, smooth(.245, .17, cold) * (1 - U.uDay.value * .6) + W.snow * .5, min(1, dt * .1));
@@ -18,15 +18,15 @@ function weather() {
   U.uWind.value.set(sin(W.a), cos(W.a)); U.uGust.value = W.v; U.uDrift.value.set(wrapTo(W.dx, 2700 * 40), wrapTo(W.dz, 2700 * 40)); U.uCover.value = W.cover; U.uRain.value = max(W.rain, W.snow * .8); U.uWet.value = W.wet; U.uFrost.value = W.frost; U.uMist.value = W.mist; U.uMistY.value = W.low + 2; U.uFlash.value = W.flash;
   U.uBow.value = mix(U.uBow.value, W.wet > .25 && W.cover < .8 && W.rain < .5 ? smooth(.02, .1, y) * smooth(.66, .45, y) * smooth(.85, .5, W.cover) * smooth(.25, .5, W.wet) : 0, min(1, dt * .4));
   const autumn = moodNow.season === 2, day = U.uDay.value; Air.set({ rain: W.rain, snow: W.snow, leaves: autumn ? smooth(.35, .8, W.v) * (.4 + h.woods) : 0, dust: m < .28 ? smooth(.45, .9, W.v) * (1 - W.wet) : 0, fly: moodNow.t > .5 && m > .4 ? U.uNight.value * smooth(90, 10, h.bank) * (1 - W.rain * 3) * smooth(.7, .3, W.v) : 0, seeds: day * smooth(.35, .7, m) * (1 - W.cover), leaf: pal[5].toArray() });
-  if (time > heardT) { heardT = time + .1; Snd.weather(W.rain, W.v, smooth(45, 0, h.bank) * (.25 + 2 * min(1, hypot(h.fx, h.fz)) * (.3 + h.slope * 3)), h.level < 1.5 && h.bank > 8e3 ? 0 : 1); }
-  if ((W.bolt -= dt) < 0) { W.bolt = 7 + random() * 16; if (W.rain > .55 && moodNow.t > .42) lightning(); }
+  if (hearing()) { Snd.weather(W.rain, W.v, smooth(45, 0, h.bank) * (.25 + 2 * min(1, hypot(h.fx, h.fz)) * (.3 + h.slope * 3)), h.level < 1.5 && h.bank > 8e3 ? 0 : 1); }
+  if (bolts()) { bolts.after(7 + random() * 16); if (W.rain > .55 && moodNow.t > .42) lightning(); }
 }
 /** It goes for the highest thing about, wherever that is. */
 function lightning() {
   const a = random() * 6.28, r = 120 + random() * 650, cx = me.x + sin(a) * r, cz = me.z + cos(a) * r; let best = null; for (let i = 0; i < 14; i++) { const x = cx + (random() - .5) * 150, z = cz + (random() - .5) * 150, q = spotAt(x, z), t = q.h + (random() < q.woods ? 16 : 0); if (!best || t > best.t) best = { x, z, t, y: q.h, tree: t > q.h + 1, level: q.level }; }
   for (const s of sites.values()) if (s.tall > 9 && !s.wait && hypot(s.x - cx, s.z - cz) < 160) { const t = s.y + (s.tall || 32); if (t > best.t) best = { x: s.x, z: s.z, t, y: s.y }; }
   const d = hypot(best.x - me.x, best.z - me.z); W.flash = 1.6 * smooth(1400, 100, d) + .35; const n = 11, p = []; let x = best.x + (random() - .5) * 60, z = best.z + (random() - .5) * 60; for (let i = 0; i <= n; i++) { const t = i / n; p.push([mix(x, best.x, t) + (i % n ? (random() - .5) * 17 : 0), mix(best.t + 330, best.t, t), mix(z, best.z, t) + (i % n ? (random() - .5) * 17 : 0)]); }
-  const pos = []; for (let i = 0; i < n; i++) for (const [ax, az] of [[.5, 0], [0, .5]]) { const [A, B] = [p[i], p[i + 1]], q = (v, s) => [v[0] - best.x + ax * s, v[1], v[2] - best.z + az * s]; pos.push(...q(A, -1), ...q(A, 1), ...q(B, 1), ...q(A, -1), ...q(B, 1), ...q(B, -1)); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); const mt = new THREE.MeshBasicMaterial({ color: new Color(9, 10, 14), side: 2, transparent: true }); tempAdd(new THREE.Mesh(g, mt), best.x, 0, best.z, .34, t => { mt.opacity = (sin(t.t * 90) * .5 + .5) * (1 - t.t / .34); }).end = () => g.dispose();
+  const pos = []; for (let i = 0; i < n; i++) for (const [ax, az] of [[.5, 0], [0, .5]]) { const [A, B] = [p[i], p[i + 1]], q = (v, s) => [v[0] - best.x + ax * s, v[1], v[2] - best.z + az * s]; pos.push(...q(A, -1), ...q(A, 1), ...q(B, 1), ...q(A, -1), ...q(B, 1), ...q(B, -1)); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); const mt = new THREE.MeshBasicMaterial({ color: new Color(9, 10, 14), side: 2, transparent: true }); tempAdd(new THREE.Mesh(g, mt), best.x, 0, best.z, .34, t => { mt.opacity = (sin(t.t * 90) * .5 + .5) * (1 - t.t / .34); });
   later(d / 340, () => Snd.thunder(clamp(1.1 - d / 1100, .15, 1), d)); alarm(best.x, best.z, 260, 'thunder'); if (best.tree && best.y > best.level) later(.5, () => fire(best.x, best.z, best.y));
 }
 const fires = [];
@@ -36,31 +36,31 @@ function fire(x, z, y) {
 }
 
 /* ---- Birds: some wheel over the dead, some sit in the trees until something crashes about below ---- */
-let flocks = [], birdN = 0; const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(), v4 = new Vector3(), s4 = new Vector3();
+let flocks = []; const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(), v4 = new Vector3(), s4 = new Vector3();
 M.bird = made('bird', 0, '1.', '.2'); { const f = M.bird.onBeforeCompile; M.bird.onBeforeCompile = s => { f(s); s.vertexShader = s.vertexShader.replace('vO=position;', 'vO=position; { float ph=float(gl_InstanceID)*1.7; float g=smoothstep(-.35,.35,sin(uT*.8+ph)); transformed.y+=abs(position.x)*(sin(uT*10.+ph)*.75*g+.12); }').replace('attribute vec3 color3;', 'attribute vec3 color3; uniform float uT;'); s.uniforms.uT = U.uTime; }; }
-function flock(o) { const f = { a: random() * 6, n: 12, r: 8, speed: .35, tilt: .35, ...o, kill() { if (f.im) { f.im.removeFromParent(); f.im.dispose(); } f.dead = true; } }; flocks.push(f); creature(3, f.dark ? 1 : 2).then(([g]) => { if (f.dead) return; f.im = new THREE.InstancedMesh(g, M.bird, f.n); f.im.frustumCulled = false; f.im.castShadow = f.y - me.y < 30; scene.add(f.im); }); return f; }
+function flock(o) { const f = { a: random() * 6, n: 12, r: 8, speed: .35, tilt: .35, ...o, kill() { if (f.im) drop(f.im); f.dead = true; } }; flocks.push(f); creature(3, f.dark ? 1 : 2).then(([g]) => { if (f.dead) return; f.im = new THREE.InstancedMesh(g, M.bird, f.n); f.im.frustumCulled = false; f.im.castShadow = f.y - me.y < 30; scene.add(f.im); }); return f; }
 function birds() {
   for (const f of flocks) { if (!f.im) continue; f.a += dt * f.speed; if (f.go) { f.x += f.go[0] * dt; f.z += f.go[1] * dt; f.y += f.go[2] * dt; f.go[2] *= exp(-dt * .25); f.r += dt * 1.2; if (hypot(f.x - me.x, f.z - me.z) > 600) { f.kill(); continue; } }
     for (let i = 0; i < f.n; i++) { const a = f.a + i * 6.28 / f.n + sin(i * 7) * .35, r = f.r * (.6 + .5 * sin(i * 3.7 + time * .13)); v4.set(f.x - org.x + cos(a) * r, f.y + sin(i * 2.3 + time * .5) * (1.2 + f.r * .12), f.z - org.z + sin(a) * r); q4.setFromEuler(e4.set(0, f.go ? atan2(f.go[0], f.go[1]) + sin(i + time) * .3 : -a, f.go ? 0 : f.tilt)); m4.compose(v4, q4, s4.setScalar((f.big || .55) * (.86 + .28 * (i * .618 % 1)))); f.im.setMatrixAt(i, m4); } f.im.instanceMatrix.needsUpdate = true; }
   flocks = flocks.filter(f => !f.dead); roosts();
 }
-const roost = []; let roostT = 4;
+const roost = [], roosting = every(3, 4);
 function roosts() { // flushed by whatever passes: you, a hunter, a stampede, a stone
-  if ((roostT -= dt) < 0) { roostT = 3; for (let i = roost.length; i--;) if (hypot(roost[i].x - me.x, roost[i].z - me.z) > 190) roost.splice(i, 1); if (roost.length < 6 && U.uNight.value < .5) { const a = random() * 6.28, d = 45 + random() * 110, x = me.x + sin(a) * d, z = me.z + cos(a) * d, q = spotAt(x, z); if (q.woods > .3) roost.push({ x, z, y: q.h }); } if (random() < .5 * U.uDay.value * (1 - W.rain) * (.2 + (W.here?.woods || 0)) * (sunY() < .35 ? 2.2 : 1)) Snd.birdsong(random() * 2 - 1, floor(moodNow.seed) + floor(random() * 3)); }
+  if (roosting()) { for (let i = roost.length; i--;) if (hypot(roost[i].x - me.x, roost[i].z - me.z) > 190) roost.splice(i, 1); if (roost.length < 6 && U.uNight.value < .5) { const q = scout(1, me.x, me.z, 45, 110, q => q.woods > .3); if (q) roost.push({ x: q.x, z: q.z, y: q.h }); } if (random() < .5 * U.uDay.value * (1 - W.rain) * (.2 + (W.here?.woods || 0)) * (sunY() < .35 ? 2.2 : 1)) Snd.birdsong(random() * 2 - 1, floor(moodNow.seed) + floor(random() * 3)); }
   for (let i = roost.length; i--;) { const r = roost[i]; let by = hypot(r.x - me.x, r.z - me.z) < 13 && hypot(me.vx, me.vz) > 3 ? me : null; if (!by) for (const b of beasts) if (b.sp > b.f.walk * 1.7 && hypot(b.x - r.x, b.z - r.z) < 12) { by = b; break; } if (by) { roost.splice(i, 1); startle(r.x, r.y + 8, r.z, by); } }
 }
 function startle(x, y, z, by, n = 14) { const a = atan2(x - by.x, z - by.z) + (random() - .5); flock({ x, y, z, n, r: 3, go: [sin(a) * 10, cos(a) * 10, 5], speed: .15 }); const d = hypot(x - me.x, z - me.z); for (let i = 0; i < 7; i++) later(i * .065, () => Snd.puff(1100 + random() * 700, .07 * smooth(160, 10, d), .07, 2)); }
 
 /* ---- Animals. Grazers eat, drink at dawn and dusk, rest at noon, and watch for trouble. Hunters watch them. ---- */
-const beasts = [], herds = [], fcache = new Map(); let herdT = 3;
-function fauna(id, role, kin) { const k = `${id}|${role}|${kin}`; if (!fcache.has(k)) { const [i, j] = id.split(',').map(Number); if (fcache.size > 16) fcache.delete(fcache.keys().next().value); fcache.set(k, Gen.ask('fauna', i, j, role, kin).then(r => ({ ...r.json, geo: r.parts.map(p => p && madeGeom(p)) }))); } return fcache.get(k); }
+const beasts = [], herds = [], herding = every(4, 3);
+const bestiary = keep(16, async (i, j, role, kin) => { const r = await Gen.ask('fauna', i, j, role, kin); return { ...r.json, geo: r.parts.map(p => p && madeGeom(p)) }; }), fauna = (id, role, kin) => bestiary(...id.split(',').map(Number), role, kin);
 const legIK = (b, l, hx, hy, hz, fx, fy, fz) => { const dx = fx - hx, dy = fy - hy, dz = fz - hz, L = b.L, d = min(hypot(dx, dy, dz), L * 1.995), yaw = atan2(dx, dz + 1e-6), flat = hypot(dx, dz), base = atan2(flat, -dy), k = Math.acos(clamp(d / (2 * L), -1, 1)) * (l.z > 0 ? 1 : -1); l.up.position.set(hx, hy, hz); l.up.rotation.set(-(base + k), yaw, 0); const kx = hx + sin(yaw) * sin(base + k) * L, ky = hy - cos(base + k) * L, kz = hz + cos(yaw) * sin(base + k) * L; l.lo.position.set(kx, ky, kz); l.lo.rotation.set(-(base - k), yaw, 0); };
 async function gatherHerds() {
-  if ((herdT -= dt) > 0 || !playing || travelling) return; herdT = 4;
+  if (!herding() || !playing || travelling) return;
   for (let i = herds.length; i--;) { const h = herds[i]; if (hypot(h.x - me.x, h.z - me.z) > 420) { h.all.forEach(b => { drop(b.g); beasts.splice(beasts.indexOf(b), 1); }); herds.splice(i, 1); } }
-  const id = moodNow.id, role = herds.filter(h => !h.f.role).length < 2 ? 0 : herds.some(h => h.f.role) ? -1 : 1; if (role < 0) return; const e = epoch, f = await fauna(id, role, role ? 0 : floor(random() * 3)); if (e !== epoch) return;
-  let spot = null; for (let i = 0; i < 14 && !spot; i++) { const a = herds.length ? random() * 6.28 : me.yaw + PI + (random() - .5) * 2, d = 95 + random() * 150, x = me.x + sin(a) * d, z = me.z + cos(a) * d, q = spotAt(x, z); if (q.h > q.level + .6 && q.slope < .4 && (role || q.woods < .5) && q.temp > .1) spot = { x, z }; } if (!spot) return;
-  const h = { f, ...spot, all: [], mode: f.role ? 'move' : 'graze', goal: { x: spot.x + 30, z: spot.z + 30 }, t: 5 + random() * 15, thirst: random() * .7, tired: 0, fright: null, dir: random() * 6.28, id: random() }; herds.push(h);
+  const id = moodNow.id, role = herds.filter(h => !h.f.role).length < 2 ? 0 : herds.some(h => h.f.role) ? -1 : 1; if (role < 0) return; const f = await here(fauna(id, role, role ? 0 : floor(random() * 3)));
+  const spot = scout(14, me.x, me.z, 95, 150, q => isOpen(q, .6, .4, role ? 2 : .5) && q.temp > .1, me.yaw + PI, herds.length ? 2 * PI : 2); if (!spot) return; // the first of all are where the eye is
+  const h = { f, x: spot.x, z: spot.z, all: [], mode: f.role ? 'move' : 'graze', goal: { x: spot.x + 30, z: spot.z + 30 }, t: 5 + random() * 15, thirst: random() * .7, tired: 0, fright: null, dir: random() * 6.28, id: random() }; herds.push(h);
   for (let i = 0; i < f.count; i++) { const a = random() * 6.28, d = sqrt(random()) * (4 + f.size * 2.2) * sqrt(f.count / 4); h.all.push(beast(f, h, spot.x + sin(a) * d, spot.z + cos(a) * d, i)); }
 }
 function beast(f, h, x, z, i) {
@@ -89,7 +89,7 @@ function mind(h) { // one decision for the group
     if (h.t < 0) { if (h.mode === 'eat') { h.tired = 1; h.mode = 'rest'; h.t = 60; } else if (h.mode === 'flee') { h.mode = 'rest'; h.t = 10; } else if (h.mode === 'rest' || h.mode === 'move') { const p = herds.filter(o => !o.f.role && o.f.size < 5 && !o.gone).sort((a, b) => hypot(a.x - h.x, a.z - h.z) - hypot(b.x - h.x, b.z - h.z))[0]; if (p && h.tired < .3 && hypot(p.x - h.x, p.z - h.z) < 260) { h.mode = 'stalk'; h.prey = p; h.t = 400; } else { h.mode = 'move'; h.goal = open(h, 90); h.t = 40; } } }
   }
 }
-const open = (h, r = 70) => { for (let i = 0; i < 10; i++) { const a = h.dir + (random() - .5) * 4, d = 25 + random() * r, x = h.x + sin(a) * d, z = h.z + cos(a) * d, q = spotAt(x, z); if (q.h > q.level + .5 && q.slope < .45 && q.woods < .55) return { x, z }; } return { x: h.x, z: h.z }; };
+const open = (h, r = 70) => { const { x, z } = scout(10, h.x, h.z, 25, r, q => isOpen(q, .5, .45, .55), h.dir, 4) || h; return { x, z }; };
 const dead = [];
 function kill(b, h) { b.dead = true; h.mode = 'eat'; h.t = 75; h.goal = { x: b.x, z: b.z }; const f = flock({ x: b.x, y: b.y + 34, z: b.z, n: 7, r: 13, speed: .22, dark: 1, big: 1.25 }); dead.push({ x: b.x, z: b.z, y: b.y + 32, f, until: time + 300 }); for (let i = 0; i < 3; i++) Snd.note(-6 + i, .05, 0, 0, i * .2); }
 function animals() {
@@ -111,7 +111,7 @@ function move(b) {
   const gallop = smooth(f.walk * 2, f.run * .6, b.sp), S = b.L * mix(2.1, 5.2, gallop), am = min(1, b.sp / (f.walk * .5)), was = b.gait; b.gait += b.sp * dt / S; const G = b.gait * 2 * PI, by = b.H * (1 - b.crouch * .62) + gallop * sin(G) * .07 * k + am * (1 - gallop) * abs(sin(G)) * .012 * k + sin(b.t * 1.5) * .004 * k;
   if (d > 380) return; const fx = sin(b.dir), fz = cos(b.dir), slope = near ? (groundH(b.x + fx * k * .4, b.z + fz * k * .4) - groundH(b.x - fx * k * .4, b.z - fz * k * .4)) / (k * .8) : 0; b.tilt = mix(b.tilt || 0, clamp(Math.atan(slope), -.6, .6), min(1, dt * 6)); const pitch = -b.tilt + gallop * sin(G + .9) * .1;
   shift(b.g, b.x, b.z); b.g.position.y = 0; b.g.rotation.y = b.dir; const Y = b.y + by; b.body.position.set(0, Y, 0); b.body.rotation.set(pitch, 0, am * (1 - gallop) * sin(G) * .02); const ny = f.neck[0] * b.own.deep, nz = f.neck[1] * b.own.long; b.head.position.set(0, Y + (ny * cos(pitch) - nz * sin(pitch)) * k, (ny * sin(pitch) + nz * cos(pitch)) * k); b.head.rotation.set(pitch * .5 + b.nod * (f.down + b.tilt - b.crouch * .5) - b.up + sin(G) * .05 * am + b.nod * sin(b.t * 3) * .03, b.look, 0); b.surf = k > 2.6 ? Y + b.top : -99;
-  if (d > 220 && b.t % .1 > dt) return; for (const l of b.legs) { const ph = gallop > .5 ? (l.z > 0 ? .5 : 0) + (l.hx > 0 ? .09 : 0) : l.ph, c = ((b.gait + ph) % 1 + 1) % 1, st = mix(.62, .32, gallop), RR = S * st * am; let z, lift = 0; if (c < st) z = RR * (.5 - c / st); else { const q = (c - st) / (1 - st); z = RR * (-.5 + smooth(0, 1, q)); lift = sin(q * PI) * b.L * mix(.3, .62, gallop) * am; } const lx = l.hx, lz = l.hz + z + (b.crouch > .3 ? .12 * k * (l.z > 0 ? 1 : -1) * b.crouch : 0), wx = b.x + cos(b.dir) * lx + fx * lz, wz = b.z - sin(b.dir) * lx + fz * lz, hy = Y - sin(pitch) * -0 + (l.hz * -sin(pitch)); legIK(b, l, l.hx, hy, l.hz * cos(pitch), lx, (near ? groundH(wx, wz) : b.y) + lift, lz); }
+  if (d > 220 && b.t % .1 > dt) return; for (const l of b.legs) { const ph = gallop > .5 ? (l.z > 0 ? .5 : 0) + (l.hx > 0 ? .09 : 0) : l.ph, c = ((b.gait + ph) % 1 + 1) % 1, st = mix(.62, .32, gallop), RR = S * st * am; let z, lift = 0; if (c < st) z = RR * (.5 - c / st); else { const q = (c - st) / (1 - st); z = RR * (-.5 + smooth(0, 1, q)); lift = sin(q * PI) * b.L * mix(.3, .62, gallop) * am; } const lx = l.hx, lz = l.hz + z + (b.crouch > .3 ? .12 * k * (l.z > 0 ? 1 : -1) * b.crouch : 0), wx = b.x + cos(b.dir) * lx + fx * lz, wz = b.z - sin(b.dir) * lx + fz * lz, hy = Y - l.hz * sin(pitch); legIK(b, l, l.hx, hy, l.hz * cos(pitch), lx, (near ? groundH(wx, wz) : b.y) + lift, lz); }
   if (gallop > .5 && floor(b.gait * 2) !== floor(was * 2) && d < 120) Snd.puff(k > 4 ? 60 : 110, (k > 4 ? .3 : .06) * (1 - d / 120), k > 4 ? .35 : .09, .9); if (k > 4 && b.sp > .3 && floor(b.gait * 2) !== floor(was * 2) && d < 60) { Snd.puff(52, .3 * (1 - d / 60), .4, .8); quake = max(quake, .12 * (1 - d / 40)); }
 }
 /** What it is doing, in a word. */
@@ -119,14 +119,19 @@ const DOING = { graze: 'grazing', move: 'walking', water: 'walking', drink: 'dri
 const doing = b => b.dead ? 'dead' : DOING[b.h.mode];
 
 /* ---- Stones that a push would settle. Nothing decides where they go but the hill. ---- */
-const boulders = []; let bouldT = 2;
+const boulders = [], loosening = every(2.5, 2);
+async function boulder(x, z) {
+  const r = .75 + random() * .8, g = madeGeom((await here(Gen.ask('cobble', ...moodNow.id.split(',').map(Number), floor(random() * 1e9)))).mesh), m = new THREE.Mesh(g, M.thing), y = farH(x, z); loosening.after(2.5);
+  m.scale.setScalar(r); m.castShadow = m.receiveShadow = true; put(m, x, y + r * .82, z); const b = { m, x, z, y: y + r * .82, r, vx: 0, vz: 0, vy: 0 }; b.hot = { act: 'push', r: 2.2 + r, x, y: y + r, z, b }; boulders.push(b);
+}
+const shove = b => { const a = atan2(b.x - me.x, b.z - me.z); b.go = true; b.t = 0; b.vx = sin(a) * 1.7; b.vz = cos(a) * 1.7; Snd.puff(120, .3, .5, 1); };
 function stones() {
-  if ((bouldT -= dt) < 0) { bouldT = 2.5; for (let i = boulders.length; i--;) if (hypot(boulders[i].x - me.x, boulders[i].z - me.z) > 330) { drop(boulders[i].m); boulders[i].m.geometry.dispose(); boulders.splice(i, 1); }
-    if (boulders.length < 3) for (let i = 0; i < 5; i++) { const a = random() * 6.28, d = 50 + random() * 130, x = me.x + sin(a) * d, z = me.z + cos(a) * d, q = spotAt(x, z); if (q.slope < .16 || q.slope > .5 || q.h < q.level + 2 || q.woods > .55) continue; const s = 1 / q.slope, low = farH(x + q.dx * s * 70, z + q.dz * s * 70); if (q.h - low < 14) continue;
-        const r = .75 + random() * .8, [ri, rj] = moodNow.id.split(',').map(Number); bouldT = 9; Gen.ask('cobble', ri, rj, floor(random() * 1e9)).then(got => { bouldT = 2.5; const g = madeGeom(got.mesh); const m = new THREE.Mesh(g, M.thing); m.scale.setScalar(r); m.castShadow = m.receiveShadow = true; const y = farH(x, z); put(m, x, y + r * .82, z); const b = { m, x, z, y: y + r * .82, r, vx: 0, vz: 0, vy: 0 }; b.hot = { act: 'push', r: 2.2 + r, x, y: y + r, z, b }; boulders.push(b); }); break; } }
+  if (loosening()) { for (let i = boulders.length; i--;) if (hypot(boulders[i].x - me.x, boulders[i].z - me.z) > 330) { drop(boulders[i].m); boulders.splice(i, 1); }
+    const q = boulders.length < 3 && scout(5, me.x, me.z, 50, 130, q => q.slope >= .16 && isOpen(q, 2, .5, .55) && q.h - farH(q.x + q.dx / q.slope * 70, q.z + q.dz / q.slope * 70) >= 14); if (q) { loosening.after(9); boulder(q.x, q.z); } }
   for (const b of boulders) { if (!b.go) continue; const v = hypot(b.vx, b.vz), e = 1.2, gx = (farH(b.x + e, b.z) - farH(b.x - e, b.z)) / (2 * e), gz = (farH(b.x, b.z + e) - farH(b.x, b.z - e)) / (2 * e), g = farH(b.x, b.z) + b.r * .82, air = b.y > g + .1; if (!air) { b.vx -= gx * 8.5 * dt; b.vz -= gz * 8.5 * dt; const fr = exp(-dt * (.12 + (v < 1.5 ? .5 : 0))); b.vx *= fr; b.vz *= fr; }
-    b.x += b.vx * dt; b.z += b.vz * dt; b.vy -= 12 * dt; b.y += b.vy * dt; const lv = waterH(b.x, b.z); if (lv > b.y) { b.vx *= exp(-dt * 3); b.vz *= exp(-dt * 3); if (!b.splash) { b.splash = 1; Snd.puff(700, .5, 1.1, .6, 200); const p = plume(20, 1.5, 0xffffff); tempAdd(p, b.x, lv, b.z, 1.4, t => p.tick(5 * sin(t.t / 1.4 * PI) + .1, 3, .8 * (1 - t.t / 1.4), .9)).end = () => p.geometry.dispose(); } }
-    const g1 = farH(b.x, b.z) + b.r * .82; if (b.y < g1) { if (b.vy < -3 && v > 3) { Snd.puff(70, min(.6, -b.vy * .06) * smooth(200, 10, hypot(b.x - me.x, b.z - me.z)), .4, .8); quake = max(quake, .4 * smooth(50, 5, hypot(b.x - me.x, b.z - me.z))); } b.y = g1; b.vy = max(b.vy, 0) + max(0, (g1 - g) / max(dt, .004)) * .0 + (v > 6 && random() < dt * 2.5 ? 2.5 : 0); }
-    for (let i = 0; i < trunks.length; i += 5) { const ex = b.x - trunks[i], ez = b.z - trunks[i + 1], q = hypot(ex, ez), rr = trunks[i + 2] + b.r * .8; if (q < rr && q > .01) { const n = (b.vx * ex + b.vz * ez) / q; if (n < 0) { b.vx -= 1.4 * n * ex / q; b.vz -= 1.4 * n * ez / q; Snd.puff(160, min(.5, -n * .05), .2, 1.5); } } }
+    b.x += b.vx * dt; b.z += b.vz * dt; b.vy -= 12 * dt; b.y += b.vy * dt; const lv = waterH(b.x, b.z); if (lv > b.y) { b.vx *= exp(-dt * 3); b.vz *= exp(-dt * 3); if (!b.splash) { b.splash = 1; Snd.puff(700, .5, 1.1, .6, 200); const p = plume(20, 1.5, 0xffffff); tempAdd(p, b.x, lv, b.z, 1.4, t => p.tick(5 * sin(t.t / 1.4 * PI) + .1, 3, .8 * (1 - t.t / 1.4), .9)); } }
+    const g1 = farH(b.x, b.z) + b.r * .82; if (b.y < g1) { if (b.vy < -3 && v > 3) { Snd.puff(70, min(.6, -b.vy * .06) * smooth(200, 10, hypot(b.x - me.x, b.z - me.z)), .4, .8); quake = max(quake, .4 * smooth(50, 5, hypot(b.x - me.x, b.z - me.z))); } b.y = g1; b.vy = max(b.vy, 0) + (v > 6 && random() < dt * 2.5 ? 2.5 : 0); }
+    bumped(b, b.r * .8, (nx, nz) => { const n = b.vx * nx + b.vz * nz; if (n < 0) { b.vx -= 1.4 * n * nx; b.vz -= 1.4 * n * nz; Snd.puff(160, min(.5, -n * .05), .2, 1.5); } });
     if (v > .05) { const ax = v4.set(b.vz / v, 0, -b.vx / v); b.m.quaternion.premultiply(q4.setFromAxisAngle(ax, v * dt / b.r)); } shift(b.m, b.x, b.z); b.m.position.y = b.y; if (v > 3 && (b.cry = (b.cry || 0) - dt) < 0) { b.cry = .5; alarm(b.x, b.z, 75, 'stone'); for (let i = roost.length; i--;) if (hypot(roost[i].x - b.x, roost[i].z - b.z) < 16) { const [r] = roost.splice(i, 1); startle(r.x, r.y + 7, r.z, b); } } if (v < .15 && b.t > 2 && !air) b.go = false; b.t = (b.t || 0) + dt; Object.assign(b.hot, { x: b.x, y: b.y, z: b.z, off: b.go }); }
 }
+onLeaving(() => { beasts.forEach(b => drop(b.g)); boulders.forEach(b => drop(b.m)); flocks.forEach(f => f.kill()); flocks = []; for (const all of [beasts, herds, boulders, roost, dead, fires]) all.length = 0; looking.now(); herding.after(2); });

@@ -81,13 +81,13 @@ const shadeOn = (q, d) => { if (!(d >= .02 && d < .64)) return false; const t = 
 function shadeLook(q, s) { const d = (day % 1 + 1) % 1, m = q.n.sunmark[0]; m.rotation.y += dt * (q.done ? .5 : .05); if (!q.done && playing && hypot(me.x - s.x - q.foot[0], me.z - s.z - q.foot[1]) < 30 && shadeOn(q, d)) solve(q); }
 
 const lockWork = { start: startLock, press: turnLock };
-/** What each kind of working does when a place is set up, when a hand is laid on it, and in every frame near it; and what the hand does, in a word. */
+/** What each kind of working does when a place is set up, when a hand is laid on it, and in every frame near it; what the hand does, in a word; and which of its parts the hand is on, as `PART` in label.js names them. */
 const WORK = {
-  wheels: { ...lockWork, look: wheelsLook, verb: 'turn' }, figure: { ...lockWork, look: figureLook, verb: 'turn' }, rings: { start: (q, s) => { startLock(q); q.rings = true; ringWalls(q, s); }, press: turnRings, look: ringsLook, verb: 'turn' },
-  mirrors: { start: startMirrors, press: turnMirror, look: mirrorsLook, verb: 'turn' }, flow: { start: startFlow, press: turnGate, look: flowLook, verb: 'turn' }, bells: { start: startBells, press: strike, look: bellsLook, verb: 'strike', always: true },
-  tally: { start: startTally, press: count, look: tallyLook, verb: 'turn' }, scales: { start: startScales, press: weigh_, look: scalesLook, verb: 'lift' }, shade: { look: shadeLook },
-  push: { press: q => { Snd.puff(150, .3, .6, 1); solve(q); }, verb: 'push' }, latch: { press: q => { Snd.puff(700, .2, .1, 4); solve(q, true); }, verb: 'lift' },
-  cairn: { press: q => { Snd.puff(300, .3, .5, 1); solve(q, true); }, verb: 'move' }, slab: { press: q => { Snd.puff(150, .3, .7, 1); solve(q, true); }, verb: 'push' }, earth: { press: q => { Snd.puff(300, .25, .5); solve(q, true); }, verb: 'dig' },
+  wheels: { ...lockWork, look: wheelsLook, verb: 'turn', part: 'dial' }, figure: { ...lockWork, look: figureLook, verb: 'turn', part: 'tile' }, rings: { start: (q, s) => { startLock(q); q.rings = true; ringWalls(q, s); }, press: turnRings, look: ringsLook, verb: 'turn', part: 'lever' },
+  mirrors: { start: startMirrors, press: turnMirror, look: mirrorsLook, verb: 'turn', part: 'mirror' }, flow: { start: startFlow, press: turnGate, look: flowLook, verb: 'turn', part: 'gate' }, bells: { start: startBells, press: strike, look: bellsLook, verb: 'strike', part: 'bell', always: true },
+  tally: { start: startTally, press: count, look: tallyLook, verb: 'turn', part: 'crank' }, scales: { start: startScales, press: weigh_, look: scalesLook, verb: 'lift', part: 'stone' }, shade: { look: shadeLook },
+  push: { press: q => { Snd.puff(150, .3, .6, 1); solve(q); }, verb: 'push', part: 'slab' }, latch: { press: q => { Snd.puff(700, .2, .1, 4); solve(q, true); }, verb: 'lift', part: 'latch' },
+  cairn: { press: q => { Snd.puff(300, .3, .5, 1); solve(q, true); }, verb: 'move', part: 'cairn' }, slab: { press: q => { Snd.puff(150, .3, .7, 1); solve(q, true); }, verb: 'push', part: 'lid' }, earth: { press: q => { Snd.puff(300, .25, .5); solve(q, true); }, verb: 'dig', part: 'heap' },
 };
 const verbWork = (q, i) => { const w = WORK[q.how]; return !w.verb || !w.always && settled(q) || q.how === 'scales' && settled(q) ? '' : q.how === 'scales' && q.set[i] ? 'lower' : w.verb; };
 function workOn(s, k, i) { const q = s.secrets[k], w = WORK[q.how]; if (w.always || !settled(q)) w.press(q, i, s); }
@@ -109,5 +109,5 @@ function secretsLook(s, d) {
 }
 /** Done: the door goes, for good. Small things make less of it. */
 function solve(q, small) {
-  if (q.done) return; q.done = true; opened.add(q.key); const { s } = q, x = s.x + q.p[0], z = s.z + q.p[2]; if (small) { Snd.note(2, .12, 0, 1); Snd.note(6, .1, 0, 1, .12); } else { Snd.chord(); wave(x, z, .8); } for (const l of q.lights || []) l.off = false; firm(s, q); labelT = 0;
+  if (q.done) return; q.done = true; opened.add(q.key); const { s } = q, x = s.x + q.p[0], z = s.z + q.p[2]; if (small) { Snd.note(2, .12, 0, 1); Snd.note(6, .1, 0, 1, .12); } else { Snd.chord(); wave(x, z, .8); } for (const l of q.lights || []) l.off = false; firm(s, q); labelling.now();
 }

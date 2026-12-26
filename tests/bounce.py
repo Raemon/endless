@@ -9,4 +9,4 @@ r=t.ev("""(()=>{const hill=i=>{const q=Math.sin(i*12.9898)*43758.5453;return (q-
  return {walk:go(()=>0,false),run:go(()=>0,true),rough:go(rough,true),steps:go(()=>0,true,steps)}})()""")
 for k,v in r.items(): print('%-6s %5.1f mm up and down, jolts of %4.1f m/s2, view %.2f times as wide'%(k,v['mm'],v['jolt'],v['wider']))
 assert 3<r['walk']['mm']<9 and 4<r['run']['mm']<10 and r['rough']['jolt']<10 and r['steps']['jolt']<11 and r['run']['wider']>1.03 and abs(r['walk']['wider']-1)<.01
-assert not t.errors(),t.errors()[:3]
+t.end()

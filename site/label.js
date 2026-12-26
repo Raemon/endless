@@ -2,13 +2,11 @@
 // the blocks, the plants, whatever moves), nearest first, so that each kind only has to look as far as the last thing found. It makes next to nothing new.
 const ray = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, t: 0, a: '', b: '', c: '', site: null, block: null, at: 0 };
 const found = (t, a, b = '', c = '', site = null) => { ray.t = t; ray.a = a; ray.b = b; ray.c = c; ray.site = site; ray.block = null; };
-const MATTER = ['rock', 'stone', 'brick', 'plaster', 'wood', 'tile', 'thatch', 'metal', 'cloth', 'glass', 'earth', 'rubble', 'maker stone', 'cut stone'];
+const { MATTER } = SHARED;
+/** What the moving parts of places are made of, and called. */
 const PART = { gift: ['tool'], carrier: ['bag'], door: ['door'], slab: ['stone', 'wall'], latch: ['wood', 'bar'], lid: ['stone', 'cover'], cairn: ['stone', 'cairn'], heap: ['earth', 'mound'], late: ['stone'], early: ['stone'], later: ['wood'], earlier: ['wood'], mark: ['stone', 'mark'], dial: ['stone', 'wheel'], bar: ['metal', 'bar'], tile: ['stone', 'tile'], sign: ['stone', 'carving'], bell: ['metal', 'bell'], plate: ['stone', 'plate'], pip: ['stone', 'mark'], crank: ['metal', 'crank'], beam: ['wood', 'balance'], needle: ['metal', 'needle'], pan: ['metal', 'pan'], stone: ['stone', 'weight'], ring: ['stone', 'wall'], sunmark: ['stone', 'disc'], mirror: ['glass', 'mirror'], bulb: ['glass', 'lamp'], prism: ['crystal'], gate: ['wood', 'gate'], lever: ['wood', 'lever'], wheel: ['wood', 'wheel'], post: ['stone', 'post'], parcel: ['wood', 'parcel'], flame: ['fire'], lamp: ['glass', 'lamp'], table: ['stone', 'table'], mound: ['stone', 'ring'], run: ['stone', 'channel'], stream: ['water', 'channel'], vent: ['stone', 'vent'] };
-/** The six ways tools::parcel wraps things. */
-const PARCEL = [['paper', 'parcel'], ['wood', 'chest'], ['clay', 'jar'], ['cloth', 'sack'], ['wicker', 'basket'], ['cloth', 'roll']];
-/** What a hand is laid on, for each kind of working. */
-const KNOB = { wheels: PART.dial, figure: PART.tile, rings: PART.lever, mirrors: PART.mirror, flow: PART.gate, bells: PART.bell, tally: PART.crank, scales: PART.stone, push: PART.slab, latch: PART.latch, cairn: PART.cairn, slab: PART.lid, earth: PART.heap };
 
+const isOver = (q, x, z) => x >= q.x && z >= q.z && x < q.x + q.step * CELLS && z < q.z + q.step * CELLS;
 /** Along the ground, in steps that lengthen, then closing in on where it went under. */
 function rayGround() {
   const T = Q.view - 1; let l = 0, q = null, was = 0, wet = false; const start = lieOf(ray.x, ray.z, 0, T); if (start && start.lie.length) wet = waterIn(start, ray.x, ray.z) > ray.y;
@@ -16,17 +14,17 @@ function rayGround() {
   for (let t = .3; t < 2e4; t += max(.4, t * .04)) {
     const x = ray.x + ray.dx * t, z = ray.z + ray.dz * t; if (ray.dy > 0 && ray.y + ray.dy * t > 2500) return;
     while (l < T && t > side(l + 1) * (l ? 1.1 * Q.land : .6 * Q.trees) + side(l + 1) * 1.5) l++; // no finer square is kept this far off
-    if (!q || q.step !== side(l) / 48 || x < q.x || z < q.z || x >= q.x + q.step * 48 || z >= q.z + q.step * 48) q = lieOf(x, z, l, T); if (!q) return;
+    if (!q || q.step !== side(l) / CELLS || !isOver(q, x, z)) q = lieOf(x, z, l, T); if (!q) return;
     if (over(t) > 0) { was = t; continue; }
-    let a = was, b = t; for (let i = 0; i < 9; i++) { const m = (a + b) / 2, mx = ray.x + ray.dx * m, mz = ray.z + ray.dz * m; if (mx < q.x || mz < q.z || mx >= q.x + q.step * 48 || mz >= q.z + q.step * 48) { a = m; continue; } if (over(m) > 0) a = m; else b = m; }
+    let a = was, b = t; for (let i = 0; i < 9; i++) { const m = (a + b) / 2, mx = ray.x + ray.dx * m, mz = ray.z + ray.dz * m; if (!isOver(q, mx, mz)) { a = m; continue; } if (over(m) > 0) a = m; else b = m; }
     ray.lie = q; ray.wet = wet; found(b, 'ground'); return;
   }
 }
 /** What kind of ground: read off the same numbers the shader paints it with. */
 function nameGround() {
-  const q = ray.lie, x = ray.x + ray.dx * ray.t, z = ray.z + ray.dz * ray.t, h = heightIn(q, x, z), lv = q.lie.length && !ray.wet ? waterIn(q, x, z) : -999, a = clamp(round((x - q.x) / q.step), 0, 48), b = clamp(round((z - q.z) / q.step), 0, 48), i = a * 49 + b;
-  if (lv > h) { ray.a = 'water'; ray.b = q.lie[i * 6] === 0 ? 'sea' : hypot(q.lie[i * 6 + 2], q.lie[i * 6 + 3]) > .05 ? 'river' : 'lake'; ray.c = (lv - h).toFixed(1) + ' m deep'; return; }
-  const A = min(a, 47), B = min(b, 47), k = (A * 49 + B) * 3 + 1, deg = round(Math.atan(hypot(q.h[k + 147] - q.h[k], q.h[k + 3] - q.h[k]) / q.step) * 180 / PI), m = q.mat, o = i * 16, loose = max(m[o + 3], m[o + 7]) > 128;
+  const q = ray.lie, x = ray.x + ray.dx * ray.t, z = ray.z + ray.dz * ray.t, h = heightIn(q, x, z), lv = q.lie.length && !ray.wet ? waterIn(q, x, z) : -999, a = clamp(round((x - q.x) / q.step), 0, CELLS), b = clamp(round((z - q.z) / q.step), 0, CELLS), i = a * CORNERS + b, lie = i * LIE.n;
+  if (lv > h) { ray.a = 'water'; ray.b = q.lie[lie + LIE.level] === 0 ? 'sea' : hypot(q.lie[lie + LIE.fx], q.lie[lie + LIE.fz]) > .05 ? 'river' : 'lake'; ray.c = (lv - h).toFixed(1) + ' m deep'; return; }
+  const A = min(a, CELLS - 1), B = min(b, CELLS - 1), k = (A * CORNERS + B) * 3 + 1, deg = round(Math.atan(hypot(q.h[k + CORNERS * 3] - q.h[k], q.h[k + 3] - q.h[k]) / q.step) * 180 / PI), m = q.mat, o = i * 16, loose = max(m[o + 3], m[o + 7]) > 128;
   ray.a = m[o + 8] > 115 || W.frost > .6 && !loose ? 'snow' : deg > 43 ? 'rock' : loose ? m[o + 7] > 115 ? 'sand' : m[o + 10] > 150 ? 'mud' : 'soil' : m[o + 9] > 100 ? 'leaf litter' : 'grass'; ray.b = 'ground'; ray.c = deg + '°';
 }
 
@@ -38,19 +36,19 @@ const slab = (x, y, z, dx, dy, dz, hx, hy, hz) => {
 function rayBlocks(b, site) {
   const ox = ray.x - b.at[0], oy = ray.y - b.at[1], oz = ray.z - b.at[2], { lo, hi, a } = b, { dx, dy, dz } = ray;
   if (slab(ox - (lo[0] + hi[0]) / 2, oy - (lo[1] + hi[1]) / 2, oz - (lo[2] + hi[2]) / 2, dx, dy, dz, (hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2, (hi[2] - lo[2]) / 2) < 0) return;
-  for (let i = 0, n = b.mesh.geometry.instanceCount * 12; i < n; i += 12) {
-    const x = ox - a[i], y = oy - a[i + 1], z = oz - a[i + 2], hx = a[i + 4], hy = a[i + 5], hz = a[i + 6], turn = a[i + 3]; let t;
+  for (let i = 0, n = b.mesh.geometry.instanceCount * BLOCK.n; i < n; i += BLOCK.n) {
+    const x = ox - a[i], y = oy - a[i + 1], z = oz - a[i + 2], hx = a[i + BLOCK.wide], hy = a[i + BLOCK.high], hz = a[i + BLOCK.deep], turn = a[i + BLOCK.turn]; let t;
     { const far = x * x + y * y + z * z, on = -(x * dx + y * dy + z * dz); if (far - on * on > hx * hx + hy * hy + hz * hz) continue; }
     if (!turn) t = slab(x, y, z, dx, dy, dz, hx, hy, hz); // turned ones are turned back, as `spin` in look.js turned them
-    else { const c = cos(turn), s = sin(turn), ax = floor(a[i + 7] % 128 / 32); t = ax < 1 ? slab(x * c - z * s, y, x * s + z * c, dx * c - dz * s, dy, dx * s + dz * c, hx, hy, hz) : ax < 2 ? slab(x, y * c + z * s, z * c - y * s, dx, dy * c + dz * s, dz * c - dy * s, hx, hy, hz) : slab(x * c + y * s, y * c - x * s, z, dx * c + dy * s, dy * c - dx * s, dz, hx, hy, hz); }
+    else { const c = cos(turn), s = sin(turn), { axis: ax } = unpack(a[i + BLOCK.kind]); t = ax < 1 ? slab(x * c - z * s, y, x * s + z * c, dx * c - dz * s, dy, dx * s + dz * c, hx, hy, hz) : ax < 2 ? slab(x, y * c + z * s, z * c - y * s, dx, dy * c + dz * s, dz * c - dy * s, hx, hy, hz) : slab(x * c + y * s, y * c - x * s, z, dx * c + dy * s, dy * c - dx * s, dz, hx, hy, hz); }
     if (t > 0) { found(t, 'block', '', '', site); ray.block = b; ray.at = i; }
   }
 }
 /** The generator says which piece of what a block is, as a path from the whole to the part. Where it does not, its shape is a fair guess. */
 function nameBlock() {
-  const a = ray.block.a, i = ray.at, { mat, piece } = kindOfBlock(a[i + 7]), path = ray.site?.pieces?.[piece]; ray.a = MATTER[mat] || 'stone';
+  const a = ray.block.a, i = ray.at, { mat, piece } = unpack(a[i + BLOCK.kind]), path = ray.site?.pieces?.[piece]; ray.a = MATTER[mat] || 'stone';
   if (piece && path) { const p = path.split('/'); ray.b = p.length > 2 ? p[p.length - 1] + ' · ' + p[p.length - 2] : p[p.length - 1]; ray.c = p.length > 1 ? p[0] : ''; return; }
-  const [x, y, z] = [a[i + 4], a[i + 5], a[i + 6]], long = max(x, z), thin = min(x, z); ray.b = y > .5 && long > .6 && thin < .5 ? 'wall' : y > thin * 3 && long < .5 ? 'post' : long > thin * 4 && y < .4 ? 'beam' : long > 1 && y < .4 ? 'floor' : 'block'; ray.c = placeOf(ray.site);
+  const x = a[i + BLOCK.wide], y = a[i + BLOCK.high], z = a[i + BLOCK.deep], long = max(x, z), thin = min(x, z); ray.b = y > .5 && long > .6 && thin < .5 ? 'wall' : y > thin * 3 && long < .5 ? 'post' : long > thin * 4 && y < .4 ? 'beam' : long > 1 && y < .4 ? 'floor' : 'block'; ray.c = placeOf(ray.site);
 }
 /** Only what can be seen: what a place is for is not to be read off a label. */
 const placeOf = s => s.form || (['Town', 'Farm', 'Camp', 'Beacon'].includes(s.kind) ? s.kind.toLowerCase() : 'works');
@@ -71,7 +69,7 @@ function rayMesh(o) {
 function raySites() {
   for (const s of sites.values()) {
     if (!s.grp) continue; for (const b of s.blocks) rayBlocks(b, s); if (near(s.x, s.y + 5, s.z, s.r + 40) < 0 && hypot(s.x - ray.x, s.z - ray.z) > s.r + 40) continue;
-    for (const n in s.named) for (const m of s.named[n]) { const t = rayMesh(m); if (t < 0) continue; const [a, b] = n === 'parcel' ? PARCEL[parcelOf({ site: s })[0] % 6] : PART[n] || [n]; found(t, a, b || '', '', s); if (n === 'gift' || n === 'carrier') { const h = s.hots.find(h => h.act === (n === 'gift' ? 'take' : 'wear') && abs(h.p[0] - m.position.x) + abs(h.p[2] - m.position.z) < 1); if (h) ray.a = (n === 'gift' ? GIFT : WEAR)[h.d][0]; } }
+    for (const n in s.named) for (const m of s.named[n]) { const t = rayMesh(m); if (t < 0) continue; const [a, b] = n === 'parcel' ? wrapOf(parcelOf({ site: s })) : PART[n] || [n]; found(t, a, b || '', '', s); if (n === 'gift' || n === 'carrier') { const h = s.hots.find(h => h.act === (n === 'gift' ? 'take' : 'wear') && abs(h.p[0] - m.position.x) + abs(h.p[2] - m.position.z) < 1); if (h) [ray.a] = ACT[h.act].name(h); } }
     for (const q of s.people) { const t = rayMesh(q.m); if (t > 0) found(t, 'person', '', '', s); }
   }
 }
@@ -109,12 +107,10 @@ function pickOut() {
   rayGround(); { const t = Rocks.along(ray); if (t < ray.t) found(t, 'rock', 'cliff'); } raySites(); rayMoving(); rayPlants();
   if (ray.t === Infinity) nameSky(); else if (ray.block) nameBlock(); else if (ray.a === 'ground') nameGround();
 }
-/** What it is called when there is something to do with it, which reaches a little wider than the ray does. */
-const HOT = { rest: ['seat'], hear: PART.sign, view: ['metal', 'glass'], push: ['stone', 'boulder'], deliver: ['person', 'waiting'] };
-let labelT = 0, line1 = '', line2 = '', verb = null; const isName = n => n && n[0] !== n[0].toLowerCase(); // `an old camp` is a description, not a name
+const labelling = every(.1); let line1 = '', line2 = '', verb = null; const isName = n => n && n[0] !== n[0].toLowerCase(); // `an old camp` is a description, not a name
 function label() {
-  if ((labelT -= dt) > 0) return; labelT = .1; pickOut(); const v = hot ? verbOf(hot) : '';
-  if (hot) { const [a, b = ''] = hot.act === 'take' ? GIFT[hot.d] : hot.act === 'wear' ? [WEAR[hot.d][0]] : hot.act === 'errand' ? PARCEL[parcelOf(hot)[0] % 6] : hot.act === 'work' ? KNOB[hot.site.secrets[hot.s].how] : HOT[hot.act]; found(hypot(hot.x - ray.x, hot.y - ray.y, hot.z - ray.z), a, b === true ? '' : b, '', hot.site); }
+  if (!labelling()) return; pickOut(); const v = hot ? verbOf(hot) : '';
+  if (hot) { const [a, b] = ACT[hot.act].name(hot); found(hypot(hot.x - ray.x, hot.y - ray.y, hot.z - ray.z), a, b, '', hot.site); } // which reaches a little wider than the ray does
   const { t, a, b, c } = ray; let site = ray.site; if (!site && t < 1e4) { const x = ray.x + ray.dx * t, z = ray.z + ray.dz * t; for (const s of sites.values()) if (s.grp && hypot(s.x - x, s.z - z) < s.r) site = s; }
   const name = site ? site.name : t < 500 ? moodNow.name : '', far = t === Infinity ? '' : t < 10 ? t.toFixed(1) + ' m' : t < 1000 ? round(t) + ' m' : (t / 1000).toFixed(1) + ' km', one = a + (b && ' · ' + b) + (c && ' · ' + c), two = far + (isName(name) ? ' · ' + name : '');
   const [e1, e2, e3] = $('label').children; if (one !== line1) e1.textContent = line1 = one; if (two !== line2) e2.textContent = line2 = two; if (v !== verb) { verb = v; e3.textContent = v && (touch ? 'tap ' : 'e ') + v; $('dot').classList.toggle('near', !!v && v !== 'full'); }

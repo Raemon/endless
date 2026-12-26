@@ -12,9 +12,9 @@ M.hide = matter('hide', {
   float pattern(vec3 p,float kind,float seed){ p+=seed*vec3(3.1,7.7,5.3); float w=vn(p.xz*4.+seed*30.)+vn(p.zy*5.+9.); if(kind<.5) return .35*smoothstep(.9,1.3,w);
     if(kind<1.5) return smoothstep(-.1,.25,sin(p.z*30.+w*5.+abs(p.x)*9.+vn(p.zy*13.)*2.)-.15); if(kind<2.5) return smoothstep(.36,.26,cells(p*11.).x*(.8+.35*w)); if(kind<3.5){ vec2 c=cells(p*6.5); return 1.-smoothstep(.07,.16,c.y-c.x+.06*(w-1.)); }
     if(kind<4.5) return smoothstep(1.02,1.1,w+.6*vn(p.zx*2.3+3.)-.25); if(kind<5.5){ float r=cells(p*8.).x*(.85+.3*w); return smoothstep(.42,.36,r)*smoothstep(.14,.22,r); } return smoothstep(.7,.95,.5+.5*sin(p.z*9.+seed*40.)+.4*(w-1.)); }`,
-  surf: /* glsl */`{ n=normalize(vN); if(!gl_FrontFacing&&dot(n,vW-cameraPosition)>0.) n=-n; vec3 b=vec3(0.); vec4 t; vec3 on=abs(normalize(cross(dFdx(vO),dFdy(vO)))); stone(0.,vO+vCoat.w*7.,on,2.3,b,t); float fur=smoothstep(.02,.3,vGl); float k=pattern(vO*vec3(1.,1.,1.)/vCoat.y,vCoat.x,vCoat.w)*vCoat.z*vGl; if(vCoat.x>5.5) k=max(k,0.);
+  surf: /* glsl */`{ n=facing(vN); vec3 b=vec3(0.); vec4 t; vec3 on=lying(vO); stone(0.,vO+vCoat.w*7.,on,2.3,b,t); float fur=smoothstep(.02,.3,vGl); float k=pattern(vO*vec3(1.,1.,1.)/vCoat.y,vCoat.x,vCoat.w)*vCoat.z*vGl; if(vCoat.x>5.5) k=max(k,0.);
     alb=mix(vC*vMark.w,vMark.rgb,clamp(k,0.,1.)); alb*=mix(1.,.55+t.a*.95,fur); float ridge=smoothstep(.75,.95,n.y)*fur; alb*=1.-.22*ridge; n=normalize(n+b*.6*fur); float D=distance(vW,cameraPosition); if(D<14.&&fur>0.){ float h=vn(vec2(dot(vO,vec3(90.,30.,20.)),dot(vO,vec3(9.,60.,24.)))*vec2(1.6,.5)); alb*=mix(1.,.72+.56*h,smoothstep(14.,4.,D)*fur); }
-    ao=.65+.35*t.b; thin=0.; gloss=mix(.35,.08,fur)+uWet*.4; vec3 v=normalize(cameraPosition-vW); alb*=1.+.5*pow(1.-max(dot(v,n),0.),3.)*fur; alb*=1.-uWet*.25; alb=mix(alb,vec3(.8,.85,.9),uFrost*.6*smoothstep(.5,.85,n.y)*fur); }`,
+    ao=.65+.35*t.b; thin=0.; gloss=mix(.35,.08,fur)+uWet*.4; vec3 v=normalize(cameraPosition-vW); alb*=1.+.5*pow(1.-max(dot(v,n),0.),3.)*fur; alb*=1.-uWet*.25; alb=frosted(alb,.6*smoothstep(.5,.85,n.y)*fur); }`,
 });
 
 /** How one animal differs from its kind. A few are young: small, long in the leg, big in the head, and without horns. */
@@ -26,9 +26,9 @@ function oneAnimal(f, i) {
 const kindsSeen = new Set();
 function troupe(f, n) {
   if (f.troupe && f.troupe.room >= n) return f.troupe; disband(f); kindsSeen.add(f); const room = max(12, ceil(n * 1.4));
-  f.troupe = { room, f, meshes: f.geo.map((geo, p) => { if (!geo) return null; const each = room * (p === 1 || p === 2 ? f.hips.length : 1), g = twin(geo); for (const a of ['coat', 'mark']) g.setAttribute(a, new THREE.InstancedBufferAttribute(new Float32Array(each * 4), 4)); const m = new THREE.InstancedMesh(g, M.hide, each); m.frustumCulled = false; castsIn(m, 0, 1).castShadow = m.receiveShadow = true; scene.add(still(m)); return m; }) }; return f.troupe;
+  f.troupe = { room, f, meshes: f.geo.map((geo, p) => { if (!geo) return null; const each = room * (p === 1 || p === 2 ? f.hips.length : 1), g = twin(geo, { coat: perInstance(each), mark: perInstance(each) }), m = new THREE.InstancedMesh(g, M.hide, each); m.frustumCulled = false; castsIn(m, 0, 1).castShadow = m.receiveShadow = true; scene.add(still(m)); return m; }) }; return f.troupe;
 }
-const disband = f => { kindsSeen.delete(f); if (!f.troupe) return; for (const m of f.troupe.meshes) if (m) { m.removeFromParent(); retire(m.geometry, 'coat', 'mark'); m.dispose(); } f.troupe = null; };
+const disband = f => { kindsSeen.delete(f); if (!f.troupe) return; for (const m of f.troupe.meshes) if (m) drop(m); f.troupe = null; };
 function drawHerds() {
   for (const f of kindsSeen) f.shown.length = 0;
   for (const b of beasts) { if (hypot(b.x - me.x, b.z - me.z) > 380) continue; b.g.updateMatrixWorld(true); kindsSeen.add(b.f); (b.f.shown ||= []).push(b); }

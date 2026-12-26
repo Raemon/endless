@@ -1,14 +1,15 @@
 // Runs the Rust generator (generator.js holds it as base64). A few copies live in workers and build everything, and what they build
 // is made ready to draw and to stand on before it is sent (site/shape.js). One more copy on this thread is for the odd quick question
-// about a place nothing has been built for yet. The first question about new country can take it tens of milliseconds, so while
-// walking ask the squares in land.js, or `Gen.ask`, and not this.
+// about a place nothing has been built for yet, and answers at once: `Gen.now`. The first question about new country can take it tens
+// of milliseconds, so while walking ask the squares in land.js, or `Gen.ask`, and not this.
 const Gen = (() => {
-  const wrap = async bytes => {
-    const shape = shaping();
+  const wrap = async (bytes, S) => {
+    const shape = shaping(S), { VERTEX, SPOT } = S;
     const { instance: { exports: g } } = await WebAssembly.instantiate(bytes);
     const floats = i => new Float32Array(g.memory.buffer, g.fptr(i), g.flen(i)).slice(), ints = i => new Uint32Array(g.memory.buffer, g.iptr(i), g.ilen(i)).slice(), raw = () => new Uint8Array(g.memory.buffer, g.bptr(), g.blen()).slice();
     const text = () => new TextDecoder().decode(new Uint8Array(g.memory.buffer, g.tptr(), g.tlen()));
     const four = (n = 4) => Array.from({ length: n }, (_, i) => floats(i));
+    const spot = (x, z) => { g.spot(x, z); const f = new Float32Array(g.memory.buffer, g.fptr(1), SPOT.n), o = {}; for (const k in SPOT) if (k !== 'n') o[k] = f[SPOT[k]]; return o; };
     const run = {
       init: (seed, laws) => (g.init(seed, ...laws), {}),
       chunk: (x, z, size, n, lod) => {
@@ -28,7 +29,7 @@ const Gen = (() => {
       site: (i, j) => {
         g.site(i, j); const json = JSON.parse(text()), mesh = floats(0), blocks = floats(1);
         for (const h of json.hots) if (h.act === 'errand') { g.errand(h.i ?? i, h.j ?? j, h.sd ?? json.seed, h.turn || 0); h.e = JSON.parse(text()); }
-        return { json, parts: json.parts.map(p => shape.creased(mesh.subarray(p.o * 7, (p.o + p.c) * 7))), blocks: shape.squares(blocks, 24, [json.x, json.y, json.z]), panes: shape.panes(blocks) };
+        return { json, parts: json.parts.map(p => shape.creased(mesh.subarray(p.o * VERTEX.n, (p.o + p.c) * VERTEX.n))), blocks: shape.squares(blocks, 24, [json.x, json.y, json.z]), panes: shape.panes(blocks) };
       },
       errand: (i, j, seed, turn) => (g.errand(i, j, seed, turn), { errand: JSON.parse(text()) }),
       creature: (kind, seed, i, j) => (g.creature(kind, seed, i, j), { parts: four().map(p => shape.creased(p)) }),
@@ -37,26 +38,24 @@ const Gen = (() => {
       person: (i, j, seed) => (g.person(i, j, seed), { mesh: shape.creased(floats(0)) }),
       /** The spot itself, or with `tries`, somewhere near it that is dry, not steep, and out of the woods if that can be had. And how high it is. */
       landing: (x, z, tries) => {
-        for (let i = 60 - tries; i < 60; i++, x += 23, z += 11) { g.spot(x, z); const [h, level, , , , , woods, slope] = floats(1); if (h > level + 1 && h > 1.5 && slope < .6 && !g.buried(x, z) && (i > 30 || woods < .55)) break; }
+        for (let i = 60 - tries; i < 60; i++, x += 23, z += 11) { const { h, level, woods, slope } = spot(x, z); if (h > level + 1 && h > 1.5 && slope < .6 && !g.buried(x, z) && (i > 30 || woods < .55)) break; }
         return { x, z, y: g.height(x, z) };
       },
     };
-    return { g, run, text, floats };
+    return { g, run, text, spot };
   };
   const bytes = Uint8Array.from(atob(GENERATOR_WASM), c => c.charCodeAt(0));
   const api = {}, waiting = new Map();
   let crew = [], local, next = 0;
   /** What a world would be like: its name and its laws. Any law given as less than 0 is left to the seed. */
-  api.peek = async (seed, laws) => { const w = await (api.spare ||= wrap(bytes)); w.g.init(seed, ...laws); w.g.world(); return JSON.parse(w.text()); };
+  api.peek = async (seed, laws) => { const w = await (api.spare ||= wrap(bytes, SHARED)); w.g.init(seed, ...laws); w.g.world(); return JSON.parse(w.text()); };
   api.start = async (seed, laws) => {
-    const here = await wrap(bytes), g = here.g;
+    const { g, run, text, spot } = await wrap(bytes, SHARED);
     g.init(seed, ...laws);
-    api.height = g.height; api.water = g.water; api.rough = g.rough; api.kind = g.site_kind;
-    api.spot = (x, z) => { g.spot(x, z); const f = new Float32Array(g.memory.buffer, g.fptr(1), 10); return { h: f[0], level: f[1], bank: f[2], fx: f[3], fz: f[4], temp: f[5], woods: f[6], slope: f[7], dx: f[8], dz: f[9] }; };
-    api.mood = (x, z) => { g.mood(x, z); return JSON.parse(here.text()); };
-    const body = `const shaping=${shaping},wrap=${wrap};let w;onmessage=async e=>{const{id,op,args,bytes}=e.data;if(bytes)w=await wrap(bytes);
+    api.now = { height: g.height, water: g.water, rough: g.rough, kind: g.site_kind, spot, mood: (x, z) => { g.mood(x, z); return JSON.parse(text()); } };
+    const body = `const shaping=${shaping},wrap=${wrap};let w;onmessage=async e=>{const{id,op,args,bytes}=e.data;if(bytes)w=await wrap(bytes,${JSON.stringify(SHARED)});
       const r=w.run[op](...args);const t=new Set(),find=v=>{if(ArrayBuffer.isView(v))t.add(v.buffer);else if(v&&typeof v==='object')for(const q of Object.values(v))find(q)};find(r);postMessage({id,r},[...t])}`;
-    local = here.run; // used if workers can't start
+    local = run; // used if workers can't start
     try {
       const url = URL.createObjectURL(new Blob([body], { type: 'text/javascript' }));
       crew = Array.from({ length: Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)) }, () => { const w = new Worker(url); w.load = 0; w.onmessage = e => { w.load--; waiting.get(e.data.id)?.(e.data.r); waiting.delete(e.data.id); }; return w; });

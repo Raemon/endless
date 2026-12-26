@@ -2,11 +2,11 @@
 // Run it on two builds; where the worlds are the same, so are the lines.   diff <(node same.js ../../main/site) <(node same.js)
 const fs = require('fs'), path = require('path'), { createHash } = require('crypto'), dir = path.resolve(process.argv[2] || path.join(__dirname, '../site')), part = process.argv[3];
 const read = f => fs.readFileSync(path.join(dir, f), 'utf8'), code = read('generator.js') + read('shape.js') + read('gen.js');
-const { wrap, bytes } = new Function(code.replace('return api;', 'return { wrap, bytes };') + '; return Gen;')();
+const { wrap, bytes, shared } = new Function(code.replace('return api;', 'return { wrap, bytes, shared: typeof SHARED === "undefined" ? null : SHARED };') + '; return Gen;')();
 const N = -1, WORLDS = [[7, [N, N, N, N, N, N, N, N]], [12, [.8, .9, N, N, N, N, N, .6]], [3, [.3, .2, .8, .9, .7, .9, .2, .9]], [90210, [.9, .5, .1, .5, .2, .1, .9, 0]]];
 (async () => {
   for (const [w, [seed, laws]] of WORLDS.entries()) {
-    if (part !== undefined && +part !== w) continue; const { g, run, text } = await wrap(bytes); run.init(seed, laws); g.world(); const sums = {};
+    if (part !== undefined && +part !== w) continue; const { g, run, text } = await wrap(bytes, shared); run.init(seed, laws); g.world(); const sums = {};
     const add = v => { if (ArrayBuffer.isView(v)) sum.update(v.constructor.name).update(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)); else if (v && typeof v === 'object') for (const k in v) { sum.update(k); add(v[k]); } else sum.update(String(v)); };
     let sum; const note = (name, v) => { sum = sums[name] ||= createHash('sha256'); add(v); }; note('laws', text());
     for (const [x, z] of [[0, 0], [5, -7], [-40, 33], [100003, -70001]]) for (let lod = 0; lod < 6; lod++) for (const d of [0, 1]) note('chunk' + lod, run.chunk((x >> lod) + d, z >> lod, 96 * 2 ** lod, 48, lod));

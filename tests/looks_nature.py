@@ -5,21 +5,21 @@
 Each picture is one region. `trees` shows two of each of its three kinds, `close` one tree, `one` many of a single kind, `low` its shrubs and herbs, `far` real trees each beside
 the picture that stands for it. `woods` is the country itself and `town` its nearest town, and both are slow. The rest is set out on a floor in the sky with the country taken away.
 PRESET=Low, before the command, shows it as that preset has it; PART=0 to 2 does a third of the woods."""
+import io
 from browser import *
 what=sys.argv[1]; seed=int(sys.argv[2]) if len(sys.argv)>2 else 7; laws=sys.argv[3] if len(sys.argv)>3 else ''; out=sys.argv[4] if len(sys.argv)>4 else what+'.png'
 W,H=(1000,530) if what in ('woods','town') else (800,430)
 t=S(seed,W,H,laws='.'+laws.strip('.') if laws else ''); t.go(); t.bare(); t.ev("walk.limb.die=()=>{};walk.choosePreset('%s')"%os.environ.get('PRESET','High'))
 REGIONS=[(0,0),(1,2),(3,-1),(-2,3),(4,4),(-4,-2),(6,1),(-1,-6)]
-def run(j): return t.g.evaluate("async()=>{"+j+"}")
-import io
+run=t.run
 def keep():
     b=t.g.evaluate("()=>{walk.draw();return cv.toDataURL('image/jpeg',.93).split(',')[1]}"); t.ims=(t.ims or [])+[Image.open(io.BytesIO(base64.b64decode(b))).convert('RGB').resize((W,H))]
 if what not in ('woods','town'): t.ev("""window.Studio=(()=>{ let g=null; const HIGH=700,keep=new Set(scene.children);
- epoch++; for(const n of nodes.values()) fell(n); nodes.clear(); for(const v of groves.values()) if(v.im) uproot(v); groves.clear(); for(const s of sites.values()) if(s.grp) killSite(s); sites.clear(); queue.length=0; 
+ leave(); for(const v of groves.values()) if(v.im) drop(v.im); groves.clear(); queue.length=0; 
  for(const n of ['stream','siteStream','survey','animals','birds','stones','gatherTrunks','patch']) window[n]=()=>{};
  const start=()=>{ g?.removeFromParent(); walk.place(me.x,HIGH,me.z); g=new THREE.Group();
   const floor=new THREE.Mesh(new THREE.BoxGeometry(900,1,900),M.thing),n=floor.geometry.attributes.position.count,c=new Float32Array(n*3); for(let i=0;i<n;i++)c.set([.1,.105,.06],i*3); floor.geometry.setAttribute('color3',new THREE.BufferAttribute(c,3)); floor.geometry.setAttribute('glow',new THREE.BufferAttribute(new Float32Array(n),1)); floor.position.y=-.5; floor.receiveShadow=true; g.add(floor); g.position.set(me.x-org.x,HIGH,me.z-org.z); scene.add(g); return g };
- const plant=async(i,j,slot,one,x,z,turn=0,size=1,own=[Math.random(),Math.random(),0])=>{ const kin=slot<3?0:one>>1; const r=await Gen.ask('species',i,j,slot,one,leafShare()),geo=leafGeom(r); let layer=-1; if(slot<5){const e=sheets.of(i,j,slot,kin,true); await e.ready; layer=e.layer} const m=new THREE.InstancedMesh(geo,M.leaf,1); geo.setAttribute('own',new THREE.InstancedBufferAttribute(new Float32Array([...own,layer]),4)); m.setMatrixAt(0,new THREE.Matrix4().makeRotationY(turn).scale(new THREE.Vector3(size,size,size)).setPosition(x,0,z)); m.castShadow=m.receiveShadow=true; m.customDepthMaterial=M.leafShadow; m.frustumCulled=false; g.add(m); return {m,geo,r,layer,top:r.hi[1]} };
+ const plant=async(i,j,slot,one,x,z,turn=0,size=1,own=[Math.random(),Math.random(),0])=>{ const kin=slot<3?0:Math.floor(one/SHARED.EACH); const r=await Gen.ask('species',i,j,slot,one,leafShare()),geo=leafGeom(r); let layer=-1; if(slot<5){const e=sheets.of(i,j,slot,kin,true); await e.ready; layer=e.layer} const m=new THREE.InstancedMesh(geo,M.leaf,1); geo.setAttribute('own',new THREE.InstancedBufferAttribute(new Float32Array([...own,layer]),4)); m.setMatrixAt(0,new THREE.Matrix4().makeRotationY(turn).scale(new THREE.Vector3(size,size,size)).setPosition(x,0,z)); m.castShadow=m.receiveShadow=true; m.customDepthMaterial=M.leafShadow; m.frustumCulled=false; g.add(m); return {m,geo,r,layer,top:r.hi[1]} };
  const photo=(q,slot,x,z,size=1,own=[.3,.5,0])=>{ const pic=album.take(R,slot,q.geo,q.r.mean,q.layer),f=new THREE.InstancedBufferGeometry(),b=new THREE.InstancedInterleavedBuffer(new Float32Array([x+g.position.x,g.position.y,z+g.position.z,size,...pic.slice(0,4),...own,1]),12); f.setAttribute('position',farQuad.attributes.position); f.setAttribute('normal',farQuad.attributes.normal); ['at','pic','own'].forEach((n,k)=>f.setAttribute(n,new THREE.InterleavedBufferAttribute(b,4,k*4))); f.instanceCount=1; const m=new THREE.Mesh(f,M.far); m.frustumCulled=false; scene.add(m); return m };
  const thing=(geo,x,z,y=0,ry=0,s=1,mat=M.thing)=>{ const m=new THREE.Mesh(geo,mat); m.position.set(x,y,z); m.rotation.y=ry; m.scale.setScalar(s); m.castShadow=m.receiveShadow=true; g.add(m); return m };
  /** Looks from a place at a place, both from the middle of the floor. */
@@ -40,17 +40,17 @@ elif what=='beasts': sheet(REGIONS,"""Studio.start();const o=Studio.g.position;b
   const far=Math.max(x*.98,tall*2)+2;for(const b of beasts){const f=b.f;b.x=me.x+b.at_-x/2;b.z=me.z-far;b.y=o.y;const Y=o.y+b.H;b.g.position.set(b.x-org.x,0,b.z-org.z);b.g.rotation.y=b.dir;b.body.position.set(0,Y,0);b.head.position.set(0,Y+f.neck[0]*b.own.deep*b.k,f.neck[1]*b.own.long*b.k);for(const l of b.legs)legIK(b,l,l.hx,Y,l.hz,l.hx,o.y,l.hz+(l.ph-.4)*.25*b.k)}
   drawHerds();Studio.look(0,1.7,0,0,tall*.42,-far,Math.min(58,2*Math.atan(x*.56/1.86/far)*57.3));for(const b of beasts){b.g.position.set(b.x-org.x,0,b.z-org.z)}drawHerds()""")
 elif what=='people': sheet(REGIONS,"Studio.start();for(let k=0;k<9;k++){const g=await Gen.ask('person',...[REG].map(q=>q*5),1000+k*77).then(r=>madeGeom(r.mesh));Studio.thing(g,(k-4)*1.02,-6.5,0,(k%3-1)*.6)}Studio.look(0,1.5,0,0,.95,-6.5,42)")
-elif what=='tools': sheet(REGIONS,"Studio.start();for(let k=0;k<12;k++){const m=await giftMesh(k<8?k:8,[k*13+5,...[REG].map(q=>q*5)]);Studio.g.add(m);m.castShadow=m.receiveShadow=true;m.position.set((k%6-2.5)*1.5,k<6?1.7:.25,-6);m.rotation.set(.25,.5,0)}Studio.look(0,1.7,0,0,1.25,-6,46)")
+elif what=='tools': sheet(REGIONS,"Studio.start();for(let k=0;k<12;k++){const m=await giftMesh(Math.min(k,WRAPPED),[k*13+5,...[REG].map(q=>q*5)]);Studio.g.add(m);m.castShadow=m.receiveShadow=true;m.position.set((k%6-2.5)*1.5,k<6?1.7:.25,-6);m.rotation.set(.25,.5,0)}Studio.look(0,1.7,0,0,1.25,-6,46)")
 elif what=='birds': sheet(REGIONS,"Studio.start();for(let k=0;k<2;k++){const g=await Gen.ask('creature',3,k?1:2,REG).then(r=>madeGeom(r.parts[0]));for(let q=0;q<3;q++){const m=Studio.thing(g,(q-1)*2.4+(k-.5)*.5,-5,1+k*1.1,q*.9+.4);m.rotation.x=.5}}Studio.look(0,1.6,0,0,1.5,-5,46)")
 elif what=='town':
-    x,z,r=run("let s=null;for(let r=0;r<20&&!s;r++)for(let i=-r;i<=r&&!s;i++)for(let j=-r;j<=r&&!s;j++)if(Math.max(Math.abs(i),Math.abs(j))===r&&Gen.kind(i,j)===2){const q=(await Gen.ask('site',i,j)).json;if(q.alive)s=q}return [s.x,s.z,s.r]")
+    x,z,r=run("const s=await H.town();return [s.x,s.z,s.r]")
     for dx,dz,yaw in ((0,1.25,0),(.3,.2,.8)): t.goto(x+dx*r,z+dz*r,yaw=yaw,day=.16,pitch=0,load=200); keep()
     t.sheet(out,2)
 elif what=='woods':
-    spots=run("""const o=[];for(const [i,j] of [[0,0],[1,2],[3,-1],[-2,3],[4,4],[-4,-2]]){let b=null;for(let k=0;k<160;k++){const x=i*1150+(k%13-6)*55,z=j*1150+(Math.floor(k/13)-6)*55,q=Gen.spot(x,z);if(q.h<q.level+1||q.slope>.4)continue;const v=-Math.abs(q.woods-.45);if(!b||v>b.v)b={x,z,v}}if(b)o.push([b.x,b.z])}return o""")
+    spots=run("""const o=[];for(const [i,j] of [[0,0],[1,2],[3,-1],[-2,3],[4,4],[-4,-2]]){let b=null;for(let k=0;k<160;k++){const x=i*1150+(k%13-6)*55,z=j*1150+(Math.floor(k/13)-6)*55,q=Gen.now.spot(x,z);if(q.h<q.level+1||q.slope>.4)continue;const v=-Math.abs(q.woods-.45);if(!b||v>b.v)b={x,z,v}}if(b)o.push([b.x,b.z])}return o""")
     part=int(os.environ.get('PART','0')); spots=spots[part*2:part*2+2] if 'PART' in os.environ else spots
     for x,z in spots:
         t.goto(x,z,yaw=.6,day=.16,pitch=.05,load=200)
         for yaw in (.6,2.7): run("walk.me.yaw=%f;walk.tick(.001);walk.settle(true);const c=walk.cam;c.position.y+=.3;c.updateMatrixWorld();walk.draw()"%yaw); keep()
     t.sheet(out,2)
-print(out,t.errors()[:4]); t.b.close()
+t.end()
