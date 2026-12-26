@@ -67,8 +67,13 @@ pub struct Dress { pub leaf: V3, pub leaf2: V3, pub bark: V3, pub flower: V3, pu
 /// Fewer limbs, and fewer sprays on each, for a kind that would have too many to draw.
 fn within(mut p: Plan, tip: Tip) -> Plan {
     let last = |p: &Plan| match tip { Tip::Frond => p.cards * 8., Tip::Cap => 132., Tip::Lantern => 62. + p.cards * 4., _ if p.sweep >= 0.5 => p.cards * 4., _ => p.cards * 2.2 + 5. }; let cost = |p: &Plan| p.stems.max(1.) * (110. + p.limbs * (if p.sweep >= 0.5 { 4. } else { 18. } + if p.boughs >= 0.5 { (p.boughs + 1.) * (last(p) + 2.) } else { last(p) }));
-    for _ in 0..40 { if cost(&p) < 1450. { break; } p.limbs = (p.limbs * 0.93).max(p.limbs.min(3.)); if tip == Tip::Frond { p.cards = (p.cards * 0.97).max(5.); } p.cards = (p.cards * 0.95).max(p.cards.min(2.6)); p.boughs *= 0.97; if p.stems > 1. { p.stems = (p.stems * 0.95).max(2.); } } p
+    for _ in 0..40 { if cost(&p) < 1450. { break; } p.limbs = (p.limbs * 0.93).max(p.limbs.min(3.)); p.cards = if tip == Tip::Frond { (p.cards * 0.97).max(p.cards.min(12.)) } else { (p.cards * 0.95).max(p.cards.min(2.6)) }; p.boughs *= if tip == Tip::Frond { 0.85 } else { 0.97 }; if p.stems > 1. { p.stems = (p.stems * 0.95).max(2.); } }
+    if tip == Tip::Spray && p.sweep < 0.5 && p.puff > 0. { // few or small sprays in a wide crown would each be seen for what it is
+        let leaves = p.stems * p.limbs * (p.boughs.max(0.) + 1.) * p.cards * p.card * p.card * 0.53; let room = 1.5 * (p.reach + p.puff) * (p.lead + p.puff + 0.3 * p.reach - p.clear).max(0.2); let k = (FULL * room / leaves).sqrt().clamp(1., 1.6); p.card *= k; p.puff *= k.sqrt(); }
+    p
 }
+/// How many times over the leaves of a tree would cover its outline, were they not mostly gaps.
+const FULL: f32 = 12.;
 
 /// One plant, growing.
 pub struct Growth<'a> { p: Plan, dress: &'a Dress, g: Rng, m: Green, h: f32, heart: V3, ids: u32 }
