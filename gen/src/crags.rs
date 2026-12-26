@@ -41,7 +41,7 @@ impl Habit {
 }
 
 /// A number from 0 to 1 that belongs to a thing.
-fn odds(seed: u32, a: i32, b: i32, salt: u32) -> f32 { (name(seed, a, b, salt) >> 8) as f32 / 16_777_216. }
+fn odds(seed: u32, a: i32, b: i32, salt: u32) -> f32 { unit(name(seed, a, b, salt)) }
 /// As `hash`, but quicker, for what is asked a million times over.
 fn name(seed: u32, a: i32, b: i32, salt: u32) -> u32 { let mut h = (seed ^ salt.wrapping_mul(0x9E37_79B9) ^ a as u32).wrapping_mul(0xCC9E_2D51); h = (h ^ h >> 15 ^ b as u32).wrapping_mul(0x85EB_CA6B); h = (h ^ h >> 13).wrapping_mul(0xC2B2_AE35); h ^ h >> 16 }
 /// Which stretch of a line a place falls in, when the line is cut about once in every unit but never evenly; and how far it is to the cuts on either side.
@@ -376,7 +376,7 @@ mod tests {
     /// The same cube comes out the same whoever asks and whatever was asked before; cubes side by side meet; and no two stretches of rock are alike.
     #[test] fn rock_is_one_and_never_repeats() {
         let set = [0.8, 0.9, -1., -1., -1., -1., -1., -1.]; let (mut w, mut v) = (World::rolled(7, &set), World::rolled(7, &set)); let (i, j) = (70, -51); let low = |w: &mut World, i: i32| (w.height(i as f64 * NEAR + 8., j as f64 * NEAR + 8.) / 16.).floor() * 16.; let y = low(&mut w, i);
-        let mut get = |w: &mut World, i: i32, y: f32| Rock::new(w, i as f64 * NEAR, j as f64 * NEAR, NEAR).skin(w, y); let _ = get(&mut v, i + 3, y); let (a, b, c) = (get(&mut w, i, y), get(&mut v, i, y), get(&mut w, i + 1, y)); assert!(a.pos.len() > 3000); assert!(a.pos == b.pos && a.idx == b.idx && a.mat == b.mat && a.boxes == b.boxes);
+        let get = |w: &mut World, i: i32, y: f32| Rock::new(w, i as f64 * NEAR, j as f64 * NEAR, NEAR).skin(w, y); let _ = get(&mut v, i + 3, y); let (a, b, c) = (get(&mut w, i, y), get(&mut v, i, y), get(&mut w, i + 1, y)); assert!(a.pos.len() > 3000); assert!(a.pos == b.pos && a.idx == b.idx && a.mat == b.mat && a.boxes == b.boxes);
         let side = |k: &Skin, x: f32| -> Vec<[f32; 3]> { k.pos.chunks(3).map(|p| [p[0] - x, p[1], p[2]]).collect() }; let (p, q) = (side(&a, 16.), side(&c, 0.)); let edge: Vec<_> = p.iter().filter(|p| p[0].abs() < 0.12 && p[1] > y + 1. && p[1] < y + 15. && p[2] > 1. && p[2] < 15.).collect(); let met = edge.iter().filter(|p| q.iter().any(|q| (0..3).all(|k| (p[k] - q[k]).abs() < 0.03))).count(); println!("{met} of {} points on the seam meet", edge.len()); assert!(edge.len() > 20 && met * 4 >= edge.len() * 3);
         let r: Vec<Rock> = (0..14).map(|k| Rock::new(&mut w, (i + k % 7) as f64 * NEAR, (j - k / 7) as f64 * NEAR, NEAR)).filter(|r| r.spot(8., 8.).cover > 0.9).collect(); let felt: Vec<Vec<f32>> = r.iter().map(|r| { let s = r.spot(8., 8.); (0..40).map(|k| r.bare(&s, 8., s.h + k as f32 * 0.25, 8.) - k as f32 * 0.25 / (1. + s.steep * s.steep).sqrt()).collect() }).collect(); assert!(felt.len() > 5);
         for a in 0..felt.len() { for b in 0..a { let mean = |v: &Vec<f32>| v.iter().sum::<f32>() / 40.; let (p, q) = (mean(&felt[a]), mean(&felt[b])); let off: f32 = (0..40).map(|k| (felt[a][k] - p - felt[b][k] + q).abs()).sum::<f32>() / 40.; assert!(off > 0.05, "two stretches alike"); } }
