@@ -66,7 +66,7 @@ pub struct Dress { pub leaf: V3, pub leaf2: V3, pub bark: V3, pub flower: V3, pu
 
 /// Fewer limbs, and fewer sprays on each, for a kind that would have too many to draw.
 fn within(mut p: Plan, tip: Tip) -> Plan {
-    let last = |p: &Plan| match tip { Tip::Frond => p.cards * 8., Tip::Cap => 132., Tip::Lantern => 62. + p.cards, _ if p.sweep >= 0.5 => p.cards * 4., _ => p.cards * 2.2 + 5. }; let cost = |p: &Plan| p.stems.max(1.) * (110. + p.limbs * (18. + if p.boughs >= 0.5 { (p.boughs + 1.) * (last(p) + 2.) } else { last(p) }));
+    let last = |p: &Plan| match tip { Tip::Frond => p.cards * 8., Tip::Cap => 132., Tip::Lantern => 62. + p.cards * 4., _ if p.sweep >= 0.5 => p.cards * 4., _ => p.cards * 2.2 + 5. }; let cost = |p: &Plan| p.stems.max(1.) * (110. + p.limbs * (18. + if p.boughs >= 0.5 { (p.boughs + 1.) * (last(p) + 2.) } else { last(p) }));
     for _ in 0..40 { if cost(&p) < 1530. { break; } p.limbs = (p.limbs * 0.93).max(p.limbs.min(3.)); if tip == Tip::Frond { p.cards = (p.cards * 0.97).max(5.); } p.cards = (p.cards * 0.95).max(p.cards.min(2.6)); p.boughs *= 0.97; if p.stems > 1. { p.stems = (p.stems * 0.95).max(2.); } } p
 }
 
@@ -135,8 +135,8 @@ impl<'a> Growth<'a> {
         for i in 0..n { let t = if n == 1 { 1. } else { mix(0.22, 1., i as f32 / (n - 1) as f32) }; let u = t * (pts.len() - 1) as f32; let k = (u as usize).min(pts.len() - 2); let q = lerp(pts[k], pts[k + 1], u - k as f32); let d = norm(sub(pts[k + 1], pts[k]));
             if p.puff > 0. { let o = any(&mut self.g); let r = self.h * p.puff * self.g.f().powf(0.4); let q = add(lerp(q, e, 0.6), [o[0] * r, o[1] * r * (1. - 0.62 * p.flat), o[2] * r]); let a = any(&mut self.g); let z = size * self.g.r(0.78, 1.25); self.spray(sub(q, mul(a, z * 0.5)), a, z, 0.); continue; }
             let d = tipped(d, self.side(d, i, seed * 3. + i as f32 * 2.4), if i == n - 1 { 0.1 } else { p.spread }); let z = size * self.g.r(0.76, 1.22); self.spray(q, norm(add(d, [0., -p.hang, 0.])), z, p.flat); }
-        if p.curtain > 0.03 { for _ in 0..4 { let o = any(&mut self.g); let l = self.h * p.curtain * self.g.r(0.7, 1.2); let r = self.h * p.puff * 0.75; let q = add(e, [o[0] * r, r * 0.25, o[2] * r]); let t = self.g.r(0., TAU); self.tint(q); let w = l * 0.3; let s = [t.cos() * w, 0., t.sin() * w]; let flip = self.g.yes(0.5); self.m.strip(&[q, add(q, [0., -l, 0.])], &[s, s], spray::SPRIG, flip, 1.); } }
-        let e = add(e, mul(norm(sub(e, self.heart)), self.h * p.puff * 0.8)); if self.g.yes(self.dress.blossom) { let d = norm(add(end, mul(any(&mut self.g), 0.5))); let z = size * 0.26; let s = mul(norm(cross(d, any(&mut self.g))), z * 0.75); self.m.c = self.dress.leaf2; self.m.d = mul(self.dress.flower, self.g.r(0.85, 1.15)); self.m.k = 0.; self.m.strip(&[e, add(e, mul(d, z * 1.5))], &[s, s], spray::HEAD, false, 0.5); }
+        if p.curtain > 0.03 { for _ in 0..4 { let o = any(&mut self.g); let l = self.h * p.curtain * self.g.r(0.45, 1.3); let r = self.h * p.puff * 0.75; let q = add(e, [o[0] * r, r * 0.25, o[2] * r]); let t = self.g.r(0., TAU); self.tint(q); let w = l.min(self.h * 0.2) * 0.26; let s = [t.cos() * w, 0., t.sin() * w]; let flip = self.g.yes(0.5); self.m.strip(&[q, add(q, [0., -l, 0.])], &[s, s], spray::SPRIG, flip, 1.); } }
+        let e = add(e, mul(norm(sub(e, self.heart)), self.h * p.puff * 0.8)); if self.g.yes(self.dress.blossom) { let d = norm(add(end, mul(any(&mut self.g), 0.5))); let z = size * if self.h < 4. { 0.17 } else { 0.24 }; let s = mul(norm(cross(d, any(&mut self.g))), z * 0.75); self.m.c = self.dress.leaf2; self.m.d = mul(self.dress.flower, self.g.r(0.85, 1.15)); self.m.k = 0.; self.m.strip(&[e, add(e, mul(d, z * 1.5))], &[s, s], spray::HEAD, false, 0.5); }
     }
     /// Sprays as long as the limb itself, lying along it and rolled about it, so that a limb is clothed from end to end.
     fn swept(&mut self, pts: &[V3], end: V3) {
@@ -159,7 +159,7 @@ impl<'a> Growth<'a> {
             Tip::Cap => { let w = size * self.g.r(0.6, 0.96); let dome = w * (0.25 + 0.5 * p.hang.clamp(0., 1.)); self.tint(q); self.m.c = lerp(self.dress.leaf, self.dress.leaf2, self.g.f()); self.m.k = 0.502 + self.dress.glow * 0.3; let up = norm(add(mul(d, 0.4), [0., 1., 0.]));
                 self.m.turned(sub(q, mul(up, w * 0.1)), up, &[(w * 0.08, -w * 0.12), (w * 0.62, -w * 0.05), (w, -dome * 0.35), (w * 0.93, dome * 0.1), (w * 0.6, dome * 0.55), (w * 0.25, dome * 0.78), (0., dome * 0.82)], 11, 0.25); }
             Tip::Lantern => { let z = size * self.g.r(0.18, 0.32); let long = z * self.g.r(1.2, 2.6); self.tint(q); self.m.c = lerp(self.dress.flower, self.dress.leaf2, 0.3 * self.g.f()); self.m.k = 0.5 + self.dress.glow * 0.4; self.m.turned(sub(q, [0., long, 0.]), [0., 1., 0.], &[(0., 0.), (z * 0.55, long * 0.2), (z, long * 0.45), (z * 0.6, long * 0.85), (z * 0.12, long)], 7, 0.35);
-                for _ in 0..(n / 2).max(1) { let e = norm(add(d, any(&mut self.g))); let z = size * self.g.r(0.6, 1.); self.spray(q, e, z, p.flat); } }
+                for _ in 0..n * 2 { let o = any(&mut self.g); let e = any(&mut self.g); let z = size * self.g.r(0.7, 1.1); let c = add(q, mul(o, size * 0.55)); self.spray(sub(c, mul(e, z * 0.5)), e, z, 0.); } }
             _ => if self.g.yes(0.6) { let e = norm(add(d, mul(any(&mut self.g), 0.3))); self.spray(q, e, size, 0.); }
         }
     }

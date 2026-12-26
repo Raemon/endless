@@ -123,7 +123,7 @@ impl Sheet {
     /// A head of flowers: a point from which stalks spread, or a spike up which they climb, and each may be such a head again.
     fn head(&mut self, p: [f32; 2], ang: f32, len: f32, order: usize, b: &Bloom) {
         if order == 0 { if self.flowers.of.is_empty() { self.flower(p, len, b); } else { let of = std::mem::take(&mut self.flowers); let a = self.r.r(0., TAU); let q = self.r.r(0.85, 1.12); self.stamp(&of, [p[0] - a.cos() * len, p[1] - a.sin() * len], a, len * 2., q); self.flowers = of; } return; } let n = b.heads.round().max(2.) as usize;
-        if b.spike > 0.5 { let e = [p[0] + ang.cos() * len, p[1] + ang.sin() * len]; self.line(p, e, 0.004, 0.002, 0.45, 1.); let m = n * 3; for i in 0..m { let t = i as f32 / m as f32; let s = if i % 2 == 0 { 1. } else { -1. }; let q = [mix(p[0], e[0], t), mix(p[1], e[1], t)]; let a = ang + s * mix(1.3, 0.3, t); let r = len * 0.2 * (1.08 - t); let e = [q[0] + a.cos() * r * 0.8, q[1] + a.sin() * r * 0.8]; self.head(e, a, r, order - 1, b); } }
+        if b.spike > 0.5 { let e = [p[0] + ang.cos() * len, p[1] + ang.sin() * len]; self.line(p, e, 0.004, 0.002, 0.45, 1.); let m = n * 2; for i in 0..m { let t = i as f32 / m as f32; let s = if i % 2 == 0 { 1. } else { -1. }; let q = [mix(p[0], e[0], t), mix(p[1], e[1], t)]; let a = ang + s * mix(1.3, 0.3, t); let r = len * 0.2 * (1.08 - t); let e = [q[0] + a.cos() * r * 0.8, q[1] + a.sin() * r * 0.8]; self.head(e, a, r, order - 1, b); } }
         else { for i in 0..n { let e = (i as f32 + 0.5) / n as f32 * 2. - 1.; let a = ang + e * b.open + self.r.r(-0.08, 0.08); let l = len * (1. - 0.25 * e * e) * self.r.r(0.9, 1.05); let q = [p[0] + a.cos() * l * 0.72, p[1] + a.sin() * l * 0.72]; self.line(p, q, 0.0035, 0.0025, 0.45, 1.); self.head(q, a, l * if order > 1 { 0.42 } else { 0.9 / (n as f32).sqrt() * 0.7 }, order - 1, b); } }
     }
     /// How big the flowers of a head as long as `len` are, at most.
@@ -133,14 +133,14 @@ impl Sheet {
     fn cloud(&mut self, c: [f32; 2], half: [f32; 2], f: &Foliage, thick: f32) {
         let single = f.orders < 0.5; let leaf = f.grain * half[1] * 2.; let twig = if single { leaf } else { leaf / f.long }; self.cut_twigs(f, twig * 1.3);
         for k in 0..6 { let a = k as f32 * 1.05 + self.r.r(-0.4, 0.4); let d = self.r.r(0.4, 0.8); self.line(c, [c[0] + a.cos() * half[0] * d, c[1] + a.sin() * half[1] * d], 0.0026, 0.0012, 0.34, 0.75); }
-        let each = if single { 1. } else { (f.nodes.round() + 1.) * if f.pair > 0.5 { 2. } else { 1. } } * leaf * leaf * f.wide.max(0.03) * 0.62 * f.fan.max(1.).min(4.).powf(0.7);
+        let each = if f.fan > 10. { 3. * leaf * leaf * 1.5 } else if single { leaf * leaf * f.wide.max(0.03) * 0.62 * f.fan.clamp(1., 4.).powf(0.7) } else { (f.nodes.round() + 1.) * if f.pair > 0.5 { 2. } else { 1. } * leaf * leaf * f.wide.max(0.03) * 0.62 * f.fan.clamp(1., 4.).powf(0.7) };
         let n = ((-(1. - thick).ln() * PI * half[0] * half[1] / each).round() as usize).clamp(16, 420); let turn = self.r.r(0., TAU); let mut order: Vec<usize> = (0..n).collect(); self.r.shuffle(&mut order);
         for (i, k) in order.into_iter().enumerate() { let a = turn + k as f32 * 2.399_96 + self.r.r(-0.25, 0.25); let d = ((k as f32 + 0.5) / n as f32).powf(0.66) * self.r.r(0.88, 1.06) * (0.86 + 0.14 * (a * 3. + turn).sin() * (a * 2. - turn).cos()); let q = [c[0] + a.cos() * d * (half[0] - twig * 0.5), c[1] + a.sin() * d * (half[1] - twig * 0.5)]; let along = a + self.r.r(-1.3, 1.3); let l = twig * self.r.r(0.75, 1.25); let light = mix(0.46, 0.84, (i as f32 / n as f32).powf(0.8)) * self.r.r(0.78, 1.22); self.sprig([q[0] - along.cos() * l * 0.5, q[1] - along.sin() * l * 0.5], along, l, 1, f, light); }
     }
     /// Long twigs side by side, hanging from the foot of the picture to its top: it is hung upside down.
     fn curtain(&mut self, r: [f32; 4], f: &Foliage) {
-        let (w, h) = (r[2] - r[0], r[3] - r[1]); let n = 7; for i in 0..n { let x = r[0] + w * (i as f32 + self.r.r(0.25, 0.75)) / n as f32; let l = h * self.r.r(0.35, 0.96); let lean = self.r.r(-0.05, 0.05); let m = 13; let light = self.r.r(0.55, 0.85); self.line([x, r[1]], [x + lean * l, r[1] + l], 0.0022, 0.0012, 0.42, 0.75);
-            for k in 0..m * 2 { let t = (k as f32 + self.r.f()) / (m * 2) as f32; let s = if k % 2 == 0 { 1. } else { -1. }; let q = light * self.r.r(0.75, 1.2); let (open, long) = (s * self.r.r(0.3, 0.75), h * 0.085 * self.r.r(0.8, 1.15)); self.blade([x + lean * l * t, r[1] + l * t], PI / 2. + open, long, f, q, 1.); } }
+        let (w, h) = (r[2] - r[0], r[3] - r[1]); let n = 9; for i in 0..n { let x = r[0] + w * (i as f32 + self.r.r(0.25, 0.75)) / n as f32; let l = h * self.r.r(0.35, 0.96); let lean = self.r.r(-0.05, 0.05); let m = 21; let light = self.r.r(0.55, 0.85); self.line([x, r[1]], [x + lean * l, r[1] + l], 0.0022, 0.0012, 0.42, 0.75);
+            for k in 0..m * 2 { let t = (k as f32 + self.r.f()) / (m * 2) as f32; let s = if k % 2 == 0 { 1. } else { -1. }; let q = light * self.r.r(0.75, 1.2); let (open, long) = (s * self.r.r(0.3, 0.75), h * 0.056 * self.r.r(0.8, 1.15)); self.blade([x + lean * l * t, r[1] + l * t], PI / 2. + open, long, f, q, 1.); } }
     }
     fn within(&mut self, r: [f32; 4]) -> ([f32; 2], f32, f32) { let m = 0.05; self.clip = [r[0] + m * 0.5, r[1], r[2] - m * 0.5, r[3] - m * 0.5]; ([(r[0] + r[2]) / 2., r[1] + 0.002], r[2] - r[0] - m, r[3] - r[1] - m) }
 }
@@ -211,7 +211,7 @@ pub fn foliage(cut: Cut, h: &Habit) -> Foliage {
 pub fn loose(cut: Cut, f: Foliage, h: &Habit) -> Foliage {
     use Cut::*; let f = Foliage { orders: 1., ragged: 0.3, start: 0.12, swell: 0.3, curl: 0.5, heavy: 0.5, limp: 0., teeth: 0., thick: h.r("thick", 0.27, 0.4), open: h.r("open", 0.75, 1.2), shut: 0.5, ..f };
     match cut {
-        Bare => f, Needles => Foliage { grain: h.r("grain", 0.05, 0.075), long: 0.3, nodes: 9., pair: 1., wide: 0.1, ..f }, Tufted => Foliage { grain: h.r("grain", 0.1, 0.14), long: 0.55, nodes: 2., start: 0.4, pair: 0., wide: 0.035, fan: 20., spread: 2.6, thick: 0.34, ..f },
+        Bare => f, Needles => Foliage { grain: h.r("grain", 0.05, 0.075), long: 0.3, nodes: 9., pair: 1., wide: 0.1, ..f }, Tufted => Foliage { grain: h.r("grain", 0.1, 0.14), long: 0.55, nodes: 2., start: 0.4, pair: 0., wide: 0.028, fan: 15., spread: 2.6, thick: 0.34, ..f },
         Lace => Foliage { grain: h.r("grain", 0.026, 0.034), long: 0.24, nodes: 6., pair: 1., wide: h.r("blade", 0.34, 0.5), curl: 0.3, ..f }, Feathered => Foliage { grain: h.r("grain", 0.044, 0.058), long: 0.38, nodes: 3., pair: 1., wide: h.r("blade", 0.3, 0.42), ..f },
         Scales => Foliage { orders: 0., grain: h.r("grain", 0.034, 0.046), wide: h.r("blade", 0.34, 0.5), ..f }, Fanned => Foliage { orders: 0., grain: h.r("grain", 0.058, 0.078), fan: f.fan.min(6.), wide: h.r("blade", 0.24, 0.36), ..f },
         Lobed => Foliage { orders: 0., grain: h.r("grain", 0.056, 0.076), wide: h.r("blade", 0.5, 0.66), ..f }, Strands => Foliage { orders: 0., grain: h.r("grain", 0.08, 0.11), wide: h.r("blade", 0.13, 0.2), ..f }, _ => Foliage { orders: 0., grain: h.r("grain", 0.046, 0.072), wide: h.r("blade", 0.36, 0.56), ..f },
