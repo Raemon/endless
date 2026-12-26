@@ -7,7 +7,7 @@ import os,subprocess
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE=os.path.join(ROOT,'site')
 class T:
-    def __init__(s,seed=7,w=960,h=600,touch=False,laws=''):
+    def __init__(s,seed=7,w=960,h=600,touch=False,laws='',init=''):
         s.p=sync_playwright().start(); s.b=s.p.chromium.launch(args=['--use-angle=swiftshader','--enable-webgl','--ignore-gpu-blocklist','--enable-unsafe-swiftshader'])
         s.c=s.b.new_context(viewport={'width':w,'height':h},has_touch=touch,is_mobile=touch); s.g=s.c.new_page(); s.err=[]
         s.g.on('console',lambda m:s.err.append(m.text[:1500]) if m.type in('error','warning') else None); s.g.on('pageerror',lambda e:s.err.append('PAGE '+str(e)+(e.stack or '')[:500]))
@@ -19,7 +19,7 @@ class T:
                 except Exception: route.fulfill(status=404)
             else: route.abort()
         s.g.route('**/*',r)
-        s.g.add_init_script("window.requestAnimationFrame=()=>0;")
+        s.g.add_init_script("window.requestAnimationFrame=()=>0;"+init)
         s.g.goto('http://w.test/#w%d%s'%(seed,laws))
         try: s.g.wait_for_function("!document.getElementById('go').disabled",timeout=150000,polling=200)
         except Exception as e: print('NOT READY',s.err[:6]); raise
