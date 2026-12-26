@@ -20,26 +20,31 @@ const shaping = () => {
     for (const l of map.values()) for (const i of l) { const fx = nor[i * 3] / fn[i], fy = nor[i * 3 + 1] / fn[i], fz = nor[i * 3 + 2] / fn[i]; let x = 0, y = 0, z = 0; for (const j of l) { const d = (nor[j * 3] * fx + nor[j * 3 + 1] * fy + nor[j * 3 + 2] * fz) / fn[j], s = d < 0 ? -1 : 1; if (d * s > crease) { x += nor[j * 3] * s; y += nor[j * 3 + 1] * s; z += nor[j * 3 + 2] * s; } } const q = Math.hypot(x, y, z) || 1; out[i * 3] = x / q; out[i * 3 + 1] = y / q; out[i * 3 + 2] = z / q; }
     return { pos, nor: out, col, glow, ball: ball(pos, 3) };
   };
-  /** One plant, twelve numbers to a vertex, with its bounds and the mean colour of its leaves. */
-  const plant = mesh => {
-    const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], mean = [0, 0, 0]; let n = 0;
-    for (let i = 0; i < mesh.length; i += 12) { for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], mesh[i + k]); hi[k] = Math.max(hi[k], mesh[i + k]); } if (i % 84 === 0 && mesh[i + 6] >= 0) { for (let k = 0; k < 3; k++) mean[k] += mesh[i + 8 + k]; n++; } }
-    return { mesh, lo, hi, ball: ball(mesh, 12), mean: mean.map(v => v / (n || 1)) };
+  /** One plant, twenty numbers to a vertex as grow::Green says, packed small, with its bounds and the mean colour of its leaves. */
+  const REACH = 128, plant = (v, idx) => {
+    const n = v.length / 20, pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), uv = new Int16Array(n * 2), leaf = new Uint8Array(n * 4), other = new Uint8Array(n * 4), limb = new Int16Array(n * 4), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], mean = [0, 0, 0]; let m = 0;
+    const byte = x => Math.round(Math.min(1, Math.max(0, x)) * 255), hue = x => byte(Math.sqrt(Math.max(0, x)));
+    for (let i = 0; i < n; i++) { const o = i * 20; for (let k = 0; k < 3; k++) { const x = pos[i * 3 + k] = v[o + k]; lo[k] = Math.min(lo[k], x); hi[k] = Math.max(hi[k], x); nor[i * 4 + k] = v[o + 3 + k] * 127; leaf[i * 4 + k] = hue(v[o + 8 + k]); other[i * 4 + k] = hue(v[o + 12 + k]); limb[i * 4 + k] = v[o + 16 + k] / REACH * 32767; }
+      uv[i * 2] = v[o + 6] * 32767; uv[i * 2 + 1] = v[o + 7] * 32767; leaf[i * 4 + 3] = byte(v[o + 11]); other[i * 4 + 3] = byte(v[o + 15]); limb[i * 4 + 3] = v[o + 19] * 32767; if (i % 7 === 0 && v[o + 6] >= 0) { for (let k = 0; k < 3; k++) mean[k] += v[o + 8 + k]; m++; } }
+    return { pos, nor, uv, leaf, other, limb, idx: n < 65536 ? new Uint16Array(idx) : idx, lo, hi, ball: ball(pos, 3), mean: mean.map(x => x / (m || 1)) };
   };
-  /** Which individual of its kind a plant is. Its turn is as good as a random number. Fewer are told apart further off. */
-  const oneOf = (turn, slot, lod) => lod > 1 ? 0 : Math.floor(turn * 977) % (slot < 3 && !lod ? 3 : 2);
-  /** The plants of a square, sorted into stands of one kind. In the closest squares `at` holds a matrix for each; further off, where only their
-   * pictures are drawn, a place and a height. `spots` are the ones to bump into: x, y, z, scale. */
-  const stands = (p, lod) => {
-    const by = new Map(), out = []; for (let q = 0; q < p.length; q += 8) { const k = `${p[q + 6]},${p[q + 7]},${p[q + 5]},${oneOf(p[q + 3], p[q + 5], lod)}`; let l = by.get(k); if (!l) by.set(k, l = []); l.push(q); }
+  /** Which individual of its kind a plant is. A square of 192 metres has a few out of a pool, the next square others. Its turn is as good as a random number. */
+  const mixed = (a, b, c) => { let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c, 1274126177); h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d); return (h ^ h >>> 13) >>> 0; };
+  const oneOf = (x, z, turn, slot, lod) => { const tree = slot < 3, one = (mixed(Math.floor(x / 192), Math.floor(z / 192), slot) + Math.floor(turn * 977) % (tree ? 3 : 2) * (tree ? 1 : 2)) % (tree ? 8 : 6); return lod > 1 ? one % (lod > 2 ? 1 : 3) : one; };
+  /** The plants of a square whose corner is at x0, z0, sorted into stands of one kind. In the closest squares `at` holds a matrix for each; further off, where only their
+   * pictures are drawn, a place and a height. `own` is what sets one apart from the rest: a random number, its age, how the wind has bent it, its breadth.
+   * `spots` are the ones to bump into: x, y, z, scale. */
+  const stands = (p, lod, x0, z0) => {
+    const by = new Map(), out = []; for (let q = 0; q < p.length; q += 10) { const k = `${p[q + 6]},${p[q + 7]},${p[q + 5]},${oneOf(x0 + p[q], z0 + p[q + 2], p[q + 3], p[q + 5], lod)}`; let l = by.get(k); if (!l) by.set(k, l = []); l.push(q); }
     for (const [k, l] of by) {
-      const [i, j, slot, one] = k.split(',').map(Number), at = new Float32Array(l.length * (lod ? 4 : 16)), spots = !lod && slot !== 3 && slot !== 4 ? new Float32Array(l.length * 4) : null; let lo = 1e9, hi = -1e9, big = 0;
+      const [i, j, slot, one] = k.split(',').map(Number), rock = slot > 4, at = new Float32Array(l.length * (lod ? 4 : 16)), own = new Float32Array(l.length * 4), spots = !lod && slot !== 3 && slot !== 4 ? new Float32Array(l.length * 4) : null; let lo = 1e9, hi = -1e9, big = 0;
       l.forEach((q, n) => {
-        const [x, y, z, turn, size] = p.subarray(q, q + 5), tall = size * (slot > 4 ? 1 : .84 + .32 * (turn * 57 % 1)); lo = Math.min(lo, y); hi = Math.max(hi, y); big = Math.max(big, tall, size); if (spots) spots.set([x, y, z, size], n * 4);
-        if (lod) { at.set([x, y, z, tall], n * 4); return; }
-        const w = size * (slot > 4 ? 1 : .86 + .28 * (turn * 31 % 1)), c = Math.cos(turn) * w, t = Math.sin(turn) * w; at.set([c, 0, -t, 0, 0, tall, 0, 0, t, 0, c, 0, x, y, z, 1], n * 16);
+        const [x, y, z, turn, size, , , , age, wind] = p.subarray(q, q + 10), some = k => turn * k % 1, tall = size * (rock ? .8 + .5 * some(57) : .84 + .32 * some(57)), w = size * (rock ? .85 + .3 * some(31) : .86 + .28 * some(31)); lo = Math.min(lo, y); hi = Math.max(hi, y); big = Math.max(big, tall, size); if (spots) spots.set([x, y, z, size], n * 4);
+        own.set([some(1553), age, wind, w / tall], n * 4); if (lod) { at.set([x, y, z, tall], n * 4); return; }
+        const c = Math.cos(turn), t = Math.sin(turn); if (!rock) { at.set([c * w, 0, -t * w, 0, 0, tall, 0, 0, t * w, 0, c * w, 0, x, y, z, 1], n * 16); return; }
+        const e = (some(419) - .5) * .9, C = Math.cos(e), S = Math.sin(e), d = w * (.8 + .4 * some(73)); at.set([c * w, 0, -t * w, 0, t * S * tall, C * tall, c * S * tall, 0, t * C * d, -S * d, c * C * d, 0, x, y, z, 1], n * 16); // a stone lies as it fell
       });
-      out.push({ i, j, slot, one, n: l.length, at, spots, lo, hi, big });
+      out.push({ i, j, slot, one, n: l.length, at, own, spots, lo, hi, big });
     }
     return out;
   };

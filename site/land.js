@@ -54,11 +54,11 @@ function survey() {
   roots.forEach(([x, z]) => show(T, x, z));
   for (const [k, n] of nodes) { if (n.g && n.g.visible !== up.has(k)) { n.g.visible = !n.g.visible; for (const q of n.in) q.v.due = true; } if (!seen.has(k) && !up.has(k) && !n.busy) { fell(n); nodes.delete(k); } }
 }
-function fell(n) { if (!n.g) return; lies[n.l].delete(lieAt(n.x, n.z)); here = null; for (const q of n.in) { q.v.of.delete(q); q.v.due = true; } n.in = []; for (const b of n.blocks) { b.mesh.removeFromParent(); softly(b); } n.blocks = []; drop(n.g); n.g.traverse(o => o.geometry?.dispose()); for (const s of n.uses) s.uses--; n.uses = []; n.g = null; if (n.l === 0) trunkDue = true; }
+function fell(n) { if (!n.g) return; lies[n.l].delete(lieAt(n.x, n.z)); here = null; for (const q of n.in) { q.v.of.delete(q); q.v.due = true; } n.in = []; for (const b of n.blocks) { b.mesh.removeFromParent(); softly(b); } n.blocks = []; drop(n.g); n.g.traverse(o => o.geometry?.dispose()); for (const s of n.uses) { s.uses--; if (!n.l) s.near--; } for (const e of n.worn) e.uses--; n.uses = []; n.worn = []; n.g = null; if (n.l === 0) trunkDue = true; }
 let surveyT = 0;
-function stream(now) { if (now || time > surveyT) { surveyT = time + .25; survey(); } while (want.length && inflight < Gen.size() * 2) load(want.shift()); for (const v of groves.values()) if (v.due) sow(v); }
+function stream(now) { if (now || time > surveyT) { surveyT = time + .25; survey(); } while (want.length && inflight < Gen.size() * 2) load(want.shift()); for (let i = now ? 9 : 2; i-- && queue.length;) pose(queue.shift()); for (const v of groves.values()) if (v.due) sow(v); }
 async function load({ l, x, z, k }) {
-  if (nodes.has(k)) return; const n = { l, x, z, busy: true, g: null, uses: [], in: [], blocks: [] }, e = epoch, s = side(l); nodes.set(k, n); inflight++;
+  if (nodes.has(k)) return; const n = { l, x, z, busy: true, g: null, uses: [], worn: [], in: [], blocks: [] }, e = epoch, s = side(l); nodes.set(k, n); inflight++;
   const r = await Gen.ask('chunk', x, z, s, 48, l); inflight--; n.busy = false; if (e !== epoch || nodes.get(k) !== n) return;
   const g = new THREE.BufferGeometry(), at = (name, a, c, o, norm) => a.setAttribute(name, new THREE.InterleavedBufferAttribute(o, 4, c, norm)), ib = new THREE.InterleavedBuffer(r.mat, 16);
   g.setAttribute('position', new THREE.BufferAttribute(r.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(r.nor, 3)); at('aG', g, 0, ib, true); at('aR', g, 4, ib, true); at('aM', g, 8, ib, true); at('aL', g, 12, ib, true); g.setIndex(new THREE.BufferAttribute(r.idx, 1)); g.boundingSphere = ballOf(r.ball);
@@ -68,14 +68,19 @@ async function load({ l, x, z, k }) {
   n.stands = r.stands; grp.visible = false; still(put(grp, x * s, 0, z * s)); n.g = grp; lies[l].set(lieAt(x, z), { x: x * s, z: z * s, step: s / 48, h: r.pos, lie: r.lie }); surveyT = 0; plant(n); if (l === 0) trunkDue = true;
 }
 /* Plants belong to the square they stand on: real trees up close, their portraits beyond. */
-function kindOf(i, j, slot, one) { const k = `${i},${j},${slot},${one}`; let s = kinds.get(k); if (!s) { kinds.set(k, s = { uses: 0, k, slot }); s.ready = Gen.ask('species', i, j, slot, one).then(r => { s.geo = leafGeom(r); s.mean = r.mean; s.r = r.radius; s.top = r.hi[1]; return s; }); } return s; }
+function kindOf(i, j, slot, one) { const k = `${i},${j},${slot},${one}`; let s = kinds.get(k); if (!s) { kinds.set(k, s = { uses: 0, near: 0, k, i, j, slot, kin: slot < 3 ? 0 : one >> 1 }); s.ready = Gen.ask('species', i, j, slot, one).then(r => { s.geo = leafGeom(r); s.mean = r.mean; s.r = r.radius; s.top = r.hi[1]; return s; }); } return s; }
 async function plant(n) {
   for (const d of n.stands) {
-    const s = d.kind = kindOf(d.i, d.j, d.slot, d.one); s.uses++; n.uses.push(s); await s.ready; if (!n.g) return;
-    const v = n.l ? farGrove(min(n.l, 3)) : nearGrove(s, n.x >> 1, n.z >> 1), q = { n, d, v }; if (n.l) s.pic ||= album.take(R, d.slot, s.geo, s.mean); v.of.add(q); v.due = true; n.in.push(q);
+    const s = d.kind = kindOf(d.i, d.j, d.slot, d.one), near = !n.l; s.uses++; n.uses.push(s); let leaf = null;
+    if (near) { s.near++; if (s.slot < 5) { s.leaf = leaf = sheets.of(s.i, s.j, s.slot, s.kin, true); leaf.uses++; n.worn.push(leaf); } } await s.ready; if (!n.g) return;
+    if (near) { await leaf?.ready; if (!n.g) return; } else if (!s.pic) { await posed(s); if (!n.g) return; }
+    const v = near ? nearGrove(s, n.x >> 1, n.z >> 1) : farGrove(min(n.l, 3)), q = { n, d, v }; v.of.add(q); v.due = true; n.in.push(q);
   }
-  if (kinds.size > 130) for (const [k, s] of kinds) if (s.uses <= 0 && s.geo) { if (s.pic) album.free(s.pic); s.geo.dispose(); kinds.delete(k); }
+  if (kinds.size > 130) for (const [k, s] of kinds) if (s.uses <= 0 && s.geo && !s.posing) { if (s.pic) album.free(s.pic); s.geo.dispose(); kinds.delete(k); }
 }
+/* Pictures wait their turn, and are taken one or two to a frame. Once taken, a plant nobody is near need not be on the card. */
+const queue = [], posed = s => s.posing ||= new Promise(ok => queue.push({ s, ok }));
+async function pose({ s, ok }) { let e; do { e = sheets.of(s.i, s.j, s.slot, s.kin, false); await e.ready; } while (e.layer < 0); s.pic = album.take(R, s.slot, s.geo, s.mean, e.layer); s.posing = null; if (!s.near) s.geo.dispose(); ok(); }
 /* Plants of many squares are drawn with one call. Up close a grove is one kind, on the four squares that come and go together; further off it is a whole band of distance,
    pictures of every kind at once. When its squares change, a grove is sown again. */
 const groves = new Map();
@@ -88,21 +93,21 @@ function sow(v) {
   v.due = false; if (!v.of.size) { groves.delete(v.k); if (v.im) uproot(v); return; }
   let n = 0; for (const { n: q, d } of v.of) if (q.g.visible) n += d.n; if (n > v.room) widen(v, n); if (!v.im) return; v.im.visible = n > 0; if (!n) return;
   if (v.s) {
-    const m = v.im.instanceMatrix, a = m.array; let o = 0, lo = 1e9, hi = -1e9;
-    for (const { n: q, d } of v.of) if (q.g.visible) { const x = q.g.position.x, z = q.g.position.z; a.set(d.at, o); for (let i = o, e = o += d.at.length; i < e; i += 16) { a[i + 12] += x; a[i + 14] += z; } lo = min(lo, d.lo); hi = max(hi, d.hi + v.s.top * d.big); }
-    v.im.count = n; m.clearUpdateRanges(); m.addUpdateRange(0, o); m.needsUpdate = true; v.im.boundingSphere.center.set((v.x * 2 + 1) * CH - org.x, (lo + hi) / 2, (v.z * 2 + 1) * CH - org.z); v.im.boundingSphere.radius = hypot(CH * 1.42, (hi - lo) / 2) + 12; return;
+    const m = v.im.instanceMatrix, a = m.array, w = v.im.geometry.attributes.own, c = w.array, sheet = v.s.leaf ? v.s.leaf.layer : -1; let o = 0, lo = 1e9, hi = -1e9;
+    for (const { n: q, d } of v.of) if (q.g.visible) { const x = q.g.position.x, z = q.g.position.z; c.set(d.own, o / 4); for (let i = o / 4 + 3, e = i + d.own.length; i < e; i += 4) c[i] = sheet; a.set(d.at, o); for (let i = o, e = o += d.at.length; i < e; i += 16) { a[i + 12] += x; a[i + 14] += z; } lo = min(lo, d.lo); hi = max(hi, d.hi + v.s.top * d.big); }
+    v.im.count = n; m.clearUpdateRanges(); m.addUpdateRange(0, o); m.needsUpdate = true; w.clearUpdateRanges(); w.addUpdateRange(0, o / 4); w.needsUpdate = true; v.im.boundingSphere.center.set((v.x * 2 + 1) * CH - org.x, (lo + hi) / 2, (v.z * 2 + 1) * CH - org.z); v.im.boundingSphere.radius = hypot(CH * 1.42, (hi - lo) / 2) + 12; return;
   }
   const g = v.im.geometry, b = g.attributes.at.data, a = b.array; let o = 0;
-  for (const { n: q, d } of v.of) if (q.g.visible) { const x = q.g.position.x, z = q.g.position.z, p = d.at, [c, w, h, y] = d.kind.pic; for (let i = 0; i < p.length; i += 4, o += 8) { a[o] = p[i] + x; a[o + 1] = p[i + 1]; a[o + 2] = p[i + 2] + z; a[o + 3] = p[i + 3]; a[o + 4] = c; a[o + 5] = w; a[o + 6] = h; a[o + 7] = y; } }
+  for (const { n: q, d } of v.of) if (q.g.visible) { const x = q.g.position.x, z = q.g.position.z, p = d.at, r = d.own, [c, w, h, y] = d.kind.pic; for (let i = 0; i < p.length; i += 4, o += 12) { a[o] = p[i] + x; a[o + 1] = p[i + 1]; a[o + 2] = p[i + 2] + z; a[o + 3] = p[i + 3]; a[o + 4] = c; a[o + 5] = w; a[o + 6] = h; a[o + 7] = y; a[o + 8] = r[i]; a[o + 9] = r[i + 1]; a[o + 10] = r[i + 2]; a[o + 11] = r[i + 3]; } }
   b.clearUpdateRanges(); b.addUpdateRange(0, o); b.needsUpdate = true; g.instanceCount = n;
 }
-const uproot = ({ s, im }) => { im.removeFromParent(); if (s) { retire(im.geometry); im.dispose(); } else retire(im.geometry, 'at', 'pic'); };
+const uproot = ({ s, im }) => { im.removeFromParent(); if (s) { retire(im.geometry, 'own'); im.dispose(); } else retire(im.geometry, 'at', 'pic', 'own'); };
 /** Makes room in a grove for `n` plants and some to spare. */
 function widen(v, n) {
   const was = v.im; v.room = ceil(n * 1.3) + 4;
-  if (v.s) { if (was) uproot(v); const im = v.im = still(new THREE.InstancedMesh(twin(v.s.geo), M.leaf, v.room)); im.boundingSphere = new THREE.Sphere(); im.castShadow = v.s.slot !== 4; im.receiveShadow = true; im.customDepthMaterial = M.leafShadow; if (v.s.slot > 2) castsIn(im, 0, 1); scene.add(im); return; }
-  const g = new THREE.InstancedBufferGeometry(), b = new THREE.InstancedInterleavedBuffer(new Float32Array(v.room * 8), 8); g.setAttribute('position', farQuad.attributes.position); g.setAttribute('normal', farQuad.attributes.normal); g.setAttribute('at', new THREE.InterleavedBufferAttribute(b, 4, 0)); g.setAttribute('pic', new THREE.InterleavedBufferAttribute(b, 4, 4));
-  if (was) { retire(was.geometry, 'at', 'pic'); was.geometry = g; return; } const im = v.im = still(new THREE.Mesh(g, M.far)); im.customDepthMaterial = M.farShadow; im.frustumCulled = false; im.castShadow = v.band < 3; im.receiveShadow = v.band < 2; shade(v); scene.add(im);
+  if (v.s) { if (was) uproot(v); const im = v.im = still(new THREE.InstancedMesh(twin(v.s.geo), M.leaf, v.room)); im.geometry.setAttribute('own', new THREE.InstancedBufferAttribute(new Float32Array(v.room * 4), 4)); im.boundingSphere = new THREE.Sphere(); im.castShadow = v.s.slot !== 4; im.receiveShadow = true; im.customDepthMaterial = M.leafShadow; if (v.s.slot > 2) castsIn(im, 0, 1); scene.add(im); return; }
+  const g = new THREE.InstancedBufferGeometry(), b = new THREE.InstancedInterleavedBuffer(new Float32Array(v.room * 12), 12); g.setAttribute('position', farQuad.attributes.position); g.setAttribute('normal', farQuad.attributes.normal); g.setAttribute('at', new THREE.InterleavedBufferAttribute(b, 4, 0)); g.setAttribute('pic', new THREE.InterleavedBufferAttribute(b, 4, 4)); g.setAttribute('own', new THREE.InterleavedBufferAttribute(b, 4, 8));
+  if (was) { retire(was.geometry, 'at', 'pic', 'own'); was.geometry = g; return; } const im = v.im = still(new THREE.Mesh(g, M.far)); im.customDepthMaterial = M.farShadow; im.frustumCulled = false; im.castShadow = v.band < 3; im.receiveShadow = v.band < 2; shade(v); scene.add(im);
 }
 function gatherTrunks() {
   const k = floor(me.x / 24) + ',' + floor(me.z / 24); if (k === trunkAt && !trunkDue) return; trunkAt = k; trunkDue = false; trunks = [];
@@ -186,7 +191,7 @@ async function loadSite(i, j, k) {
   const o = []; for (const q of s.solids) { const [x, z, a, y0, y1] = q; for (const [i, j] of [[a * .95, a * .38], [a * .72, a * .72], [a * .38, a * .95]]) o.push(s.x + x - i, s.y + y0, s.z + z - j, s.x + x + i, s.y + y1, s.z + z + j, 1); } s.sol = new Float64Array(o);
   s.lights = []; const L = (x, y, z, c, r, k) => s.lights.push([s.x + x, s.y + y, s.z + z, c, r, k]); for (const [x, y, z, ...c] of r.panes) L(x, y + .15, z, c, 8, 1.5); for (const m of s.named.flame || []) L(m.position.x, m.position.y + .7, m.position.z, [1, .42, .12], 13, 3.4); if (s.maker) L(0, 3, 0, s.maker, 12, 1.1);
   s.doorAt = s.door && [s.x + s.door[0], s.y + s.door[1], s.z + s.door[2], s.x + s.door[3], s.y + s.door[4], s.z + s.door[5]];
-  s.people = []; for (const [x, z, ry, sd, lines] of s.folk) creature(9, sd).then(([g]) => { if (!s.grp) return; const m = new THREE.Mesh(g, M.thing); castsIn(m, 0, 1).castShadow = m.receiveShadow = true; m.position.set(x, 0, z); m.rotation.y = ry; grp.add(m); s.people.push({ m, ry }); const h = { act: 'talk', label: 'Talk', r: 3.4, d: lines, site: s, x: s.x + x, y: s.y + 1.3, z: s.z + z, p: [x, 1.3, z] }; s.hots.push(h); });
+  s.people = []; for (const [x, z, ry, sd, lines] of s.folk) somebody(s.i, s.j, sd).then(g => { if (!s.grp) return; const m = new THREE.Mesh(g, M.thing); castsIn(m, 0, 1).castShadow = m.receiveShadow = true; m.position.set(x, 0, z); m.rotation.y = ry; grp.add(m); s.people.push({ m, ry }); const h = { act: 'talk', label: 'Talk', r: 3.4, d: lines, site: s, x: s.x + x, y: s.y + 1.3, z: s.z + z, p: [x, 1.3, z] }; s.hots.push(h); });
   setup(s); if (s.sent) s.named.parcel?.forEach(m => { m.visible = false; });
 }
 function killSite(s) { s.blocks?.forEach(b => { b.mesh.removeFromParent(); softly(b); }); if (s.stone) ground.take(s.stone); if (s.doorBox) ground.take(s.doorBox); s.stone = s.doorBox = s.blocks = null; s.grp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); drop(s.grp); s.grp = null; }

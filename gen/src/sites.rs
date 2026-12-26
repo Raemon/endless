@@ -1,5 +1,6 @@
 //! Builds each place from its people's story: blocks to stand on and climb, parts that move, things to touch, and what they say.
-use crate::creatures;
+use crate::habit::Habit;
+use crate::tools;
 use crate::kit::*;
 use crate::mesh::*;
 use crate::noise::*;
@@ -13,7 +14,7 @@ use std::fmt::Write;
 pub const GIFTS: usize = 8; // feather, floats, greaves, coil, vine seed, slow glass, bell, glider: `GIFT` in site/game.js, in the same order
 const WHOLE: Wear = &|_, _| f32::MAX;
 
-struct B { m: Mesh, k: Kit, parts: String, hots: String, solids: String, folk: String, smoke: String, /** for each house with a way in: outside, inside, foot and head of the stairs, how far they rise */ ways: String, extra: String }
+struct B { m: Mesh, k: Kit, parts: String, hots: String, solids: String, folk: String, smoke: String, /** for each house with a way in: outside, inside, foot and head of the stairs, how far they rise */ ways: String, extra: String, /** how things are made here, and the number of what was made for this place */ hand: (Habit, u32) }
 impl B {
     /// A piece that moves, or that no block could make.
     fn part(&mut self, name: &str, p: V3, ry: f32, f: impl FnOnce(&mut Mesh)) { let o = self.m.v.len() / 7; f(&mut self.m); let c = self.m.v.len() / 7 - o; let _ = write!(self.parts, "{{\"n\":{},\"o\":{o},\"c\":{c},\"p\":[{},{},{}],\"ry\":{ry}}},", q(name), p[0], p[1], p[2]); }
@@ -23,24 +24,10 @@ impl B {
     fn cyl(&mut self, x: f32, z: f32, r: f32, y0: f32, y1: f32) { let _ = write!(self.solids, "[{x},{z},{r},{y0},{y1}],"); }
     fn say(&mut self, k: &str, v: &str) { let _ = write!(self.extra, ",\"{k}\":{v}"); }
     fn person(&mut self, x: f32, z: f32, ry: f32, lines: &[String]) { let s = self.k.g.u() % 1_000_000; let _ = write!(self.folk, "[{x},{z},{ry},{s},[{}]],", lines.iter().map(|l| q(l)).collect::<Vec<_>>().join(",")); }
-    fn gift_on_plinth(&mut self, p: V3, id: usize, c: V3, acc: V3) { self.k.of(CARVED, c).stand(p[0], p[1], p[2], 0.34, 0.8, 0.34).stand(p[0], p[1] + 0.8, p[2], 0.42, 0.1, 0.42); self.part("gift", [p[0], p[1] + 1.25, p[2]], 0., |m| gift(m, id, acc)); self.hot("take", [p[0], p[1] + 1.2, p[2]], 3.2, "", &id.to_string()); }
+    fn gift_on_plinth(&mut self, p: V3, id: usize, c: V3, _acc: V3) { let (hand, form) = self.hand.clone(); self.k.of(CARVED, c).stand(p[0], p[1], p[2], 0.34, 0.8, 0.34).stand(p[0], p[1] + 0.8, p[2], 0.42, 0.1, 0.42); self.part("gift", [p[0], p[1] + 1.25, p[2]], 0., |m| tools::tool(m, id, &hand, form)); self.hot("take", [p[0], p[1] + 1.2, p[2]], 3.2, "", &id.to_string()); }
     /// 0 a cord belt, 1 a tool belt, 2 a satchel, 3 a pack
     fn carrier(&mut self, p: V3, kind: usize) { let hide = hex([0x9a8460, 0x6b4226, 0x7a5236, 0x5d6b48][kind]); self.part("carrier", p, 0.6, |m| match kind { 0 | 1 => { m.col(hide).at(Xf::ID.rx(PI / 2.).mv(0., 0., 0.), |m| m.torus(0.17, 0.028 + 0.012 * kind as f32, 16, 5, 0., TAU)); if kind == 1 { for a in [0.6f32, 2.2, 4.] { m.at(Xf::ID.mv(a.cos() * 0.2, -0.07, a.sin() * 0.2).ry(-a), |m| m.bx(0.07, 0.13, 0.12)); } } } 2 => { m.col(hide).bx(0.36, 0.26, 0.12); m.col(mul(hide, 0.75)).at(Xf::ID.mv(0., 0.14, 0.02), |m| m.bx(0.38, 0.14, 0.12)); m.at(Xf::ID.mv(0., 0.26, 0.), |m| m.torus(0.17, 0.014, 10, 4, 0., PI)); } _ => { m.col(hide).bx(0.42, 0.52, 0.24); m.col(mul(hide, 0.8)).at(Xf::ID.mv(0., 0.52, 0.), |m| m.bx(0.4, 0.08, 0.26)); m.at(Xf::ID.mv(0., 0.06, 0.16), |m| m.bx(0.3, 0.22, 0.08)); m.col(hex(0xa89060)).at(Xf::ID.mv(-0.24, 0.66, 0.).rz(-PI / 2.), |m| m.cyl(0.08, 0.08, 0.48, 8)); } }); self.hot("wear", [p[0], p[1] + 0.2, p[2]], 3., "", &kind.to_string()); }
     fn flame(&mut self, p: V3, s: f32) { self.part("flame", p, 0., |m| { m.glow(hex(0xff8a2a), 1.).lathe(&[(0.36 * s, 0.), (0.42 * s, 0.25 * s), (0.16 * s, 0.8 * s), (0., 1.15 * s)], 6); m.glow(hex(0xffe08a), 1.).lathe(&[(0.2 * s, 0.), (0.24 * s, 0.2 * s), (0., 0.75 * s)], 5); }); }
-}
-
-pub fn gift(m: &mut Mesh, id: usize, acc: V3) {
-    let white = hex(0xfff7e8); let wood = hex(0x7a4f33); let gold = hex(0xf0b63a);
-    match id {
-        0 => { m.glow(white, 0.25).beam([0., -0.36, 0.], [0.1, 0.4, 0.], 0.015, 4); for i in 0..9 { let t = i as f32 / 9.; let y = -0.18 + 0.56 * t; let w = 0.17 * (1.1 - t); let x = 0.03 + 0.07 * t; m.leaf([x, y, 0.], [x + w, y + 0.14, 0.], 0.045, 0.); m.leaf([x, y, 0.], [x - w, y + 0.14, 0.], 0.045, 0.); } }
-        1 => for s in [-0.16, 0.16] { m.at(Xf::ID.mv(s, -0.25, 0.), |m| { m.col(hex(0x5f8f6a)).bx(0.17, 0.1, 0.42); m.at(Xf::ID.mv(0., 0.08, -0.12), |m| { m.lathe(&[(0.1, 0.), (0.12, 0.36), (0.15, 0.4)], 8); }); m.col(gold).beam([-0.1, 0.4, -0.12], [0.1, 0.4, -0.12], 0.03, 4); }); },
-        2 => for x in [-0.15f32, 0.15] { m.col(hex(0x4a4652)).at(Xf::ID.mv(x, -0.3, 0.), |m| m.lathe(&[(0.1, 0.), (0.12, 0.3), (0.09, 0.62)], 8)); m.glow(gold, 0.5); for y in [-0.2f32, 0., 0.2] { m.at(Xf::ID.mv(x, y, 0.).rx(PI / 2.), |m| m.torus(0.125, 0.014, 12, 4, 0., TAU)); } },
-        3 => { m.col(gold); let p: Vec<V3> = (0..=60).map(|i| { let a = i as f32 * 0.52; [a.cos() * 0.17, -0.32 + i as f32 * 0.0108, a.sin() * 0.17] }).collect(); m.tube(&p, &[0.024; 61], 5); m.col(hex(0x4a4652)); for y in [-0.38, 0.3] { m.at(Xf::ID.mv(0., y, 0.), |m| m.cyl(0.21, 0.21, 0.06, 10)); } }
-        4 => { m.col(hex(0xb98d5c)).blob(0.24, 0.26, 0.2, 9, 0.05, 2); m.at(Xf::ID.mv(0., 0.24, 0.), |m| { m.lathe(&[(0.06, 0.), (0.15, 0.16)], 8); }); m.glow(hex(0x8ed05a), 0.6); for i in 0..3 { m.at(Xf::ID.mv(-0.07 + 0.07 * i as f32, 0.38, 0.02), |m| m.blob(0.05, 0.07, 0.05, 6, 0., 1)); } }
-        5 => { m.col(wood); for y in [-0.36, 0.3] { m.at(Xf::ID.mv(0., y, 0.), |m| m.cyl(0.2, 0.2, 0.06, 8)); } for i in 0..3 { let a = i as f32 / 3. * TAU; m.beam([a.cos() * 0.17, -0.32, a.sin() * 0.17], [a.cos() * 0.17, 0.32, a.sin() * 0.17], 0.015, 4); } m.glow(gold, 0.5).lathe(&[(0.13, -0.28), (0.1, -0.14), (0.02, 0.), (0.1, 0.14), (0.13, 0.28)], 8); }
-        6 => { m.glow(gold, 0.15).lathe(&[(0.28, -0.28), (0.2, -0.12), (0.16, 0.12), (0.08, 0.22), (0., 0.24)], 10); m.col(wood).beam([0., 0.22, 0.], [0., 0.44, 0.], 0.035, 5); m.at(Xf::ID.mv(0., -0.28, 0.), |m| m.blob(0.06, 0.06, 0.06, 6, 0., 1)); }
-        _ => { m.glow(white, 0.3); for s in [-1., 1.] { m.tri([0., 0., 0.4], [0., -0.05, -0.3], [s * 0.42, 0.2, -0.24]); } m.col(acc).tri([0., 0., 0.4], [0., -0.17, -0.12], [0., -0.03, -0.3]); }
-    }
 }
 
 /// What a building is used for. Each is furnished for its work.
@@ -283,7 +270,7 @@ fn turned(p: [f32; 2], n: usize) -> [f32; 2] { match n { 0 => p, 1 => [p[1], -p[
 pub fn build(w: &mut World, i: i32, j: i32, out: &mut Vec<f32>, blocks: &mut Vec<f32>) -> String {
     let s = w.site(i, j); let dom = w.domain(i, j); let st = &dom.story; let mut g = Rng::new(s.seed ^ 77); let gr = w.ground(s.x, s.z); let level = ((i as f32).hypot(j as f32) / 6.) as usize;
     let (rock, acc, trunk, f1, sand) = (World::blend(&gr, 3), gr.w[0].0.pal[8], gr.w[0].0.pal[7], gr.w[0].0.pal[5], World::blend(&gr, 4)); let pale = lerp(rock, hex(0xf3ead8), 0.55); let dark = mul(rock, 0.45);
-    let mut b = B { m: Mesh::new(), k: Kit::new(s.seed), parts: String::new(), hots: String::new(), solids: String::new(), folk: String::new(), smoke: String::new(), ways: String::new(), extra: String::new() };
+    let mut b = B { m: Mesh::new(), k: Kit::new(s.seed), parts: String::new(), hots: String::new(), solids: String::new(), folk: String::new(), smoke: String::new(), ways: String::new(), extra: String::new(), hand: (tools::people(w, i, j), s.seed % 99991) };
     let quarter = g.n(4); let face = quarter as f32 * PI / 2.; let lived = st.fate <= Fate::Fading; let gone = match st.fate { Fate::Living => 0., Fate::Fading => 0.12, Fate::Empty => 0.35, Fate::Fallen => 0.65 };
     let great_kind = words::great(w, i, j); let named = words::place(w, i, j); let (mut own, mut hint) = (String::new(), String::new());
     match s.kind {
@@ -306,7 +293,7 @@ pub fn build(w: &mut World, i: i32, j: i32, out: &mut Vec<f32>, blocks: &mut Vec
                 m.at(Xf::ID.mv(-0.6, 0., -4.4), |m| { m.col(acc).quad([-1.5, 0., -1.6], [-1.5, 0., 1.6], [0., 2.1, 1.6], [0., 2.1, -1.6]); m.quad([1.5, 0., -1.6], [1.5, 0., 1.6], [0., 2.1, 1.6], [0., 2.1, -1.6]); m.col(dark).tri([-1.5, 0., -1.55], [1.5, 0., -1.55], [0., 2.1, -1.55]); }); });
             b.flame([0., 0.2, 0.], 1.); let cloak = lerp(f1, dark, 0.35); b.part("traveller", p, face + PI, |m| { m.col(cloak).lathe(&[(0.66, 0.), (0.55, 0.45), (0.3, 0.95), (0.16, 1.05)], 8); m.col(hex(0xc98f6a)).at(Xf::ID.mv(0., 1.2, 0.03), |m| m.blob(0.2, 0.22, 0.2, 8, 0., 1)); m.col(trunk).at(Xf::ID.mv(0., 1.31, 0.).rx(0.12), |m| m.lathe(&[(0.5, 0.), (0.22, 0.05), (0.18, 0.28), (0., 0.3)], 9)); m.col(acc).beam([-0.55, 0., 0.3], [-0.42, 1.9, 0.12], 0.03, 5); }); b.cyl(p[0], p[2], 0.6, -1., 1.3);
             let t = words::tale(w, i, j, s.x, s.z, &mut g); b.hot("talk", [p[0], 1.1, p[2]], 4.6, "Talk", &format!("[{}]", t.iter().map(|x| q(x)).collect::<Vec<_>>().join(","))); b.hot("rest", [0., 0.5, 0.], 3., "Rest by the fire", "");
-            let pp = [2.7 * (face + 1.57).sin(), 0.5, 2.7 * (face + 1.57).cos()]; b.part("parcel", pp, face + 0.4, |m| { creatures::parcel(m, acc); }); b.hot("errand", [pp[0], 0.75, pp[2]], 3., "Carry it for them", ""); if g.yes(0.35) { b.carrier([-2.7 * (face + 1.57).sin(), 0.62, -2.7 * (face + 1.57).cos()], *g.pick(&[0, 1, 2])); } own = "a camp".into(); hint = "Somebody on the road, with room by the fire.".into(); }
+            let pp = [2.7 * (face + 1.57).sin(), 0.5, 2.7 * (face + 1.57).cos()]; let ours = b.hand.clone(); b.part("parcel", pp, face + 0.4, |m| { tools::parcel(m, &ours.0, ours.1); }); b.hot("errand", [pp[0], 0.75, pp[2]], 3., "Carry it for them", ""); if g.yes(0.35) { b.carrier([-2.7 * (face + 1.57).sin(), 0.62, -2.7 * (face + 1.57).cos()], *g.pick(&[0, 1, 2])); } own = "a camp".into(); hint = "Somebody on the road, with room by the fire.".into(); }
         Kind::Table => { let half = 80f64; let n = 22; let (mut tx, mut tz) = (30., 0.);
             for _ in 0..60 { let a = g.r(0., TAU) as f64; let d = g.r(34., 72.) as f64; tx = a.cos() * d; tz = a.sin() * d; let p = w.point(s.x + tx, s.z + tz, 0.); if p.h > p.level + 0.5 && p.h > 1.2 && p.edge > 4. { break; } }
             let mut hs = vec![0f32; (n + 1) * (n + 1)]; let mut cs = vec![[0f32; 3]; hs.len()]; let mut lo = f32::MAX;

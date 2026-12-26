@@ -4,16 +4,19 @@ let pal = Array.from({ length: 13 }, () => new Color(.5, .5, .5)), moodNow = nul
 const temp = []; const tempAdd = (o, x, y, z, life, tick) => { put(o, x, y, z); const t = { o, x, y, z, t: 0, life, tick }; temp.push(t); return t; };
 const tempKill = t => { drop(t.o); t.dead = true; t.end?.(); };
 const cache = new Map(); const creature = (kind, seed) => { const id = moodNow ? moodNow.id : '0,0', k = kind + '|' + seed + '|' + id; if (!cache.has(k)) { if (cache.size > 60) cache.clear(); const [i, j] = id.split(',').map(Number); cache.set(k, Gen.ask('creature', kind, seed, i, j).then(r => r.parts.map(p => p && madeGeom(p)))); } return cache.get(k); };
-const giftGeo = Array(8).fill(null); const giftMesh = async id => new THREE.Mesh(giftGeo[id] ||= madeGeom((await Gen.ask('gift', id)).mesh), M.thing);
+const somebody = (i, j, seed) => { const k = `someone|${i}|${j}|${seed}`; if (!cache.has(k)) { if (cache.size > 60) cache.clear(); cache.set(k, Gen.ask('person', i, j, seed).then(r => madeGeom(r.mesh))); } return cache.get(k); };
+/** A tool or a parcel, as `look` has it: the number of the specimen, and a cell whose people made it. What was found in a place is numbered by that place. */
+const made_ = new Map(), giftMesh = async (id, [form, i, j]) => { const k = [id, form, i, j].join(); if (!made_.has(k)) { if (made_.size > 40) made_.clear(); made_.set(k, Gen.ask('gift', id, form, i, j).then(r => madeGeom(r.mesh))); } return new THREE.Mesh(await made_.get(k), M.thing); };
+const lookOf = h => h.look || (h.site ? [h.site.seed % 99991, h.site.i, h.site.j] : newLook()), newLook = () => [floor(random() * 99991), round(me.x / CELL), round(me.z / CELL)];
 
 /* ---- What you carry. One thing, in your hand, until you find something to put the rest in. ---- */
 const GIFT = [ // the Makers' tools: what it looks like, its name, what it does, and whether it has to be used
   ['a long feather', 'Feather', touch ? 'Hold Jump in the air to fall slowly' : 'Hold Space in the air to fall slowly'], ['floats', 'Floats', 'Water holds you up'], ['greaves', 'Greaves', 'You run very fast'], ['a coil', 'Coil', 'One enormous leap', true],
   ['a bag of vine seed', 'Vine seed', 'It grows under you', true], ['a slow glass', 'Slow glass', 'Hold it to hurry the sun', true], ['a bell', 'Bell', 'Hidden things answer it', true], ['a glider', 'Glider', 'Throw it and see what it sees', true]];
 const WEAR = [['a cord belt', 1, 'waist'], ['a tool belt', 2, 'waist'], ['a satchel', 2, 'shoulder'], ['a pack', 4, 'back']];
-const bag = { items: [], at: 0, worn: { waist: null, shoulder: null, back: null } }, room = () => 1 + Object.values(bag.worn).reduce((n, k) => n + (k === null ? 0 : WEAR[k][1]), 0), full = () => bag.items.length + (job ? 1 : 0) >= room();
+const bag = { items: [], /** which specimen of each tool */ looks: {}, at: 0, worn: { waist: null, shoulder: null, back: null } }, room = () => 1 + Object.values(bag.worn).reduce((n, k) => n + (k === null ? 0 : WEAR[k][1]), 0), full = () => bag.items.length + (job ? 1 : 0) >= room();
 const has = id => bag.items.includes(id), inHand = () => bag.items[bag.at] ?? null; let held = null, heldId = null, cool = 0, pulse = false;
-async function show() { const id = inHand(); labels(); if (id === heldId) return; heldId = id; held?.removeFromParent(); held = null; if (id === null) return; const m = await giftMesh(id); if (heldId !== id) return; m.scale.setScalar(.2); m.position.set(0, -.045, -.1); m.rotation.set(-1.2, 0, 0); m.castShadow = true; body.figure.hands.hands[1].hand.add(m); held = m; }
+async function show() { const id = inHand(); labels(); if (id === heldId) return; heldId = id; held?.removeFromParent(); held = null; if (id === null) return; const m = await giftMesh(id, bag.looks[id] ||= newLook()); if (heldId !== id) return; m.scale.setScalar(.2); m.position.set(0, -.045, -.1); m.rotation.set(-1.2, 0, 0); m.castShadow = true; body.figure.hands.hands[1].hand.add(m); held = m; }
 /** Which triangles of each piece of the climber's clothes are straps, by what must be found before they show. The rest is the clothes themselves. */
 const STRAPS = { shell: [['waist', 3876, 4440], ['bag', 6156, 8820], ['bag', 9216, 11880], ['bag', 14208, 14892]], harness: [['waist', 828, Infinity]], cowl: [['never', 276, 2268]] };
 const WHOLE = { pack: 'back', rack: 'bag', sash: 'waist' };
@@ -30,13 +33,13 @@ function labels() {
   $('lh').textContent = g ? (g[3] && !touch ? 'Q  ' : '') + g[1] : ''; $('rh').textContent = Array.from({ length: r }, (_, i) => i < n ? (i === bag.at ? '◆' : '●') : i < n + (job ? 1 : 0) ? '■' : '○').join(' ') + (n > 1 && !touch ? '  R' : '');
   $('pq').hidden = !g?.[3]; $('pq').textContent = g ? g[1] : ''; $('pr').hidden = n < 2; wearing();
 }
-async function layDown(id, x, y, z) { const m = await giftMesh(id), h = { act: 'take', d: id, r: 3.4, x, y: y + .9, z }, t = tempAdd(m, x, y + .9, z, 900, () => { m.rotation.y += dt * .8; m.position.y = y + .9 + sin(time * 1.6) * .08; }); t.hot = h; h.temp = t; return t; }
+async function layDown(id, x, y, z, look = newLook()) { const m = await giftMesh(id, look), h = { act: 'take', d: id, look, r: 3.4, x, y: y + .9, z }, t = tempAdd(m, x, y + .9, z, 900, () => { m.rotation.y += dt * .8; m.position.y = y + .9 + sin(time * 1.6) * .08; }); t.hot = h; h.temp = t; return t; }
 /** Something they do not have yet, if there is anything. */
 const reward = (x, y, z) => { const free = GIFT.map((_, i) => i).filter(i => !has(i)); if (free.length) layDown(pick(free), x, y, z); };
-const setDown = () => { const id = bag.items.splice(bag.at, 1)[0]; bag.at = max(0, min(bag.at, bag.items.length - 1)); layDown(id, me.x + sin(me.yaw) * .5, me.y - .1, me.z + cos(me.yaw) * .5); };
+const setDown = () => { const id = bag.items.splice(bag.at, 1)[0]; bag.at = max(0, min(bag.at, bag.items.length - 1)); layDown(id, me.x + sin(me.yaw) * .5, me.y - .1, me.z + cos(me.yaw) * .5, bag.looks[id]); };
 function take(h) {
   if (full()) { if (!bag.items.length) { caption(`You are carrying ${job.what}. There is no room for anything else until it is delivered.`, 5); return; } setDown(); }
-  bag.items.push(h.d); bag.at = bag.items.length - 1; Snd.note(5, .2, .4, 1); Snd.note(9, .16, .4, 1, .1); if (h.temp) tempKill(h.temp); else gone(h); caption(GIFT[h.d][2] + '.', 4); show();
+  bag.items.push(h.d); bag.looks[h.d] = lookOf(h); bag.at = bag.items.length - 1; if (heldId === h.d) heldId = null; Snd.note(5, .2, .4, 1); Snd.note(9, .16, .4, 1, .1); if (h.temp) tempKill(h.temp); else gone(h); caption(GIFT[h.d][2] + '.', 4); show();
 }
 const mark = h => h.site.key + h.act + h.p.map(v => v.toFixed(1)), gone = h => { const s = h.site; opened.add(mark(h)); s.hots = s.hots.filter(q => q !== h); const m = nearestPart(s, h.act === 'wear' ? 'carrier' : 'gift', h.p); if (m) m.visible = false; };
 const nearestPart = (s, n, p) => (s.named[n] || []).reduce((a, m) => { const d = hypot(m.position.x - p[0], m.position.z - p[2], m.position.y - p[1]); return d < 1 && (!a || d < a.d) ? { m, d } : a; }, null)?.m;
@@ -61,7 +64,7 @@ async function stalk() {
   t.sol = sol; stalks.push(t); if (stalks.length > 4) { stalks[0].t = 236; stalks.shift(); } 
 }
 let bird = null;
-async function fly() { if (bird) { bird.t = 99; return; } const m = await giftMesh(7), d = { x: -sin(me.yaw), z: -cos(me.yaw) }; m.scale.setScalar(1); Snd.puff(700, .1, 1.2, 1, 2000); bird = { x: me.x, y: me.y + 2, z: me.z, yaw: me.yaw, t: 0, d, m: put(m, me.x, me.y + 2, me.z) }; caption(touch ? 'Drag to steer.' : 'Look to steer. Press again to come back.', 3); }
+async function fly() { if (bird) { bird.t = 99; return; } const m = await giftMesh(7, bag.looks[7] ||= newLook()), d = { x: -sin(me.yaw), z: -cos(me.yaw) }; m.scale.setScalar(1); Snd.puff(700, .1, 1.2, 1, 2000); bird = { x: me.x, y: me.y + 2, z: me.z, yaw: me.yaw, t: 0, d, m: put(m, me.x, me.y + 2, me.z) }; caption(touch ? 'Drag to steer.' : 'Look to steer. Press again to come back.', 3); }
 
 
 
@@ -78,13 +81,13 @@ function errands() {
     if (job && s && !s.wait && !job.met) { job.met = true; waitHere(s, job); } }
 }
 async function waitHere(s, j) {
-  const [g] = await creature(9, floor(abs(s.seed) % 1e6)); const m = new THREE.Mesh(g, M.thing); m.castShadow = true; const from = atan2(me.x - s.x, me.z - s.z), a = [.5, -.5, .9, -.9, 1.3, -1.3, 1.8, -1.8, 2.4, 3.1].map(d => from + d).find(a => isClear(s, sin(a) * s.r * .92, cos(a) * s.r * .92, .7)) ?? from, x = s.x + sin(a) * s.r * .92, z = s.z + cos(a) * s.r * .92, y = surf(x, z);
+  const g = await somebody(s.i, s.j, floor(abs(s.seed) % 1e6)); const m = new THREE.Mesh(g, M.thing); m.castShadow = true; const from = atan2(me.x - s.x, me.z - s.z), a = [.5, -.5, .9, -.9, 1.3, -1.3, 1.8, -1.8, 2.4, 3.1].map(d => from + d).find(a => isClear(s, sin(a) * s.r * .92, cos(a) * s.r * .92, .7)) ?? from, x = s.x + sin(a) * s.r * .92, z = s.z + cos(a) * s.r * .92, y = surf(x, z);
   const t = tempAdd(m, x, y, z, 1e9, t => { m.rotation.y = atan2(me.x - x, me.z - z); m.position.y = y + abs(sin(time * 5)) * .12 * smooth(26, 8, hypot(me.x - x, me.z - z)) * (j.done ? 0 : 1); if (j.done && hypot(me.x - x, me.z - z) > 160) t.t = 2e9; }); t.end = () => { if (!j.done) j.met = false; if (person === t) person = null; }; t.name = cap(j.who) + ', waiting.'; person = t; t.hot = { act: 'deliver', label: 'Hand it over', r: 3.6, x, y: y + 1.3, z, temp: t, s, job: j };
 }
 async function deliver(h) {
   const j = h.job, t = h.temp; j.done = true; if (j.from) opened.add(j.from + 'sent'); if (job === j) job = null; jobT = 0; labels(); Snd.chord(1); wave(h.x, h.z, .6); caption(j.thanks, 7); const a = me.yaw; reward(h.x - cos(a) * 3, h.y - 1.3, h.z + sin(a) * 3);
   t.hot = { act: 'talk', label: 'Talk', r: 3.6, x: h.x, y: h.y, z: h.z, d: ['There are two more, if your hands are free. They go different ways.', j.thanks, 'You have been past ' + pick([...sites.values()].filter(q => q.name).map(q => q.name)) + ', by the look of your boots.'] };
-  const box = (await creature(10, 1))[0]; for (const turn of [0, 1]) { const m = new THREE.Mesh(box, M.thing), sd = (turn ? 1 : -1), x = h.x + cos(a) * sd * 1.5 - sin(a) * .9, z = h.z - sin(a) * sd * 1.5 - cos(a) * .9, y = surf(x, z); m.castShadow = true; m.rotation.y = random() * 3; const b = tempAdd(m, x, y, z, 900, () => {}); b.hot = { act: 'errand', label: 'Take this one', r: 3, x, y: y + .4, z, i: h.s.i, j: h.s.j, sd: abs(h.s.seed + 77) % 4e9, turn, temp: b }; errandOf(b.hot); }
+  for (const turn of [0, 1]) { const m = await giftMesh(8, newLook()), sd = (turn ? 1 : -1), x = h.x + cos(a) * sd * 1.5 - sin(a) * .9, z = h.z - sin(a) * sd * 1.5 - cos(a) * .9, y = surf(x, z); m.castShadow = true; m.rotation.y = random() * 3; const b = tempAdd(m, x, y, z, 900, () => {}); b.hot = { act: 'errand', label: 'Take this one', r: 3, x, y: y + .4, z, i: h.s.i, j: h.s.j, sd: abs(h.s.seed + 77) % 4e9, turn, temp: b }; errandOf(b.hot); }
 }
 
 
@@ -252,7 +255,7 @@ const skins = []; // every piece of the climber
 function rehearse() {
   const g = new THREE.Group(), box = new THREE.BoxGeometry(.01, .01, .01), n = box.attributes.position.count, add = (m, s = box) => { const o = m.isMaterial ? new THREE.Mesh(s, m) : m; o.frustumCulled = false; o.castShadow = o.receiveShadow = true; g.add(o); return o; };
   box.setAttribute('color3', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); box.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(n), 1)); box.setAttribute('aC', new THREE.BufferAttribute(new Float32Array(n * 4), 4)); box.setAttribute('aD', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-  [M.thing, M.wall, M.hide, waterMat, beamStuff, beamMat(0, 0), new THREE.MeshBasicMaterial({ transparent: true, side: 2 })].forEach(m => add(m)); add(new THREE.InstancedMesh(box, M.bird, 1)); add(new THREE.InstancedMesh(box, M.leaf, 1)).customDepthMaterial = M.leafShadow; add(plume(1, .01, 0)).tick(.01, 0, .02);
+  [M.thing, M.wall, waterMat, beamStuff, beamMat(0, 0), new THREE.MeshBasicMaterial({ transparent: true, side: 2 })].forEach(m => add(m)); add(new THREE.InstancedMesh(box, M.bird, 1)); add(new THREE.InstancedMesh(box, M.hide, 1)); add(new THREE.InstancedMesh(box, M.leaf, 1)).customDepthMaterial = M.leafShadow; add(plume(1, .01, 0)).tick(.01, 0, .02);
   add(blockMesh({ a: new Float32Array(12), lo: [0, 0, 0], hi: [0, 0, 0], all: 1 }).mesh); g.position.copy(cam.position); g.position.y -= 2; scene.add(g);
   const shown = [body.body, ...skins, ...gripMarks].map(o => [o, o.visible, o.layers.mask]); shown.forEach(([o]) => { o.visible = true; o.layers.mask |= SEEN; }); lamps.forEach(l => { l.shadow.needsUpdate = true; }); Air.o.children.forEach(o => { o.visible = true; }); draw();
   shown.forEach(([o, v, m]) => { o.visible = v; o.layers.mask = m; }); g.removeFromParent(); g.traverse(o => { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose(); });
@@ -268,10 +271,10 @@ function grips() {
 let level = 0; function lower() { level++; if (level === 1) { ratio = min(ratio, 1); size(); } else if (level === 2) { Film.quality = 1; grass.forEach(g => { g.geometry.instanceCount *= .55; }); lamps[0].shadow.mapSize.set(1024, 1024); lamps.forEach((l, i) => { if (i === 0) { l.shadow.map?.dispose(); l.shadow.map = null; } }); } else if (level === 3) { ratio = .75; Film.quality = 0; size(); } else if (level === 4) { ratio = .6; size(); grass[2].visible = false; grass[1].geometry.instanceCount *= .5; } }
 
 
-/** Close-up materials are computed by the generator once, at the start; the leaves are painted here. */
+/** Close-up materials are computed by the generator once, at the start. */
 async function darkroom() {
   const N = 512, L = 8, a = new Uint8Array(N * N * 4 * L); let n = 0; await Promise.all(Array.from({ length: L }, (_, i) => Gen.ask('texture', i).then(r => { a.set(r.px, i * N * N * 4); $('go').textContent = `Laying the ground, ${Math.round(++n / L * 100)}%`; })));
-  const t = new THREE.DataArrayTexture(a, N, N, L); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = min(8, R.capabilities.getMaxAnisotropy()); t.needsUpdate = true; U.uTex.value = t; U.uLeaf.value = drawLeaves(min(8, R.capabilities.getMaxAnisotropy())); $('go').textContent = 'Growing the hills…';
+  const t = new THREE.DataArrayTexture(a, N, N, L); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = min(8, R.capabilities.getMaxAnisotropy()); t.needsUpdate = true; U.uTex.value = t; sheets.open(); $('go').textContent = 'Growing the hills…';
 }
 
 /* ---- Hands on the controls ---- */

@@ -1,143 +1,161 @@
-//! What grows where. Each province picks species that suit its temperature and rainfall, then varies them.
-//! Vertices are 12 floats: position, normal, atlas uv, colour, sway. A negative u means a solid surface: -1 stone, -2 bark.
+//! What grows where. Each region chooses its plants from stocks that suit its warmth and rain; world, region, species and plant each bend the
+//! numbers further, and the stranger the country the further they leave what any stock allows. `grow.rs` grows the result, `spray.rs` draws its leaves.
+use crate::grow::*;
+use crate::habit::Habit;
 use crate::mesh::*;
 use crate::noise::*;
+use crate::spray::{self, Bloom, Cut, Drawing};
 use crate::world::Region;
-use std::f32::consts::TAU;
 
-/// Pictures in the leaf atlas, in reading order, four to a row.
-#[derive(Clone, Copy)]
-#[repr(usize)]
-#[allow(dead_code)]
-enum Tile { Broad, Small, Needle, Bough, Frond, Strand, Fine, Fern, Reed, Daisy, Spike, Heath, Tuft, Twig, Big, Tall }
-use Tile::*;
+/// How many individuals there are of each kind of tree, how many kinds of shrub and herb a region has, and how many individuals of each of those.
+pub const POOL: usize = 8; pub const KINS: usize = 3; pub const EACH: usize = 2;
+
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Tree { Oak, Birch, Spruce, Pine, Cypress, Acacia, Palm, Willow, Giant, Juniper, Cactus, Snag, Strange }
-use Tree::*;
+pub enum Stock { Spire, Pine, Column, Round, Vase, Slender, Weeping, Layered, Umbrella, Giant, Palm, TreeFern, Gnarled, Candelabra, Dragon, Bottle, Stilt, Cane, Snag, /* shrubs */ Bush, Thorn, Brake, Rosette, Heath, Reed, Cushion, Broom, Fallen, /* herbs */ Meadow, Tussock, Spikes, Ferns, Heads, Broadleaf, Caps }
+use Stock::*;
 
-struct L { v: Vec<f32>, c: V3, mid: V3, squash: f32 }
-impl L {
-    fn put(&mut self, p: V3, n: V3, u: f32, v: f32, c: V3, s: f32) { self.v.extend_from_slice(&[p[0], p[1], p[2], n[0], n[1], n[2], u, v, c[0], c[1], c[2], s]); }
-    /// One picture on a card spanned by two half-axes. Normals fan out from the middle of the crown, so many cards read as one soft mass.
-    fn card(&mut self, p: V3, a: V3, b: V3, t: Tile, sway: f32) {
-        let t = t as usize; let (u0, v0) = ((t % 4) as f32 * 0.25, 1. - (t / 4) as f32 * 0.25);
-        let q = |x: f32, y: f32| add(p, add(mul(a, x), mul(b, y)));
-        for (x, y) in [(-1., -1.), (1., -1.), (1., 1.), (-1., -1.), (1., 1.), (-1., 1.)] {
-            let w = q(x, y); let d = sub(w, self.mid); let n = norm([d[0], d[1] * self.squash + 0.15, d[2]]);
-            let c = self.c; self.put(w, n, u0 + 0.25 * (x * 0.485 + 0.5), v0 - 0.25 * (0.5 - y * 0.485), c, sway);
-        }
-    }
-    fn tube(&mut self, pts: &[V3], rad: &[f32], n: usize, c: V3, sway: f32) {
-        let mut prev: Option<Vec<(V3, V3)>> = None;
-        for i in 0..pts.len() {
-            let d = norm(sub(pts[(i + 1).min(pts.len() - 1)], pts[i.saturating_sub(1)]));
-            let u = norm(cross(d, if d[0].abs() < 0.8 { [1., 0., 0.] } else { [0., 0., 1.] })); let w = cross(d, u);
-            let ring: Vec<(V3, V3)> = (0..=n).map(|k| { let (s, co) = (k as f32 / n as f32 * TAU).sin_cos(); let o = add(mul(u, co), mul(w, s)); (add(pts[i], mul(o, rad[i])), o) }).collect();
-            if let Some(p) = &prev { for k in 0..n { for (r, j) in [(p, k), (p, k + 1), (&ring, k + 1), (p, k), (&ring, k + 1), (&ring, k)] { let (a, b) = r[j]; self.put(a, b, -2., 0., c, sway * a[1].max(0.) * 0.03); } } }
-            prev = Some(ring);
-        }
+/// A kind of plant: the numbers it grows by, its leaves, its colours.
+pub struct Species { pub stock: Stock, pub plan: Plan, pub dress: Dress, pub drawing: Drawing, pub odd: f32, habit: Habit }
+
+pub fn habit(r: &Region) -> Habit { Habit::new(r.world).bend(r.seed, 0.85) }
+
+fn suits(r: &Region, slot: usize) -> Vec<(f32, Stock)> {
+    let (t, m) = (r.t, r.m); let warm = |a: f32, b: f32| smooth(a - 0.06, a + 0.04, t) * smooth(b + 0.06, b - 0.04, t); let wet = |a: f32, b: f32| smooth(a - 0.08, a + 0.05, m) * smooth(b + 0.08, b - 0.05, m); let marsh = (r.form == 7) as u32 as f32; let heath = (r.form == 9) as u32 as f32;
+    match slot {
+        0..=2 => vec![(3. * warm(0., 0.5) * wet(0.3, 1.), Spire), (1.6 * warm(0.2, 0.85) * wet(0.2, 0.75), Pine), (warm(0.5, 1.) * wet(0.2, 0.7), Column), (2.6 * warm(0.42, 0.74) * wet(0.32, 1.), Round), (1.2 * warm(0.45, 0.85) * wet(0.35, 0.9), Vase), (1.8 * warm(0.25, 0.62) * wet(0.3, 1.), Slender), (marsh * 2. + 0.7 * warm(0.4, 0.8) * wet(0.65, 1.), Weeping), (0.9 * warm(0.35, 0.8) * wet(0.4, 0.95), Layered),
+            (2.2 * warm(0.66, 1.) * wet(0.14, 0.62), Umbrella), (2.4 * warm(0.66, 1.) * wet(0.62, 1.), Giant), (1.5 * warm(0.68, 1.) * wet(0.25, 1.), Palm), (1.1 * warm(0.5, 0.95) * wet(0.74, 1.), TreeFern), (1.4 * warm(0.3, 1.) * wet(0., 0.36), Gnarled), (1.6 * warm(0.72, 1.) * wet(0., 0.28), Candelabra), (0.8 * warm(0.68, 1.) * wet(0.05, 0.4), Dragon), (0.7 * warm(0.7, 1.) * wet(0.1, 0.5), Bottle), (1.4 * marsh * warm(0.6, 1.) + 0.5 * warm(0.7, 1.) * wet(0.8, 1.), Stilt), (0.9 * warm(0.55, 1.) * wet(0.6, 1.), Cane), (0.12 + 0.5 * wet(0., 0.2) + if r.feature == 4 { 3. } else { 0. }, Snag)],
+        3 => vec![(2. * wet(0.28, 1.), Bush), (2. * wet(0., 0.36), Thorn), (1.6 * wet(0.55, 1.) * warm(0.3, 1.), Brake), (1.3 * warm(0.62, 1.) * wet(0., 0.6), Rosette), (heath * 4. + 0.7 * warm(0., 0.55) * wet(0.4, 1.), Heath), (marsh * 4. + 0.2, Reed), (0.7 * warm(0., 0.5) + 0.5 * wet(0., 0.3), Cushion), (0.9 * wet(0.2, 0.7), Broom), (if r.trees > 0.4 { 1.3 } else { 0. }, Fallen)],
+        _ => vec![(2.4 * wet(0.3, 1.), Meadow), (0.6 + 2. * wet(0., 0.36), Tussock), (1.2 * wet(0.25, 0.9), Spikes), (1.2 * wet(0.55, 1.), Ferns), (1.2, Heads), (1. * wet(0.4, 1.), Broadleaf), (0.8 * wet(0.6, 1.) * r.trees + 0.8 * r.strange, Caps)],
     }
 }
-fn any(g: &mut Rng) -> V3 { let (z, a) = (g.r(-1., 1.), g.r(0., TAU)); let r = (1. - z * z).sqrt(); [r * a.cos(), z, r * a.sin()] }
-
-pub fn trees(r: &Region) -> [Tree; 3] {
-    let mut g = Rng::new(hash(r.seed, 1, 0, 51));
-    let (t, m) = (r.t, r.m); let mut o: Vec<Tree> = vec![];
-    if m < 0.28 { if t > 0.72 { o.extend([Cactus, Juniper, Acacia]); } o.extend([Juniper, Snag]); }
-    else { if t > 0.68 && m > 0.68 { o.extend([Giant, Palm, Giant]); } if t > 0.68 && m <= 0.68 { o.extend([Acacia, Pine, Cypress]); } if t <= 0.72 && t > 0.44 { o.extend([Oak, Oak, Birch, Pine]); if m > 0.75 { o.push(Willow); } } if t <= 0.52 { o.extend([Spruce, Pine, Birch]); if t < 0.45 { o.extend([Spruce, Spruce]); } } if r.form == 7 { o.extend([Willow, Willow]); } }
-    g.shuffle(&mut o); let a = o[0]; let b = *o.iter().find(|q| **q != a).unwrap_or(&a);
-    let mut v = [a, b, if r.feature == 4 { Snag } else { *g.pick(&o) }]; for (k, t) in v.iter_mut().enumerate() { if g.f() < r.strange * [0.55, 0.8, 1.][k] - 0.12 { *t = Strange; } } v
-}
-pub fn radius(r: &Region, slot: usize) -> f32 { if slot > 2 { 0.55 } else { match trees(r)[slot] { Giant => 0.75, Strange => 0.4, Oak | Willow => 0.42, Spruce | Pine | Palm | Cactus => 0.27, _ => 0.2 } } }
-
-/// Slots: 0 to 2 trees, 3 shrubs, 4 herbs, 5 rock. Each grows as several individuals, told apart by `one`: the same kind, never the same plant.
-pub fn species(r: &Region, slot: usize, one: usize) -> Vec<f32> {
-    let mut g = Rng::new(hash(r.seed, slot as i32, one as i32, 53));
-    let mut l = L { v: vec![], c: r.pal[5], mid: [0., 1., 0.], squash: 1. };
-    match slot { 0..=2 => { let k = trees(r)[slot]; if k == Strange { strange(r, slot, &mut g, &mut l) } else { tree(r, k, &mut g, &mut l) } }, 3 => shrub(r, &mut g, &mut l), 4 => herb(r, &mut g, &mut l), _ => rock(r, &mut g, &mut l) }
-    l.v
+/// The kinds a region has in a slot, no two from one stock while there are others.
+fn stock(r: &Region, slot: usize, kin: usize) -> Stock {
+    let mut of = suits(r, slot); let h = habit(r); let turn = if slot < 3 { slot } else { kin };
+    for k in 0..=turn { let q = h.pick(&format!("stock {} {k}", slot.max(2)), &of); if k == turn { return q; } for e in &mut of { if e.1 == q { e.0 *= 0.02; } } }
+    unreachable!()
 }
 
-fn tree(r: &Region, k: Tree, g: &mut Rng, l: &mut L) {
-    let (f1, f2) = (r.pal[5], r.pal[6]);
-    let evergreen = matches!(k, Spruce | Pine | Cypress | Juniper | Palm | Giant | Cactus | Acacia);
-    let green = lerp(hex(0x4a5f38), hex(0x6d7d45), g.f()); let blue = lerp(hex(0x46553a), hex(0x64724a), g.f());
-    let base = if evergreen { if matches!(k, Spruce | Pine) { blue } else { green } } else { f1 }; let alt = if evergreen { mul(green, 1.25) } else { f2 };
-    let bark = match k { Birch => hex(0xd9d3c6), Pine => hex(0x8a5a3c), Snag => hex(0x9a9186), Palm => hex(0x8b7355), Giant => hex(0x8d8272), _ => mul(hex(0x5e4a3a), g.r(0.8, 1.2)) };
-    let h = match k { Oak => g.r(9., 15.), Birch => g.r(9., 14.), Spruce => g.r(13., 22.), Pine => g.r(13., 21.), Cypress => g.r(9., 15.), Acacia => g.r(6., 9.), Palm => g.r(8., 13.), Willow => g.r(8., 12.), Giant => g.r(22., 32.), Juniper => g.r(2.5, 4.5), Cactus => g.r(3.5, 6.), Snag => g.r(6., 12.), Strange => 9. } * if r.feature == 1 { 1.7 } else { 1. };
-    let rad = h * match k { Oak | Willow => 0.036, Giant => 0.028, Palm => 0.017, Birch => 0.015, Juniper => 0.035, Cactus => 0.06, _ => 0.02 };
-    let bend = g.r(-0.06, 0.06) * h * if matches!(k, Palm | Juniper | Snag) { 2.2 } else { 1. };
-    let at = |t: f32| -> V3 { [bend * t * t, h * t, bend * 0.5 * (t * 2.6).sin()] };
-    let trunk = |l: &mut L, top: f32, end: f32| { let p: Vec<V3> = (0..=6).map(|i| { let mut q = at(top * i as f32 / 6.); if i == 0 { q[1] = -0.8; } q }).collect(); let w: Vec<f32> = (0..=6).map(|i| { let t = i as f32 / 6.; rad * (mix(1., end, t) + 0.5 * (1. - t).powi(6)) }).collect(); l.tube(&p, &w, 8, bark, 0.15); };
-    let sway = |p: V3| 0.12 + p[1] / h * 0.35;
-    match k {
-        Spruce | Cypress => {
-            trunk(l, 0.98, 0.08); let slim = k == Cypress; let rows = if slim { 17 } else { 25 }; let wide = h * if slim { 0.085 } else { g.r(0.15, 0.21) }; let low = if slim { 0.05 } else { g.r(0.06, 0.16) };
-            for i in 0..rows { let t = i as f32 / rows as f32; let y = low + (1. - low) * t; let len = wide * if slim { (t * 3.1).sin().max(0.15) + 0.2 } else { (1. - t).powf(0.8) + 0.07 }; let n = if t > 0.75 { 5 } else { 6 };
-                for j in 0..n { let a = (j as f32 + 0.5 * (i % 2) as f32) / n as f32 * TAU + g.r(-0.25, 0.25); let ln = len * g.r(0.8, 1.15); let drop = if slim { 1.3 } else { mix(-0.42, 0.5, t * t) }; let d = norm([a.cos(), drop, a.sin()]); let c = at(y); l.mid = [c[0], c[1] - len * 0.6, c[2]]; l.squash = 0.8; let p = add(c, mul(d, ln * 0.52)); let side = [-a.sin(), 0., a.cos()]; l.c = mul(lerp(base, alt, g.f() * 0.6), 0.75 + 0.4 * t);
-                    l.card(p, mul(side, ln * 0.3 + 0.1), mul(d, ln * 0.56), Bough, sway(p)); if !slim || j % 2 == 0 { let up = norm(cross(side, d)); l.card(p, mul(add(mul(up, 0.75), mul(side, 0.5)), ln * 0.24 + 0.08), mul(d, ln * 0.54), Bough, sway(p)); } } }
-        }
-        Palm => { trunk(l, 1., 0.62); let c = at(1.); l.mid = [c[0], c[1] - 1.5, c[2]]; for i in 0..17 { let a = i as f32 * 2.4; let up = g.r(-0.25, 1.1); let ln = h * g.r(0.24, 0.3); l.c = lerp(base, alt, g.f()); let side = [-a.sin(), 0., a.cos()]; let mut p = c; let mut e = up; for s in 0..3 { let d = [a.cos() * e.cos(), e.sin(), a.sin() * e.cos()]; let q = add(p, mul(d, ln / 3.)); let m = lerp(p, q, 0.5); let st = l.v.len(); l.card(m, mul(side, ln * 0.17), mul(d, ln / 6.), Frond, 0.3 + 0.2 * s as f32); for k in 0..6 { let v = &mut l.v[st + k * 12 + 7]; let v0 = 1. - 0.25; let f = (*v - v0) / 0.25; *v = v0 + (s as f32 + f) / 3. * 0.25; } p = q; e -= 0.62; } } }
-        Cactus => { let green = lerp(hex(0x5d7a4a), hex(0x4c6b45), g.f()); let arm = |l: &mut L, p: &[V3], w: f32| { let n = p.len(); let r: Vec<f32> = (0..n).map(|i| if i == n - 1 { 0.02 } else if i == n - 2 { w * 0.75 } else { w }).collect(); l.tube(p, &r, 9, green, 0.); }; arm(l, &[[0., -0.5, 0.], [0., h * 0.5, 0.], [0., h * 0.96, 0.], [0., h, 0.]], rad); for i in 0..1 + g.n(4) { let a = i as f32 * 2.2 + g.f(); let y = h * g.r(0.3, 0.6); let o = rad * 3.2; let t = h * g.r(0.2, 0.36); let q = |d: f32, y: f32| [a.cos() * d, y, a.sin() * d]; arm(l, &[q(0., y), q(o * 0.8, y + 0.1), q(o, y + 0.5), q(o, y + t), q(o, y + t + 0.12)], rad * 0.65); } }
-        _ => {
-            // limbs, twigs, then leaves in clumps at the ends
-            let (bare, spread, flat, limbs, leaf, size, clump, per) = match k { Oak => (0.28, 0.42, 0.8, 9, Broad, 0.095, 0.17, 16), Birch => (0.3, 0.2, 1.25, 12, Small, 0.075, 0.12, 9), Pine => (0.52, 0.24, 0.62, 10, Needle, 0.062, 0.095, 12), Acacia => (0.55, 0.62, 0.2, 10, Fine, 0.13, 0.2, 13), Willow => (0.3, 0.42, 0.65, 10, Small, 0.09, 0.15, 9), Giant => (0.6, 0.3, 0.5, 11, Big, 0.06, 0.12, 17), Juniper => (0.12, 0.42, 0.85, 8, Fine, 0.17, 0.2, 12), _ => (0.35, 0.3, 1., 8, Twig, 0.12, 0.05, 1) };
-            trunk(l, 0.86, 0.22); let c = at(bare + (1. - bare) * 0.45);
-            if k == Giant { for i in 0..5 { let a = i as f32 * 1.256; l.tube(&[[a.cos() * rad * 0.6, h * 0.13, a.sin() * rad * 0.6], [a.cos() * rad * 1.8, h * 0.04, a.sin() * rad * 1.8], [a.cos() * rad * 4.2, -0.6, a.sin() * rad * 4.2]], &[rad * 0.3, rad * 0.45, rad * 0.3], 5, bark, 0.); } }
-            for i in 0..limbs { let t = i as f32 / limbs as f32; let a = i as f32 * 2.4 + g.r(-0.3, 0.3); let s = at(bare + (0.84 - bare) * t); let reach = h * spread * g.r(0.75, 1.1) * if flat < 0.4 { 0.6 + 0.4 * t } else { (1.05 - t * 0.75) * (0.75 + 0.5 * t).min(1.) };
-                let rise = if flat < 0.4 { h * (0.97 - (s[1] / h)) } else { reach * flat * g.r(0.35, 0.95) + h * 0.05 }; let e = add(s, [a.cos() * reach, rise, a.sin() * reach]); let m = add(lerp(s, e, 0.5), [0., if flat < 0.4 { 0. } else { -reach * 0.09 }, 0.]); let w = rad * (0.42 - 0.2 * t);
-                l.tube(&[s, m, e], &[w, w * 0.65, w * 0.22], 5, bark, 0.25);
-                for tw in 0..3 { let q = if tw == 0 { e } else { add(lerp(m, e, 0.35 * tw as f32), mul(any(g), reach * 0.3)) }; if tw > 0 { l.tube(&[lerp(m, e, 0.3 * tw as f32), q], &[w * 0.35, w * 0.1], 4, bark, 0.3); }
-                    if k == Snag { l.c = mul(bark, 0.6); if g.yes(0.7) { l.mid = c; let d = norm(add(any(g), [0., 0.6, 0.])); let sd = norm(cross(d, any(g))); l.card(q, mul(sd, h * 0.09), mul(d, h * 0.09), Twig, 0.3); } continue; }
-                    for _ in 0..per / if tw == 0 { 1 } else { 2 } { let o = any(g); let rr = h * clump * g.f().powf(0.4); let p = add(q, [o[0] * rr, o[1] * rr * flat.clamp(0.35, 0.9), o[2] * rr]); l.mid = lerp(c, q, 0.55); l.squash = 1.1;
-                        let depth = (len(sub(p, c)) / (h * (spread + clump))).min(1.); l.c = mul(lerp(base, alt, g.f().powi(2)), 0.55 + 0.55 * depth);
-                        let ax = norm(add(any(g), mul(norm(sub(p, c)), 0.0))); let by = norm(cross(ax, any(g))); let z = h * size * g.r(0.75, 1.25); l.card(p, mul(ax, z), mul(by, z), leaf, sway(p) + 0.15); }
-                    if k == Willow { for _ in 0..4 { let o = any(g); let p = add(q, [o[0] * h * 0.1, -h * 0.13, o[2] * h * 0.1]); let b = g.r(0., TAU); l.c = lerp(base, alt, g.f()); l.card(p, [b.cos() * h * 0.045, 0., b.sin() * h * 0.045], [0., h * 0.17, 0.], Strand, 1.); } }
-                } }
-        }
+fn plan(s: Stock, h: &Habit) -> (Plan, Tip, Cut) {
+    let r = |k: &str, a: f32, b: f32| h.r(k, a, b); let turn = h.pick("turn", &[(3., 2.39996), (1., 1.5708), (0.6, 3.1416), (0.6, 1.88)]);
+    let tree = Plan { tall: 10., girth: r("girth", 0.018, 0.03), taper: r("taper", 0.12, 0.3), flare: r("flare", 0.3, 0.9), bend: r("bend", 0., 0.35), wind: r("wind", 0.05, 0.3), stems: 1., lead: 0.86, whorl: 1., turn, kink: r("kink", 0.2, 0.6), boughs: 3., bough_open: r("bough open", 0.6, 1.), bough: r("bough", 0.42, 0.6), flat: r("flat", 0.1, 0.5), cards: 5., card: 0.14, spread: r("spread", 0.5, 0.95), low: 0.5, high: 0.5, ..Default::default() };
+    let broad = [(2.6, Cut::Simple), (1.4, Cut::Lobed), (1.3, Cut::Fanned), (1.2, Cut::Feathered)]; let leaf = h.pick("leaf", &broad);
+    match s {
+        Spire => (Plan { tall: r("tall", 11., 24.), clear: r("clear", 0.03, 0.2), lead: 1., taper: 0.06, limbs: r("limbs", 42., 62.), whorl: r("whorl", 4., 6.4), turn: 0.6, open: r("open", 1.5, 1.95), close: r("close", 0.8, 1.2), reach: r("reach", 0.14, 0.27), low: 0.02, high: r("point", 0.7, 1.15), rise: r("rise", 0., 0.5), sag: r("sag", 0., 0.35), kink: 0.1, wind: 0.02, bend: 0.02, boughs: 0., cards: r("cards", 3.6, 5.4), card: r("card", 0.1, 0.14), flat: r("flat", 0.4, 0.75), spread: r("spread", 0.4, 0.75), hang: r("hang", 0., 0.4), ..tree }, Tip::Spray, Cut::Needles),
+        Pine => (Plan { tall: r("tall", 11., 23.), clear: r("clear", 0.3, 0.66), lead: r("lead", 0.88, 1.), limbs: r("limbs", 11., 20.), whorl: r("whorl", 1., 4.4), open: r("open", 1.2, 1.75), close: r("close", 0.5, 1.), reach: r("reach", 0.18, 0.34), low: r("low", 0.1, 0.7), high: r("high", 0.3, 0.8), rise: r("rise", 0.2, 0.9), boughs: r("boughs", 2.6, 4.4), cards: 5., card: r("card", 0.08, 0.115), flat: 0.35, ..tree }, Tip::Spray, Cut::Tufted),
+        Column => (Plan { tall: r("tall", 9., 19.), clear: r("clear", 0.03, 0.12), lead: 1., taper: 0.1, limbs: r("limbs", 30., 44.), open: r("open", 0.35, 0.7), close: 0.25, reach: r("reach", 0.13, 0.22), low: r("low", 0.15, 0.4), high: r("high", 0.25, 0.6), rise: 0.7, boughs: 0., cards: 6., card: r("card", 0.1, 0.14), flat: 0.05, spread: 0.5, ..tree }, Tip::Spray, h.pick("leaf", &[(2., Cut::Scales), (1., Cut::Simple), (0.6, Cut::Needles)])),
+        Round => (Plan { tall: r("tall", 8., 16.), girth: r("girth", 0.026, 0.046), clear: r("clear", 0.18, 0.36), lead: r("lead", 0.6, 0.85), limbs: r("limbs", 8., 13.), open: r("open", 1.1, 1.5), close: r("close", 0.2, 0.6), reach: r("reach", 0.36, 0.52), low: r("low", 0.3, 0.6), high: r("high", 0.1, 0.45), rise: r("rise", 0.2, 0.7), boughs: r("boughs", 3.6, 5.4), cards: r("cards", 4.6, 6.4), card: r("card", 0.16, 0.21), ..tree }, Tip::Spray, leaf),
+        Vase => (Plan { tall: r("tall", 9., 17.), girth: r("girth", 0.022, 0.034), clear: r("clear", 0.2, 0.36), lead: r("lead", 0.4, 0.6), limbs: r("limbs", 6., 10.), open: r("open", 0.5, 0.8), close: r("close", 0.15, 0.4), reach: r("reach", 0.5, 0.66), low: 0.1, high: 0., rise: 0.1, sag: r("sag", 0.25, 0.7), boughs: r("boughs", 4., 6.), cards: r("cards", 4.6, 6.), card: r("card", 0.15, 0.2), ..tree }, Tip::Spray, leaf),
+        Slender => (Plan { tall: r("tall", 8., 16.), girth: r("girth", 0.01, 0.017), stems: h.pick("stems", &[(3., 1.), (1., 2.), (1., 3.)]), splay: r("splay", 0.08, 0.3), clear: r("clear", 0.2, 0.45), lead: 0.97, limbs: r("limbs", 12., 18.), open: r("open", 0.7, 1.15), close: r("close", 0.3, 0.6), reach: r("reach", 0.17, 0.28), low: 0.35, high: 0.6, rise: r("rise", 0., 0.6), sag: r("sag", 0., 0.6), boughs: r("boughs", 2., 3.4), cards: 4., card: r("card", 0.13, 0.18), hang: r("hang", 0., 0.5), ..tree }, Tip::Spray, h.pick("leaf", &[(3., Cut::Simple), (1., Cut::Feathered)])),
+        Weeping => (Plan { tall: r("tall", 7., 13.), girth: r("girth", 0.03, 0.046), clear: r("clear", 0.22, 0.36), lead: 0.7, limbs: r("limbs", 9., 13.), open: r("open", 0.9, 1.2), close: 0.5, reach: r("reach", 0.4, 0.52), low: 0.3, high: 0.1, rise: 0.3, sag: r("sag", 0.5, 1.1), boughs: r("boughs", 4., 6.), cards: 5., card: r("card", 0.24, 0.36), hang: r("hang", 1.4, 3.4), ..tree }, Tip::Spray, Cut::Strands),
+        Layered => (Plan { tall: r("tall", 7., 17.), girth: r("girth", 0.022, 0.034), clear: r("clear", 0.12, 0.3), lead: r("lead", 0.86, 1.), limbs: r("limbs", 14., 24.), whorl: r("whorl", 3., 5.4), open: r("open", 1.35, 1.6), close: 1.2, reach: r("reach", 0.3, 0.46), low: 0.15, high: r("high", 0.4, 0.8), rise: r("rise", 0., 0.25), kink: 0.25, boughs: r("boughs", 3.4, 5.), flat: r("flat", 0.86, 0.98), cards: 4., card: r("card", 0.13, 0.18), ..tree }, Tip::Spray, h.pick("leaf", &[(1., Cut::Simple), (1., Cut::Scales), (1., Cut::Needles), (0.6, Cut::Fanned)])),
+        Umbrella => (Plan { tall: r("tall", 5.5, 11.), girth: r("girth", 0.022, 0.036), stems: h.pick("stems", &[(3., 1.), (1., 2.)]), splay: 0.35, clear: r("clear", 0.36, 0.58), lead: r("lead", 0.55, 0.72), limbs: r("limbs", 7., 11.), open: r("open", 0.55, 0.85), close: r("close", 0.75, 1.1), reach: r("reach", 0.56, 0.78), low: 0.1, high: 0., rise: 0.1, sag: r("sag", 0.1, 0.4), boughs: r("boughs", 4., 6.), flat: 0.9, cards: 4., card: r("card", 0.17, 0.23), ..tree }, Tip::Spray, h.pick("leaf", &[(3., Cut::Lace), (1., Cut::Feathered), (0.5, Cut::Simple)])),
+        Giant => (Plan { tall: r("tall", 21., 35.), girth: r("girth", 0.022, 0.034), flare: r("flare", 0.6, 1.4), roots: r("roots", 3., 7.), clear: r("clear", 0.5, 0.68), lead: r("lead", 0.74, 0.86), limbs: r("limbs", 9., 14.), open: r("open", 1., 1.4), close: r("close", 0.3, 0.6), reach: r("reach", 0.24, 0.38), low: 0.3, high: 0.15, rise: 0.4, boughs: r("boughs", 4., 5.6), cards: 5., card: r("card", 0.095, 0.13), ..tree }, Tip::Spray, h.pick("leaf", &[(2., Cut::Simple), (1., Cut::Fanned), (1., Cut::Feathered)])),
+        Palm => (Plan { tall: r("tall", 6., 14.), girth: r("girth", 0.012, 0.026), taper: r("taper", 0.55, 0.85), bend: r("bend", 0.05, 1.), wind: 0.08, stems: h.pick("stems", &[(4., 1.), (1., 3.)]), splay: 0.4, lead: 1., cards: r("cards", 14., 30.), card: r("card", 0.24, 0.38), spread: r("spread", 1.3, 2.2), hang: r("hang", 0.5, 1.4), ..tree }, Tip::Frond, h.pick("leaf", &[(3., Cut::Frond), (1.2, Cut::Tufted)])),
+        TreeFern => (Plan { tall: r("tall", 3., 7.), girth: r("girth", 0.022, 0.034), taper: 0.7, lead: 1., cards: r("cards", 13., 22.), card: r("card", 0.44, 0.66), spread: r("spread", 1.1, 1.5), hang: r("hang", 0.4, 0.9), ..tree }, Tip::Frond, Cut::Lace),
+        Gnarled => (Plan { tall: r("tall", 2.6, 7.), girth: r("girth", 0.04, 0.07), taper: 0.35, bend: r("bend", 0.2, 1.3), wind: r("wind", 0.5, 1.2), clear: r("clear", 0.12, 0.34), lead: r("lead", 0.6, 0.9), limbs: r("limbs", 6., 10.), open: r("open", 0.8, 1.3), close: 0.5, reach: r("reach", 0.4, 0.66), low: 0.3, high: 0.2, kink: r("kink", 0.8, 1.6), boughs: r("boughs", 3., 5.), flat: r("flat", 0.2, 0.7), cards: 5., card: r("card", 0.18, 0.26), ..tree }, Tip::Spray, h.pick("leaf", &[(1.5, Cut::Scales), (1., Cut::Simple), (1., Cut::Tufted)])),
+        Candelabra => (Plan { tall: r("tall", 2.6, 7.), girth: r("girth", 0.045, 0.085), taper: 0.75, flare: 0., wind: 0.05, bend: 0.05, clear: r("clear", 0.2, 0.5), lead: 1., limbs: r("limbs", 1., 9.), open: r("open", 1.1, 1.5), close: 0.9, reach: r("reach", 0.32, 0.56), low: 0.05, high: r("high", 0.2, 0.8), rise: r("rise", 1.8, 3.4), kink: 0.1, boughs: 0., cards: 1., card: 0.05, ..tree }, Tip::Nothing, Cut::Bare),
+        Dragon => (Plan { tall: r("tall", 3.4, 8.), girth: r("girth", 0.045, 0.075), taper: 0.7, clear: r("clear", 0.36, 0.55), lead: 0.55, limbs: r("limbs", 4., 7.), open: r("open", 0.7, 1.), close: 0.6, reach: r("reach", 0.4, 0.55), rise: 0.5, low: 0.1, high: 0., boughs: r("boughs", 2., 3.4), cards: r("cards", 9., 14.), card: r("card", 0.12, 0.2), spread: 1.4, hang: 0.3, ..tree }, Tip::Frond, Cut::Strap),
+        Bottle => (Plan { tall: r("tall", 6., 13.), girth: r("girth", 0.06, 0.1), taper: 0.24, swell: r("swell", 0.2, 1.2), flare: 0.2, clear: r("clear", 0.62, 0.78), lead: 0.92, limbs: r("limbs", 9., 13.), open: r("open", 0.9, 1.3), close: 0.5, reach: r("reach", 0.26, 0.42), boughs: r("boughs", 2.6, 4.), kink: r("kink", 0.6, 1.1), cards: r("cards", 3., 5.), card: r("card", 0.08, 0.12), ..tree }, Tip::Spray, h.pick("leaf", &[(1.5, Cut::Fanned), (1., Cut::Simple), (0.7, Cut::Bare)])),
+        Stilt => (Plan { tall: r("tall", 5., 11.), girth: r("girth", 0.022, 0.034), roots: r("roots", 6., 11.), clear: r("clear", 0.3, 0.45), lead: 0.75, limbs: r("limbs", 9., 13.), open: 1.2, close: 0.4, reach: r("reach", 0.32, 0.46), rise: 0.3, boughs: r("boughs", 3., 5.), cards: 5., card: r("card", 0.13, 0.17), ..tree }, Tip::Spray, Cut::Simple),
+        Cane => (Plan { tall: r("tall", 5., 12.), girth: r("girth", 0.005, 0.009), taper: 0.4, stems: r("stems", 7., 13.), splay: r("splay", 0.15, 0.5), bend: r("bend", 0.2, 0.7), clear: r("clear", 0.3, 0.5), lead: 1., limbs: r("limbs", 6., 10.), open: 0.8, close: 0.5, reach: 0.09, boughs: 0., cards: 3., card: r("card", 0.09, 0.13), hang: 0.7, ..tree }, Tip::Spray, Cut::Strands),
+        Snag => (Plan { tall: r("tall", 5., 13.), girth: r("girth", 0.02, 0.036), bend: r("bend", 0., 0.7), wind: 0.4, clear: 0.25, lead: r("lead", 0.7, 1.), limbs: r("limbs", 7., 13.), open: r("open", 0.9, 1.6), close: 0.6, reach: r("reach", 0.2, 0.36), high: 0.5, kink: r("kink", 0.8, 1.5), boughs: 2.4, cards: 1., card: 0.13, ..tree }, Tip::Nothing, Cut::Bare),
+        Bush => (Plan { tall: r("tall", 0.9, 2.4), girth: 0.016, stems: r("stems", 4., 7.), splay: r("splay", 0.4, 1.), clear: 0.12, lead: 0.9, limbs: r("limbs", 3., 5.), open: 0.9, close: 0.5, reach: r("reach", 0.3, 0.5), boughs: 0., cards: r("cards", 3., 5.), card: r("card", 0.3, 0.44), hang: r("hang", 0., 0.4), ..tree }, Tip::Spray, leaf),
+        Thorn => (Plan { tall: r("tall", 0.6, 1.5), girth: 0.02, stems: r("stems", 4., 7.), splay: r("splay", 0.6, 1.3), wind: 0.8, clear: 0.15, lead: 0.9, limbs: r("limbs", 3., 5.), open: 1., close: 0.7, reach: r("reach", 0.3, 0.5), kink: 1.2, boughs: 0., cards: r("cards", 2.6, 4.), card: r("card", 0.26, 0.38), ..tree }, Tip::Spray, h.pick("leaf", &[(1., Cut::Lace), (1., Cut::Scales), (1., Cut::Bare), (0.7, Cut::Simple)])),
+        Brake => (Plan { tall: r("tall", 0.6, 1.4), girth: 0.02, lead: 0.08, taper: 0.5, cards: r("cards", 9., 15.), card: r("card", 0.95, 1.3), spread: r("spread", 0.7, 1.2), hang: r("hang", 0.3, 1.), ..tree }, Tip::Frond, h.pick("leaf", &[(3., Cut::Lace), (1.4, Cut::Feathered), (1., Cut::Frond)])),
+        Rosette => (Plan { tall: r("tall", 0.6, 1.5), girth: 0.05, lead: 0.12, taper: 0.8, cards: r("cards", 15., 26.), card: r("card", 0.8, 1.2), spread: r("spread", 1.1, 1.5), hang: r("hang", -0.3, 0.6), ..tree }, Tip::Frond, Cut::Strap),
+        Heath => (Plan { tall: r("tall", 0.45, 0.9), reach: r("reach", 0.7, 1.2), cards: r("cards", 9., 14.), spread: r("spread", 0.3, 0.8), ..tree }, Tip::Clump, Cut::Scales),
+        Reed => (Plan { tall: r("tall", 1.2, 2.6), reach: r("reach", 0.2, 0.4), cards: r("cards", 6., 9.), spread: r("spread", 0.05, 0.3), ..tree }, Tip::Clump, Cut::Grass),
+        Cushion => (Plan { tall: r("tall", 0.25, 0.6), reach: r("reach", 0.9, 1.6), cards: r("cards", 10., 15.), spread: r("spread", 0.8, 1.4), ..tree }, Tip::Clump, h.pick("leaf", &[(1., Cut::Scales), (1., Cut::Simple), (0.6, Cut::Tufted)])),
+        Broom => (Plan { tall: r("tall", 0.9, 2.), reach: r("reach", 0.2, 0.45), cards: r("cards", 7., 10.), spread: r("spread", 0.3, 0.7), ..tree }, Tip::Clump, h.pick("leaf", &[(1., Cut::Scales), (1., Cut::Strands), (1., Cut::Feathered)])),
+        Fallen => (Plan { tall: r("tall", 2.6, 7.), girth: r("girth", 0.04, 0.09), taper: 0.6, limbs: r("limbs", 1., 5.), kink: 1., ..tree }, Tip::Nothing, Cut::Bare),
+        Meadow | Spikes | Heads | Tussock => (Plan { tall: if s == Tussock { r("tall", 0.35, 0.8) } else { r("tall", 0.35, 0.95) }, reach: r("reach", 0.4, 1.1), cards: r("cards", 4., 6.4), spread: r("spread", 0.1, 0.5), ..tree }, Tip::Clump, if s == Tussock { Cut::Grass } else { h.pick("leaf", &[(2., Cut::Grass), (1., Cut::Strap), (1., Cut::Simple), (0.8, Cut::Lace)]) }),
+        Ferns => (Plan { tall: r("tall", 0.35, 0.7), girth: 0.01, lead: 0.05, cards: r("cards", 6., 9.), card: 1.2, spread: r("spread", 0.8, 1.3), hang: r("hang", 0.3, 0.9), ..tree }, Tip::Frond, h.pick("leaf", &[(2., Cut::Lace), (1., Cut::Feathered)])),
+        Broadleaf => (Plan { tall: r("tall", 0.35, 0.8), girth: 0.01, lead: 0.05, cards: r("cards", 6., 10.), card: 1.1, spread: r("spread", 0.8, 1.3), hang: r("hang", 0.2, 0.9), ..tree }, Tip::Frond, h.pick("leaf", &[(1., Cut::Strap), (1., Cut::Fanned)])),
+        Caps => (Plan { tall: r("tall", 0.14, 0.6), girth: r("girth", 0.05, 0.12), taper: 0.7, wind: 0.5, flare: 0.3, stems: r("stems", 3., 8.), splay: r("splay", 0.3, 0.9), lead: 0.9, cards: 1., card: r("card", 0.4, 0.9), hang: r("hang", 0., 1.), ..tree }, Tip::Cap, Cut::Simple),
     }
 }
-
-/// Trees from no field guide. The kind is drawn once for the province: how it stands, how it branches, what it carries and what colour that is. The individual then grows to that plan.
-fn strange(r: &Region, slot: usize, g: &mut Rng, l: &mut L) {
-    let mut k = Rng::new(hash(r.seed, slot as i32, 9, 57)); let (habit, h0, crown, stem) = (k.n(6), k.r(5., 24.), k.n(4), k.r(0.018, 0.04)); let h = h0 * g.r(0.75, 1.25);
-    let hue = [0x7a3f52, 0x3f6f73, 0x8a7a3a, 0x54407a, 0xa85a38, 0x4a7a5a, 0x9a9488, 0x2f4a5f][k.n(8)]; let leaf = lerp(hex(hue), r.pal[5], k.r(0., 0.45)); let leaf2 = lerp(mul(leaf, 1.5), r.pal[8], k.r(0., 0.4)); let bark = lerp(hex([0x4a3d3a, 0x8f8577, 0x2f3338, 0x7a4a3a, 0xb0a48f][k.n(5)]), leaf, 0.15);
-    let tile = *k.pick(&[Broad, Small, Needle, Fine, Fern, Heath, Big, Strand]); let (arms, sweep, coil, tiers) = (3 + k.n(6), k.r(-0.5, 0.9), k.r(0.6, 2.4), 2 + k.n(5)); let rad = h * stem;
-    let tuft = |l: &mut L, g: &mut Rng, p: V3, size: f32, n: usize| for _ in 0..n { let o = any(g); let q = add(p, mul(o, size * 0.55 * g.f().sqrt())); l.mid = p; l.squash = 1.; l.c = mul(lerp(leaf, leaf2, g.f().powi(2)), g.r(0.75, 1.15)); let a = any(g); let b = norm(cross(a, any(g))); let z = size * g.r(0.4, 0.62); l.card(q, mul(a, z), mul(b, z), tile, 0.3); };
-    let cap = |l: &mut L, g: &mut Rng, p: V3, w: f32| { let n = 11; for i in 0..n { let a = i as f32 / n as f32 * TAU + g.r(-0.1, 0.1); let d = [a.cos(), -0.22, a.sin()]; let side = [-a.sin(), 0., a.cos()]; l.mid = add(p, [0., -w * 0.7, 0.]); l.squash = 1.6; l.c = mul(lerp(leaf, leaf2, 0.2 + 0.5 * (i % 2) as f32), g.r(0.85, 1.1)); l.card(add(p, mul(d, w * 0.5)), mul(side, w * 0.34), mul(d, w * 0.54), Frond, 0.25); } }; // an umbrella
-    let mut ends: Vec<(V3, f32)> = vec![];
-    match habit {
-        0 => { let turn = g.r(0., TAU); let p: Vec<V3> = (0..=16).map(|i| { let t = i as f32 / 16.; let a = turn + t * coil * TAU; let q = h * 0.13 * (1. - t * 0.5) * t.sqrt(); [a.cos() * q, h * t - if i == 0 { 0.8 } else { 0. }, a.sin() * q] }).collect(); let w: Vec<f32> = (0..=16).map(|i| rad * (1.3 - i as f32 / 15.)).collect(); l.tube(&p, &w, 9, bark, 0.1); for i in 5..=16 { if i % 2 == 0 || crown == 0 { ends.push((p[i], h * 0.1 * (1.6 - i as f32 / 16.))); } } } // a corkscrew
-        1 => { for i in 0..arms { let a = i as f32 / arms as f32 * TAU + g.r(-0.2, 0.2); let t = g.r(0.7, 1.); let f = |u: f32| { let q = h * 0.34 * u.powf(1.6 + sweep); [a.cos() * q, h * t * u - if u == 0. { 0.6 } else { 0. }, a.sin() * q] }; let p: Vec<V3> = (0..=8).map(|k| f(k as f32 / 8.)).collect(); let w: Vec<f32> = (0..=8).map(|k| rad * (1. - 0.09 * k as f32)).collect(); l.tube(&p, &w, 7, bark, 0.15); ends.push((p[8], h * 0.17)); } } // many stems from one root
-        2 => { l.tube(&[[0., -0.8, 0.], [0., h * 0.5, 0.], [0., h, 0.]], &[rad * 1.3, rad, rad * 0.5], 9, bark, 0.1); for i in 0..tiers { let t = 0.3 + 0.7 * (i as f32 + 0.6) / tiers as f32; cap(l, g, [0., h * t, 0.], h * 0.26 * (1.25 - 0.75 * t)); } } // parasols, one above another
-        3 => { l.tube(&[[0., -0.8, 0.], [0., h * 0.25, 0.], [0., h * 0.55, 0.], [0., h * 0.8, 0.], [0., h * 0.96, 0.]], &[rad * 1.6, rad * 3.4, rad * 4.2, rad * 2.2, rad * 0.5], 12, bark, 0.03); for i in 0..arms + 3 { let a = i as f32 * 2.4; ends.push(([a.cos() * h * 0.09, h * g.r(0.92, 1.02), a.sin() * h * 0.09], h * 0.14)); } } // a bottle
-        4 => { let mut tips = vec![([0., -0.6, 0.], [0f32, 1., 0.], h * 0.36, rad * 1.4)]; for d in 0..4 { let mut next = vec![]; for (p, dir, len, w) in tips { let e = add(p, mul(dir, len)); l.tube(&[p, e], &[w, w * 0.72], if d < 2 { 7 } else { 5 }, bark, 0.15); if d == 3 { ends.push((e, h * 0.085)); continue; } let a0 = g.r(0., TAU); for s in 0..2 + (d == 0) as usize { let a = a0 + s as f32 * TAU / if d == 0 { 3. } else { 2. }; next.push((e, norm(add(mul(dir, 1.1), [a.cos() * 0.8, 0.1 * sweep, a.sin() * 0.8])), len * g.r(0.58, 0.74), w * 0.68)); } } tips = next; } } // coral, forking
-        _ => { let top = [0., h * 0.86, 0.]; l.tube(&[[0., -0.8, 0.], [0., h * 0.45, 0.], top], &[rad * 1.2, rad * 0.9, rad * 0.7], 8, bark, 0.1); for i in 0..arms + 2 { let a = i as f32 / (arms + 2) as f32 * TAU; let q = |d: f32, y: f32| [a.cos() * h * d, h * y, a.sin() * h * d]; let p = [top, q(0.12, 0.97), q(0.25, 0.94), q(0.33, 0.78), q(0.35, g.r(0.4, 0.62))]; l.tube(&p, &[rad * 0.5, rad * 0.4, rad * 0.3, rad * 0.2, rad * 0.1], 5, bark, 0.4); ends.push((p[4], h * 0.1)); ends.push((p[2], h * 0.07)); } } // a fountain, weeping
-    }
-    for (p, s) in ends { match crown { 0 | 1 => tuft(l, g, p, s * 1.5, 12), 2 => cap(l, g, p, s * 1.5), _ => { let n = 7; for i in 0..n { let a = i as f32 / n as f32 * TAU; l.tube(&[add(p, [0., s * 0.5, 0.]), add(p, [a.cos() * s * 0.5, s * 0.1, a.sin() * s * 0.5]), add(p, [0., -s * 0.55, 0.])], &[s * 0.05, s * 0.24, s * 0.05], 5, if i % 2 == 0 { leaf } else { leaf2 }, 0.3); } } } } // leaves, parasols, or fruit like lanterns
+/// Numbers no field guide would allow.
+fn wild(h: &Habit) -> Plan {
+    let r = |k: &str, a: f32, b: f32| h.r(k, a, b);
+    Plan { tall: r("w tall", 3., 30.), girth: r("w girth", 0.012, 0.09), taper: r("w taper", 0.1, 1.1), flare: r("w flare", 0., 2.4), swell: r("w swell", -0.4, 1.6), bend: r("w bend", 0., 2.2), wind: r("w wind", 0., 0.9), coil: if h.yes("w coils", 0.4) { r("w coil", 0.05, 0.22) } else { 0. }, turns: r("w turns", -2.6, 2.6), stems: if h.yes("w many", 0.3) { r("w stems", 2., 7.) } else { 1. }, splay: r("w splay", 0.1, 0.9), roots: if h.yes("w rooted", 0.3) { r("w roots", 3., 12.) } else { 0. },
+        clear: r("w clear", 0.1, 0.8), lead: r("w lead", 0.45, 1.), limbs: r("w limbs", 3., 20.), whorl: r("w whorl", 1., 7.), turn: r("w turn", 0.2, 3.14), open: r("w open", 0.3, 2.2), close: r("w close", 0.2, 2.), reach: r("w reach", 0.15, 0.7), low: r("w low", 0., 1.4), high: r("w high", 0., 1.4), rise: r("w rise", 0., 3.), sag: r("w sag", 0., 2.4), kink: r("w kink", 0., 1.8), boughs: r("w boughs", 0., 5.), bough_open: r("w bough open", 0.3, 1.6), bough: r("w bough", 0.3, 0.8), flat: r("w flat", 0., 1.), twigs: 0., cards: r("w cards", 3., 9.), card: r("w card", 0.08, 0.26), spread: r("w spread", 0.2, 1.6), hang: r("w hang", -0.6, 2.4) }
 }
 
-fn shrub(r: &Region, g: &mut Rng, l: &mut L) {
-    let wild = |g: &mut Rng| lerp(r.pal[5], r.pal[6], g.f());
-    let kind = if r.form == 9 { 2 } else if r.m < 0.28 { 3 } else if r.form == 7 { 4 } else if r.m > 0.65 { *g.pick(&[1, 1, 0]) } else { *g.pick(&[0, 0, 1, 2]) };
-    match kind {
-        0 | 3 => { let h = if kind == 3 { g.r(0.5, 0.9) } else { g.r(0.8, 1.6) }; let t = if kind == 3 { Fine } else { *g.pick(&[Broad, Small]) }; let dry = lerp(hex(0x8a8355), hex(0x6f7a4a), g.f()); l.mid = [0., h * 0.2, 0.]; for i in 0..5 { let a = i as f32 * 1.3; l.tube(&[[0., -0.1, 0.], [a.cos() * h * 0.5, h * 0.7, a.sin() * h * 0.5]], &[0.03, 0.01], 4, hex(0x5a4838), 0.2); } for _ in 0..34 { let o = any(g); let p = [o[0] * h * 0.75, h * 0.5 + o[1] * h * 0.42, o[2] * h * 0.75]; l.c = mul(if kind == 3 { dry } else { wild(g) }, 0.6 + 0.5 * (p[1] / h)); let a = any(g); let b = norm(cross(a, any(g))); let z = h * g.r(0.24, 0.36); l.card(p, mul(a, z), mul(b, z), t, 0.5); } }
-        1 => { l.c = hex(0x4d6f2c); l.mid = [0., -0.6, 0.]; for i in 0..11 { let a = i as f32 * 2.4; let s = g.r(0.6, 1.05); let d = [a.cos(), 0., a.sin()]; let side = [-a.sin() * s * 0.24, 0., a.cos() * s * 0.24]; l.c = mul(hex(0x4d6f2c), g.r(0.8, 1.25)); l.card(add(mul(d, s * 0.45), [0., s * 0.42, 0.]), side, add(mul(d, s * 0.46), [0., s * 0.3, 0.]), Fern, 0.7); } }
-        2 => { let c = if r.season == 2 { hex(0x7a4a5c) } else { hex(0x8a5a86) }; l.mid = [0., -0.5, 0.]; for i in 0..14 { let a = i as f32 * 2.4; let d = 0.13 * (i as f32).sqrt() * 1.6; let b = g.r(0., TAU); let s = g.r(0.28, 0.42); l.c = lerp(c, hex(0x6a5a3a), g.f() * 0.5); l.card([a.cos() * d, s * 0.85, a.sin() * d], [b.cos() * s, 0., b.sin() * s], [g.r(-0.1, 0.1), s, g.r(-0.1, 0.1)], Heath, 0.25); } }
-        _ => { l.mid = [0., -2., 0.]; for i in 0..7 { let a = g.r(0., TAU); let s = g.r(0.8, 1.2); let d = 0.35 * (i as f32).sqrt(); l.c = lerp(hex(0x6f7a3c), hex(0x9a8a4c), g.f()); l.card([(i as f32 * 2.4).cos() * d, s * 0.95, (i as f32 * 2.4).sin() * d], [a.cos() * 0.55, 0., a.sin() * 0.55], [0., s, 0.], Reed, 0.9); } }
+pub fn species(r: &Region, slot: usize, kin: usize) -> Species {
+    let mut s = stock(r, slot, kin); let h = habit(r).bend(hash(s as u32, slot as i32, kin as i32, 55), 0.25);
+    let (mut p, mut tip, mut cut) = plan(s, &h); let grand = if r.feature == 1 && slot < 3 { 1.6 } else { 1. }; p.tall *= grand;
+    let chance = r.strange * [0.55, 0.8, 1., 0.8, 0.8][slot.min(4)] - 0.12; let own = Rng::new(h.seed()).f(); let odd = if own < chance { mix(0.45, 1., own / chance.max(0.01)) * mix(0.6, 1., r.strange) } else { 0. };
+    if odd > 0. && s != Fallen {
+        if slot < 3 { let tall = p.tall; p = p.cross(&wild(&h), odd * 0.85); p.tall = mix(tall, p.tall, 0.6); tip = h.pick("w tip", &[(1.6, tip), (1.3, Tip::Spray), (0.9, Tip::Cap), (0.8, Tip::Lantern), (0.8, Tip::Frond)]); if s == Spire { p.cards = p.cards.min(5.); p.limbs = p.limbs.min(34.); }
+            if tip == Tip::Frond { p.cards = p.cards.clamp(5., 12.); p.boughs = p.boughs.min(2.); if s != Palm && s != TreeFern { p.limbs = p.limbs.min(9.); } } if tip == Tip::Lantern { p.cards = p.cards.min(4.); } if tip == Tip::Cap { p.card = p.card.max(0.16); p.boughs = 0.; p.limbs = p.limbs.min(12.); } }
+        else if slot == 4 && h.yes("w caps", 0.35) { s = Caps; (p, tip, _) = plan(s, &h); p.tall *= 2.4; }
+        else { p.tall *= h.r("w low tall", 0.7, 1.9); p.bend += h.r("w bend", 0., 1.); }
+        if h.yes("w leaf", 0.6) && tip != Tip::Clump { cut = h.pick("w cut", &[(1., Cut::Lace), (1., Cut::Fanned), (1., Cut::Strands), (1., Cut::Scales), (0.8, Cut::Tufted), (0.8, Cut::Strap)]); if cut == Cut::Strap && tip == Tip::Spray { cut = Cut::Feathered; } }
     }
+    let bloom = match s { Spikes | Broom | Heath => Bloom { orders: 1., spike: 1., ..spray::bloom(&h) }, Heads => Bloom { orders: h.pick("head", &[(1., 1.), (1., 2.)]), spike: 0., ..spray::bloom(&h) }, Meadow => Bloom { orders: 0., ..spray::bloom(&h) }, Reed | Tussock => Bloom { orders: 1., spike: 1., petals: 3., wide: 0.4, rings: 1., eye: 0., heads: h.r("heads", 6., 11.), ..spray::bloom(&h) }, _ => spray::bloom(&h) };
+    let (clump, flowers) = match s { Heath => (22., 0.), Reed => (24., h.r("flowers", 2., 6.)), Cushion => (18., h.r("flowers", 0., 7.)), Broom => (14., 0.), Meadow => (if cut == Cut::Grass { 26. } else { 8. }, h.r("flowers", 4., 10.)), Spikes | Heads => (if cut == Cut::Grass { 24. } else { 7. }, h.r("flowers", 3., 8.)), Tussock => (44., h.r("flowers", 0., 7.)), _ => (0., 0.) };
+    let drawing = Drawing { leaf: spray::foliage(cut, &h), bloom, clump, flowers, seed: h.seed() };
+    Species { stock: s, plan: p, dress: dress(r, s, tip, &h, odd, slot), drawing, odd, habit: h }
 }
-fn herb(r: &Region, g: &mut Rng, l: &mut L) {
-    let dry = r.m < 0.3; let t = if dry { Tuft } else if r.season == 2 { *g.pick(&[Tuft, Fern, Heath]) } else { *g.pick(&[Daisy, Spike, Daisy, Tall]) };
-    l.mid = [0., -1.5, 0.]; let c = if dry { hex(0xb8a06a) } else if matches!(t, Tuft | Fern) { r.pal[6] } else { r.pal[8] };
-    for i in 0..if dry { 4 } else { 6 } { let a = g.r(0., TAU); let s = g.r(0.24, 0.4) * if matches!(t, Spike | Tall) { 1.35 } else { 1. }; let d = 0.24 * (i as f32).sqrt(); l.c = mul(c, g.r(0.85, 1.15)); l.card([(i as f32 * 2.4).cos() * d, s * 0.93, (i as f32 * 2.4).sin() * d], [a.cos() * s, 0., a.sin() * s], [0., s, 0.], t, 0.7); }
+
+
+fn dress(r: &Region, s: Stock, tip: Tip, h: &Habit, odd: f32, slot: usize) -> Dress {
+    let evergreen = matches!(s, Spire | Pine | Column | Palm | TreeFern | Giant | Umbrella | Candelabra | Dragon | Stilt | Cane | Gnarled | Rosette | Thorn) && !(s == Spire && h.yes("sheds", 0.12));
+    let green = match s { Spire | Pine => h.colour("green", 0x3f5236, 0x647850), Gnarled | Thorn => h.colour("green", 0x6b7350, 0x8d8a5c), Rosette | Dragon | Candelabra => h.colour("green", 0x5a7a58, 0x8b9d78), Column | Umbrella => h.colour("green", 0x4a5f34, 0x74803f), _ => h.colour("green", 0x4b6a2a, 0x7c8c40) };
+    let turned = h.pick("turned", &[(1., 0xb8651fu32), (1.2, 0xc89a2c), (0.9, 0x9c3a1e), (0.8, 0x8a5a2c), (0.7, 0xb88a48), (0.6, 0x7f7a2c)]);
+    let mut leaf = if evergreen { lerp(green, r.pal[5], if r.season == 2 { 0. } else { 0.15 }) } else if r.season == 2 { lerp(lerp(r.pal[5], hex(turned), 0.65), green, h.r("late", 0., 0.4)) } else { lerp(green, r.pal[5], 0.45) };
+    let mut leaf2 = if !evergreen && r.season == 2 { lerp(r.pal[6], hex(turned), h.r("turned more", 0.1, 0.8)) } else { mul(lerp(leaf, h.colour("young", 0x8a9a48, 0xa8a860), 0.45), 1.12) };
+    if matches!(s, Tussock | Reed) || (r.m < 0.3 && slot == 4) { leaf = lerp(h.colour("straw", 0xb8a06a, 0x9a8a4c), leaf, smooth(0.2, 0.75, r.m) * 0.7); leaf2 = lerp(leaf, hex(0xc8b684), 0.35); }
+    let mut flower = h.pick("flower", &[(1.4, 0xe9e2d0u32), (1.2, 0xd0a42c), (1., 0x8a70b0), (0.9, 0xb8453c), (1., 0xc9849f), (0.8, 0x5f7bb8), (0.6, 0xd97a30), (0.5, 0x6a2f4a)]); if matches!(s, Reed | Tussock) { flower = 0x8a6a48; } let mut flower = lerp(hex(flower), r.pal[8], 0.3);
+    let mut bark = match h.pick("bark", &[(if s == Slender { 3. } else { 0.05 }, 0), (1.2, 1), (1., 2), (0.8, 3), (0.5, 4)]) { 0 => h.colour("barked", 0xd9d3c6, 0xb8b09c), 1 => h.colour("barked", 0x5e4a3a, 0x4a3a30), 2 => h.colour("barked", 0x8d8272, 0x77705f), 3 => h.colour("barked", 0x8a5a3c, 0x7a5038), _ => h.colour("barked", 0xa89070, 0x8f8a78) };
+    let mut barks = 0.1 * match s { Slender => 2, Pine => 1, Palm | TreeFern | Cane => 3, Candelabra | Bottle => 2, Snag => 0, _ => h.pick("bark kind", &[(2., 0), (1., 1), (0.8, 2)]) } as f32;
+    if matches!(s, Candelabra) { bark = lerp(green, hex(0x6b8a5c), 0.3); barks = 0.4; } if matches!(s, Snag | Fallen) { bark = lerp(bark, hex(0x9a9186), 0.55); } if s == Cane { bark = h.colour("barked", 0x7d8a3c, 0xb0a050); } if s == Caps { bark = h.colour("barked", 0xd8ccb4, 0xb09a7c); barks = 0.2; }
+    if odd > 0. || s == Caps { // hues that go together: one, its neighbour, and its opposite
+        let hue = h.f("hue"); let wheel = |q: f32, sat: f32, v: f32| { let c = |o: f32| v * (1. - sat + sat * (0.5 + 0.5 * ((q + o) * std::f32::consts::TAU).cos())); [c(0.), c(0.33), c(0.67)] }; let (sat, v) = (h.r("sat", 0.45, 0.85), h.r("light", 0.1, 0.34)); let k = if odd > 0. { odd * 0.8 } else { 0.7 };
+        leaf = lerp(leaf, wheel(hue, sat, v), k); leaf2 = lerp(leaf2, wheel(hue + 0.09, sat, v * 1.6), k); flower = lerp(flower, wheel(hue + 0.45, 0.8, 0.6), k); bark = lerp(bark, wheel(hue + h.r("bark hue", -0.2, 0.5), sat * 0.5, h.r("bark light", 0.05, 0.4)), k * 0.7);
+    }
+    let blossom = match s { _ if slot > 3 => 0., Bush => h.r("blossom", -0.4, 0.8), Broom | Heath => 0., _ if r.season == 0 && !evergreen => h.r("blossom", -0.6, 0.9), _ => h.r("blossom", -1.4, 0.35) }.max(if odd > 0. { h.r("w blossom", -0.4, 0.7) } else { 0. });
+    if matches!(s, Heath | Broom) { let k = if s == Heath { 0.75 } else { h.r("in flower", 0., 0.8) }; let c = lerp(flower, hex(0x8a5a86), if s == Heath { 0.6 } else { 0. }); leaf2 = lerp(leaf2, c, k); leaf = lerp(leaf, c, k * 0.35); }
+    Dress { leaf, leaf2, bark, flower, barks, tip, glow: if odd > 0. && h.yes("w glows", 0.4) { odd * h.r("w glow", 0.15, 0.45) } else { 0. }, blossom }
 }
-fn rock(r: &Region, g: &mut Rng, l: &mut L) {
-    let c = r.pal[3]; let seed = g.u(); let sharp = matches!(r.form, 1 | 8 | 11); let slab = matches!(r.form, 2 | 5 | 10);
-    let cuts: Vec<(V3, f32)> = (0..if sharp { 13 } else { 8 }).map(|_| { let n = any(g); (n, g.r(0.55, 0.86)) }).collect(); let n = 18; let m = 11;
-    let pt = |i: usize, j: usize| -> V3 { let (a, b) = (i as f32 / m as f32 * std::f32::consts::PI, (j % n) as f32 / n as f32 * TAU); let mut p = [a.sin() * b.cos(), a.cos(), a.sin() * b.sin()];
-        for (q, d) in &cuts { let k = p[0] * q[0] + p[1] * q[1] + p[2] * q[2] - d; if k > 0. { p = sub(p, mul(*q, k * if sharp { 1. } else { 0.82 })); } } // knock the corners off
-        let w = 1. + 0.09 * noise(seed, p[0] as f64 * 2.6 + 9., (p[1] * 2.6 + p[2] * 3.1) as f64); [p[0] * w, p[1] * w * if slab { 0.5 } else { 0.78 }, p[2] * w * 0.88] };
-    let mut tri = |a: V3, b: V3, d: V3| { let q = norm(cross(sub(b, a), sub(d, a))); let q = if q[0] * a[0] + q[1] * a[1] + q[2] * a[2] < 0. { mul(q, -1.) } else { q }; for p in [a, b, d] { let nn = norm(add(mul(q, 1.4), norm(p))); l.put(p, nn, -1., 0., c, 0.); } };
-    for i in 0..m { for j in 0..n { let (a, b, d, e) = (pt(i, j), pt(i, j + 1), pt(i + 1, j + 1), pt(i + 1, j)); if i > 0 { tri(a, b, d); } if i < m - 1 { tri(a, d, e); } } }
+
+/// One plant of a kind: the species' numbers, each bent a little for good.
+pub fn individual(r: &Region, slot: usize, one: usize) -> Green {
+    if slot > 4 { return crate::rocks::boulder(r, one); }
+    let (kin, me) = if slot < 3 { (0, one) } else { (one / EACH % KINS, one % EACH) }; let s = species(r, slot, kin); let own = Habit::new(s.habit.seed()).bend(me as u32, 1.);
+    let mut p = s.plan.each(|k, x| x * (1. + 0.22 * (own.f(k) - 0.5))); p.stems = s.plan.stems; p.bend = s.plan.bend * own.r("bend", 0.1, 1.9); p.lead = p.lead.min(1.); p.clear = p.clear.min(0.85); if s.dress.tip == Tip::Frond || s.stock == Spire { p.lead = s.plan.lead; }
+    if s.stock == Fallen { return fallen(&s, p, own.seed()); }
+    Growth::new(p, &s.dress, own.seed()).grow()
+}
+/// A trunk that came down, and what is left of its limbs; or what it broke from.
+fn fallen(s: &Species, p: Plan, seed: u32) -> Green {
+    let mut g = Rng::new(seed); let mut m = Green { c: s.dress.bark, d: s.dress.leaf, k: 0., ..Default::default() }; let r = p.tall * p.girth; let n = 7;
+    if g.yes(0.35) { let h = r * g.r(1.6, 4.); m.tube(&[[0., -0.4, 0.], [0., h * 0.3, 0.], [g.r(-0.1, 0.1), h, g.r(-0.1, 0.1)]], &[r * 1.7, r * 1.15, r], 9, 0.); m.c = mul(hex(0xa88a60), 0.9); m.turned([0., h, 0.], [0., 1., 0.], &[(r, 0.), (r * 0.7, -0.05), (r * 0.4, 0.12 * h), (0., 0.03)], 9, 0.); return m; }
+    let pts: Vec<V3> = (0..=n).map(|k| { let t = k as f32 / n as f32; [(t - 0.5) * p.tall, r * 0.55 + 0.05 * p.tall * p.bend * (t * 3.1).sin(), 0.12 * p.tall * p.wind * (t * 5.).sin()] }).collect(); let w: Vec<f32> = (0..=n).map(|k| r * mix(1.15, p.taper, k as f32 / n as f32)).collect(); m.tube(&pts, &w, 9, 0.);
+    for (e, w, s) in [(pts[0], w[0], -1f32), (pts[n], w[n], 1.)] { m.c = mul(hex(0xa88a60), 0.75); m.turned(e, [s, 0., 0.], &[(w, 0.), (w * 0.72, -0.04), (w * 0.3, -0.12), (0., -0.14)], 9, 0.); }
+    m.c = s.dress.bark; for _ in 0..p.limbs as usize { let k = 1 + g.n(n - 1); let a = g.r(0.3, 2.8); let l = r * g.r(1.5, 6.); let d = norm([g.r(0.2, 0.8), a.sin(), a.cos()]); let q = add(pts[k], mul(d, l)); let e = add(q, mul(any(&mut g), l * 0.35)); m.tube(&[pts[k], q, e], &[w[k] * 0.4, w[k] * 0.2, 0.01], 5, 0.); }
+    m
+}
+
+/// How thick the trunk is at the height of a shoulder, to walk into.
+pub fn radius(r: &Region, slot: usize) -> f32 { if slot > 2 { return 0.55; } let s = species(r, slot, 0); let p = s.plan; (p.tall * p.girth * (1. + 0.5 * p.swell.max(0.)) * if p.stems > 1.5 { 1. + p.stems.sqrt() } else { 1. }).clamp(0.08, 1.4) }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::world::World;
+    #[test] fn all_different_and_within_budget() {
+        let mut w = World::rolled(5, &[-1., -1., -1., -1., -1., -1., -1., 0.8]); let (mut most, mut sum, mut n) = ((0, String::new()), 0, 0); let mut seen = std::collections::HashSet::new(); let mut stocks = std::collections::BTreeMap::new();
+        for i in -7..7 { for j in -7..7 { let r = w.region(i, j); for slot in 0..5 { for one in 0..if slot < 3 { 2 } else { KINS * EACH } { let m = individual(&r, slot, one); let s = species(&r, slot, if slot < 3 { 0 } else { one / EACH });
+            assert!(m.v.iter().all(|x| x.is_finite()) && m.tris() > 0 && m.i.iter().all(|k| *k < m.count()), "{:?} {:?}", s.stock, s.plan);
+            if slot < 3 { sum += m.tris(); n += 1; } if m.tris() > most.0 { most = (m.tris(), format!("{:?} {} {:?}", s.stock, s.odd, s.plan)); } *stocks.entry(format!("{:?}", s.stock)).or_insert(0) += 1;
+            let key: Vec<i32> = m.v.iter().step_by(7).take(400).map(|x| (x * 200.) as i32).collect(); assert!(seen.insert(key), "two alike: {:?} in {i},{j}", s.stock); } } } }
+        println!("{} plants, trees of {} triangles on average, most {most:?}\n{stocks:?}", seen.len(), sum / n); assert!(most.0 < 4200 && sum / n < 1700);
+    }
+    /// Species of one region are more alike than those of two, and pictures are not blank or full.
+    #[test] fn regions_differ() {
+        let mut w = World::new(5); let mut drawn = 0.; for i in 0..8 { let r = w.region(i * 3, 1); for slot in 0..5 { let s = species(&r, slot, 0); let px = spray::bake(&s.drawing, 512, 2); let n = 128 * 128; let full = (0..n).filter(|k| px[k * 2] & 31 > 13).count() as f32 / n as f32; assert!(full > 0.02 && full < 0.85, "{:?} covers {full}", s.stock); drawn += full; } } println!("pictures cover {} on average", drawn / 40.);
+        let (mut a, mut b, mut n) = (0f32, 0f32, 0); let gap = |p: &Plan, q: &Plan| p.all().iter().zip(q.all()).map(|(x, y)| (x - y).abs() / (x.abs() + y.abs() + 0.05)).sum::<f32>() / p.all().len() as f32;
+        for i in 0..12 { let r = w.region(i, 5); let q = w.region(i + 40, -9); let h = |r: &Region, k| plan(Round, &habit(r).bend(k, 0.25)).0; a += gap(&h(&r, 1), &h(&r, 2)); b += gap(&h(&r, 1), &h(&q, 1)); n += 1; } println!("the same stock differs by {} within a region and {} between", a / n as f32, b / n as f32); assert!(b > a * 1.15);
+    }
 }

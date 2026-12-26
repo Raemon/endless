@@ -1,42 +1,86 @@
-//! Animals, tinted and proportioned by the region they come from. All face +z.
+//! People, birds, and a few growing things that move. All face +z.
+use crate::flora;
+use crate::habit::{numbers, Habit};
 use crate::mesh::*;
 use crate::noise::*;
 use crate::world::Region;
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
-pub fn parcel(m: &mut Mesh, acc: V3) { m.col(hex(0xc89a63)).bx(0.46, 0.34, 0.36); m.col(acc); m.at(Xf::ID.mv(0., -0.003, 0.), |m| { m.bx(0.07, 0.35, 0.37); m.bx(0.47, 0.35, 0.06); }); }
-
+/// Parts of a creature by its kind; see each arm for which is which.
 pub fn build(kind: usize, seed: u32, r: &Region) -> [Mesh; 4] {
-    let mut g = Rng::new(seed);
-    let mut o = [Mesh::new(), Mesh::new(), Mesh::new(), Mesh::new()];
-    let (f1, f2, trunk, acc) = (r.pal[5], r.pal[6], r.pal[7], r.pal[8]);
-    let dark = hex(0x221d28);
-    match kind {
-        3 => { // bird, wings along x so the renderer can flap them
-            let m = &mut o[0]; let c = if g.yes(0.5) { hex(0xfdf8ee) } else { lerp(acc, dark, 0.25) };
-            m.col(c).tri([0., 0., 0.5], [0.09, 0., -0.1], [0., 0.09, -0.1]); m.tri([0., 0., 0.5], [-0.09, 0., -0.1], [0., 0.09, -0.1]); m.tri([0.09, 0., -0.1], [-0.09, 0., -0.1], [0., 0., -0.55]);
-            for s in [-1f32, 1.] { m.tri([0., 0.04, 0.2], [s * 0.6, 0.04, 0.05], [0., 0.04, -0.12]); m.tri([s * 0.6, 0.04, 0.05], [s * 1.15, 0.04, -0.25], [0., 0.04, -0.12]); }
-        }
-        7 => { // a stalk that lifts you: unit-high stem, and its leaf
-            let m = &mut o[0]; let k = 14; let p: Vec<V3> = (0..=k).map(|i| { let t = i as f32 / k as f32; let a = t * 9.; [a.cos() * 0.35 * (1. - t), t, a.sin() * 0.35 * (1. - t)] }).collect(); let rs: Vec<f32> = (0..=k).map(|i| mix(0.55, 0.3, i as f32 / k as f32)).collect(); m.col(lerp(f1, hex(0x5aa845), 0.5)).tube(&p, &rs, 7);
-            let m = &mut o[1]; let c = lerp(f2, hex(0x8ed05a), 0.5); for i in 0..9 { let (a, b) = (i as f32 / 9. * TAU, (i as f32 + 0.86) / 9. * TAU); m.col(if i % 2 == 0 { c } else { mul(c, 0.86) }).tri([0., -0.12, 0.], [a.cos() * 2.3, 0.12, a.sin() * 2.3], [b.cos() * 2.3, 0.12, b.sin() * 2.3]); } m.glow(acc, 0.4).at(Xf::ID.mv(0., -0.12, 0.), |m| m.blob(0.3, 0.12, 0.3, 8, 0., 1));
-        }
-        10 => parcel(&mut o[0], acc),
-        9 => { // someone who lives here: boots, legs or a skirt, a coat, arms, a face, hair or a hat, all cut to their own measure
-            let cloth = [0x5b4a3a, 0x3f4b45, 0x6a5a44, 0x4a4552, 0x72503c, 0x38485a, 0x7a6a50, 0x5a3a36]; let dye = |g: &mut Rng| mul(hex(*g.pick(&cloth)), g.r(0.8, 1.25));
-            let (coat, legs, hat) = (dye(&mut g), dye(&mut g), dye(&mut g)); let skin = hex(*g.pick(&[0xc98f6a, 0x8a5a3c, 0xe0b490, 0x5a3826, 0xa8714c, 0x6e4630])); let hair = hex(*g.pick(&[0x2a1f1a, 0x4a3222, 0x8a8078, 0x6b3f22, 0x15120f, 0xb0a898]));
-            let t = g.r(0.9, 1.07); let w = g.r(0.88, 1.2); let skirt = g.yes(0.45); let m = &mut o[0]; m.at(Xf::ID.sc(t, t, t), |m| {
-                for s in [-1f32, 1.] { m.col(hex(0x2e2520)).at(Xf::ID.mv(s * 0.1, 0., 0.03), |m| m.blob(0.065, 0.075, 0.14, 8, 0., 1)); m.col(legs).tube(&[[s * 0.1, 0.04, 0.], [s * 0.1, 0.45, 0.02], [s * 0.09, 0.86, 0.]], &[0.062, 0.07, 0.095], 8); }
-                if skirt { m.col(legs).lathe(&[(0.3 * w, 0.12), (0.24 * w, 0.5), (0.17 * w, 0.92)], 12); }
-                let hem = if skirt { 0.78 } else { g.r(0.62, 0.8) }; m.col(coat).at(Xf::ID.sc(1., 1., 0.72), |m| m.lathe(&[(0.215 * w, hem), (0.18 * w, 0.95), (0.19 * w, 1.12), (0.215 * w, 1.3), (0.17 * w, 1.41), (0.065, 1.47)], 14)); m.col(hex(0x3a2a20)).at(Xf::ID.mv(0., 0.95, 0.).sc(1., 1., 0.74), |m| m.lathe(&[(0.188 * w, -0.025), (0.195 * w, 0.), (0.188 * w, 0.03)], 14));
-                let pose = g.n(3); for s in [-1f32, 1.] { let (e, h) = match (pose, s > 0.) { (0, _) => ([s * 0.3 * w, 1.1, 0.02], [s * 0.27 * w, 0.84, 0.1]), (1, true) => ([0.31 * w, 1.12, 0.05], [0.2, 1.12, 0.27]), (1, false) => ([-0.3 * w, 1.1, 0.02], [-0.28 * w, 0.84, 0.1]), _ => ([s * 0.29 * w, 1.1, 0.08], [s * 0.07, 1.05, 0.23]) }; m.col(mul(coat, 0.94)).tube(&[[s * 0.17 * w, 1.37, 0.], [s * 0.24 * w, 1.3, 0.], e, h], &[0.07, 0.072, 0.058, 0.046], 8); m.col(skin).at(Xf::ID.mv(h[0], h[1] - 0.03, h[2] + 0.01), |m| m.blob(0.042, 0.055, 0.045, 7, 0., 1)); if pose == 1 && s > 0. { m.col(trunk).beam([h[0], 0., h[2] + 0.02], [h[0], 1.5, h[2] + 0.02], 0.017, 6); } }
-                m.col(skin).beam([0., 1.42, 0.], [0., 1.54, 0.01], 0.052, 9); m.at(Xf::ID.mv(0., 1.635, 0.02), |m| { m.blob(0.092, 0.122, 0.108, 14, 0., 1); m.at(Xf::ID.mv(0., -0.012, 0.106), |m| m.blob(0.017, 0.028, 0.022, 6, 0., 1)); m.col(dark); for s in [-1f32, 1.] { m.at(Xf::ID.mv(s * 0.036, 0.018, 0.094), |m| m.blob(0.011, 0.009, 0.007, 6, 0., 1)); } m.col(mul(skin, 0.6)).at(Xf::ID.mv(0., -0.055, 0.097), |m| m.blob(0.026, 0.006, 0.008, 6, 0., 1));
-                    m.col(hair).at(Xf::ID.mv(0., 0.035, -0.022), |m| m.blob(0.102, 0.115, 0.11, 12, 0.03, 2)); if g.yes(0.3) { m.at(Xf::ID.mv(0., -0.085, 0.06), |m| m.blob(0.066, 0.06, 0.055, 9, 0.1, 5)); } else if g.yes(0.5) { m.at(Xf::ID.mv(0., -0.1, -0.09), |m| m.blob(0.075, 0.13, 0.045, 9, 0.05, 6)); }
-                    m.col(hat); match g.n(5) { 0 => m.at(Xf::ID.mv(0., 0.085, 0.).rx(-0.06), |m| m.lathe(&[(0.2, -0.012), (0.205, 0.), (0.1, 0.014), (0.094, 0.09), (0., 0.1)], 16)), 1 => m.at(Xf::ID.mv(0., 0.06, -0.015), |m| m.blob(0.112, 0.085, 0.12, 12, 0.02, 3)), 2 => { m.at(Xf::ID.mv(0., -0.03, -0.045), |m| m.blob(0.13, 0.17, 0.12, 12, 0.02, 4)); m.at(Xf::ID.mv(0., -0.17, 0.), |m| m.lathe(&[(0.17, -0.04), (0.1, 0.05)], 12)); }, _ => {} } });
-                if g.yes(0.35) { m.col(hex(0x8d7f66)).at(Xf::ID.mv(0., 0.6, 0.02).sc(1., 1., 0.3), |m| m.at(Xf::ID.mv(0., 0., 0.42), |m| m.bx(0.26, 0.42, 0.05))); } }); }
-        _ => { // a flower for a footprint
-            let m = &mut o[0]; m.col(f1).beam([0.; 3], [0., 0.3, 0.], 0.014, 3); let c = *g.pick(&[acc, f2, hex(0xfff7ea)]); m.at(Xf::ID.mv(0., 0.3, 0.), |m| { for k in 0..6 { let b = k as f32 / 6. * TAU; m.glow(c, 0.25).leaf([0.; 3], [b.cos() * 0.15, 0.06, b.sin() * 0.15], 0.05, 0.03); } m.glow(hex(0xffd76e), 0.5).blob(0.04, 0.04, 0.04, 5, 0., 1); });
-        }
-    }
+    let mut o: [Mesh; 4] = std::array::from_fn(|_| Mesh::new()); let (f1, f2, acc) = (r.pal[5], r.pal[6], r.pal[8]);
+    match kind { 3 => bird(&mut o[0], &flora::habit(r).bend(300 + seed, 0.6), seed == 1),
+        _ => { // a stalk that lifts you: unit-high stem, and its leaf
+            let k = 14; let p: Vec<V3> = (0..=k).map(|i| { let t = i as f32 / k as f32; let a = t * 9.; [a.cos() * 0.35 * (1. - t), t, a.sin() * 0.35 * (1. - t)] }).collect(); let rs: Vec<f32> = (0..=k).map(|i| mix(0.55, 0.3, i as f32 / k as f32)).collect(); o[0].col(lerp(f1, hex(0x5aa845), 0.5)).tube(&p, &rs, 7);
+            let m = &mut o[1]; let c = lerp(f2, hex(0x8ed05a), 0.5); for i in 0..9 { let (a, b) = (i as f32 / 9. * TAU, (i as f32 + 0.86) / 9. * TAU); m.col(if i % 2 == 0 { c } else { mul(c, 0.86) }).tri([0., -0.12, 0.], [a.cos() * 2.3, 0.12, a.sin() * 2.3], [b.cos() * 2.3, 0.12, b.sin() * 2.3]); } m.glow(acc, 0.4).at(Xf::ID.mv(0., -0.12, 0.), |m| m.blob(0.3, 0.12, 0.3, 8, 0., 1)); } }
     o
+}
+
+/// Wings lie along x so the page can beat them. A carrion bird has long square ones.
+fn bird(m: &mut Mesh, h: &Habit, carrion: bool) {
+    let c = if carrion { h.colour("dark", 0x221d28, 0x4a3a30) } else { hex(h.pick("plume", &[(1.4, 0xfdf8eeu32), (1., 0x5a6470), (0.8, 0x2f2a30), (0.8, 0x9a5a34), (0.7, 0x4a6a8a), (0.5, 0xb8863a)])) }; let tip = if h.yes("tips", 0.6) { mul(c, 0.35) } else { lerp(c, hex(0xf4ecdc), 0.6) }; let under = lerp(c, hex(0xf0e6d4), h.f("breast") * 0.8);
+    let (long, chord, sweep, fork, neck) = (if carrion { 1.25 } else { h.r("span", 0.8, 1.25) }, if carrion { 0.34 } else { h.r("chord", 0.2, 0.34) }, h.r("sweep", 0.05, 0.42), h.r("fork", -0.12, 0.2), h.r("neck", 0., 0.26)); let r = h.r("girth", 0.07, 0.11);
+    let ring = |z: f32, w: f32| -> [V3; 4] { [[0., w, z], [w, 0., z], [0., -w * 0.8, z], [-w, 0., z]] }; let line = [(-0.32, 0.015), (-0.1, r * 0.85), (0.16, r), (0.32 + neck * 0.4, r * 0.55), (0.42 + neck, r * 0.6), (0.5 + neck, 0.015)];
+    for w in line.windows(2) { let (a, b) = (ring(w[0].0, w[0].1), ring(w[1].0, w[1].1)); for k in 0..4 { let q = (k + 1) % 4; m.col(if k == 0 || k == 3 { c } else { under }).quad(a[k], a[q], b[q], b[k]); } }
+    m.col(hex(0xc08a2a)).tri([0.018, 0., 0.48 + neck], [-0.018, 0., 0.48 + neck], [0., -0.015, 0.6 + neck]);
+    for s in [-1f32, 1.] { let y = 0.03; let e = |t: f32| [s * (0.03 + long * t), y, 0.2 + 0.1 * (t * PI).sin() - sweep * t * t]; let wide = |t: f32| chord * (1. - 0.55 * t * t); let n = 4; for k in 0..n { let (a, b) = (k as f32 / n as f32, (k + 1) as f32 / n as f32); let (p, q) = (e(a), e(b)); let back = |p: V3, t: f32| [p[0], p[1], p[2] - wide(t)]; m.col(lerp(c, tip, (b - 0.4).max(0.) * 1.4)).quad(p, q, back(q, b), back(p, a)); }
+        let q = e(1.); for k in 0..3 { let k = k as f32; m.col(tip).tri([q[0], y, q[2] - 0.05 * k], [q[0] - s * 0.08, y, q[2] - 0.05 * k - 0.05], [q[0] + s * (0.16 - 0.03 * k), y, q[2] - 0.12 - 0.07 * k]); }
+        m.col(lerp(c, tip, 0.4)).tri([0., 0.02, -0.22], [s * 0.05, 0.02, -0.3], [s * (0.1 + fork.max(0.) * 0.6), 0.02, -0.52 - fork.max(0.)]); m.tri([0., 0.02, -0.22], [s * (0.1 + fork.max(0.) * 0.6), 0.02, -0.52 - fork.max(0.)], [0., 0.02, -0.52 + fork]); }
+}
+
+numbers! { /// How somebody is made, and what they have on. Shares of a person of middling size.
+Body { tall, wide, belly, stoop, head, jaw, nose, brow, legs, hem, sleeve, flare, cloak, hood, brim, crown, hair, beard, belt, beads, bag, staff } }
+
+/// A band of colours down a garment, by one rule: plain, trim, plain, and each plain may be so again.
+fn weave(t: f32, k: usize, split: f32, plain: V3, trims: [V3; 2]) -> V3 { let d = t - split; if d.abs() < 0.045 { return trims[k % 2]; } if k == 0 { return plain; } let (a, b) = if d < 0. { (0., split - 0.045) } else { (split + 0.045, 1.) }; weave((t - a) / (b - a), k - 1, 1. - split, plain, trims) }
+/// A turned garment whose colour is asked for by how far down it is.
+fn cloth(m: &mut Mesh, prof: &[(f32, f32)], n: usize, rows: usize, colour: impl Fn(f32) -> V3) {
+    let (top, bottom) = (prof[prof.len() - 1].1, prof[0].1); for w in prof.windows(2) { for k in 0..rows { let at = |q: usize| { let t = q as f32 / rows as f32; (mix(w[0].0, w[1].0, t), mix(w[0].1, w[1].1, t)) }; let (a, b) = (at(k), at(k + 1)); let c = colour(((a.1 + b.1) / 2. - bottom) / (top - bottom)); m.col(c).lathe(&[a, b], n); } }
+}
+/// A head: an egg, with a jaw, a brow, a nose and hollows for the eyes pushed into it.
+fn face(m: &mut Mesh, b: &Body, skin: V3, lip: V3) {
+    let (n, rows) = (18, 13); let bump = |x: f32, y: f32, cx: f32, cy: f32, sx: f32, sy: f32| (-((x - cx) / sx).powi(2) - ((y - cy) / sy).powi(2)).exp();
+    let at = |i: usize, j: usize| -> (V3, V3) { let (a, t) = (i as f32 / rows as f32 * PI, (j % n) as f32 / n as f32 * TAU); let (x, y, z) = (a.sin() * t.sin(), a.cos(), a.sin() * t.cos()); let front = z.max(0.); let ax = x.abs();
+        let r = 1. + front * (0.2 * b.nose * bump(x, y, 0., -0.12, 0.17, 0.24) + 0.05 * b.brow * bump(ax, y, 0.3, 0.2, 0.4, 0.1) - 0.09 * bump(ax, y, 0.36, 0.06, 0.18, 0.11) + 0.05 * bump(ax, y, 0.5, -0.2, 0.2, 0.2) + 0.05 * bump(x, y, 0., -0.45, 0.25, 0.08)) + 0.07 * b.jaw * bump(ax, y, 0.5, -0.65, 0.35, 0.25) * front.sqrt();
+        let narrow = 1. - 0.24 * smooth(0.1, -1., y) * (1.4 - b.jaw * 0.5); let p = [x * r * 0.09 * narrow, y * 0.125, z * r * 0.108 * (1. - 0.12 * smooth(0., -1., y))]; let c = lerp(skin, lip, 0.8 * front * bump(x, y, 0., -0.46, 0.26, 0.055)); (p, lerp(c, mul(skin, 0.7), 0.5 * front * bump(ax, y, 0.36, 0.05, 0.16, 0.09))) };
+    for i in 0..rows { for j in 0..n { let (p, q, r, s) = (at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)); if i > 0 { m.col(mul(add(add(p.1, q.1), r.1), 0.3333)).tri(p.0, r.0, q.0); } if i < rows - 1 { m.col(mul(add(add(p.1, r.1), s.1), 0.3333)).tri(p.0, s.0, r.0); } } }
+}
+
+/// Somebody of a people: cut to their own measure, dressed as people here dress.
+pub fn person(people: &Habit, seed: u32) -> Mesh {
+    let dress = people.bend(1, 0.3); let me = dress.bend(seed, 0.28); let own = Habit::new(seed ^ 0xBEEF); let mut g = Rng::new(seed ^ 0x9e7); let r = |k: &str, a: f32, b: f32| own.r(k, a, b); let old = own.f("age"); let w = |k: &str, a: f32, b: f32| me.r(k, a, b);
+    let b = Body { tall: r("tall", 0.9, 1.08) * people.r("tall folk", 0.96, 1.05), wide: r("wide", 0.84, 1.2), belly: r("belly", 0., 0.22) * (0.4 + old), stoop: 0.1 * smooth(0.7, 1., old), head: r("head", 0.95, 1.06), jaw: r("jaw", 0., 1.), nose: r("nose", 0.35, 1.3), brow: r("brow", 0., 1.4), legs: r("legs", 0.97, 1.03), hem: w("hem", 0.1, 0.82), sleeve: w("sleeve", 0.35, 1.1), flare: w("flare", 0.02, 0.17), cloak: w("cloak", -0.6, 1.), hood: 0., brim: w("brim", 0.09, 0.27), crown: w("crown", 0.05, 0.2), hair: r("hair", 0., 1.), beard: r("beard", -1., 1.), belt: w("belt", 0., 1.), beads: w("beads", -0.7, 1.), bag: r("bag", -1.2, 1.), staff: r("staff", -2., 1.) };
+    let dye = |k: &str| { let of = [0x5b4a3au32, 0x3f4b45, 0x7a6a44, 0x4a4552, 0x72503c, 0x38485a, 0x8a7a5a, 0x5a3a36, 0x6a2f2a, 0x2f5a5a, 0xa8925a, 0x54603a]; let first = people.n("first dye", 12); let k2 = me.n(k, 4); mul(hex(of[(first + [0, 5, 2, 9][k2]) % 12]), own.r(k, 0.8, 1.25)) };
+    let (main, under, wrap) = (dye("main"), dye("under"), dye("wrap")); let bright = hex([0xc89a3au32, 0xa83a2a, 0xe0d4b8, 0x3a6a8a, 0x8a4a7a, 0xd8d0c0][people.n("bright", 6)]); let trims = [bright, mul(lerp(main, bright, 0.25), 0.5)]; let rule = people.n("weave", 3); let split = people.r("weave split", 0.1, 0.4);
+    let skin = lerp(hex([0xe0b490u32, 0xc98f6a, 0xa8714c, 0x8a5a3c, 0x6e4630, 0x4f3022][((people.f("skin") * 0.72 + own.f("skin") * 0.28) * 5.99) as usize]), hex(0xa8714c), 0.15); let grey = smooth(0.55, 0.95, old); let hair = lerp(hex([0x15120f, 0x2a1f1a, 0x4a3222, 0x6b3f22, 0x9a7440][own.n("hair colour", 5)]), hex(0xc0bab0), grey); let hide = lerp(hex(0x3a2a20), hex(0x7a5a3a), me.f("hide"));
+    let mut m = Mesh::new(); let t = b.tall; let long = b.hem < 0.5; let pose = own.n("pose", 5);
+    m.at(Xf::ID.sc(t, t, t), |m| {
+        for s in [-1f32, 1.] { let fw = s * 0.1; m.col(hide).at(Xf::ID.mv(fw, 0., 0.03).ry(s * 0.2), |m| m.blob(0.062, 0.078, 0.14, 9, 0., 1)); if me.yes("boots", 0.5) { m.col(hide).tube(&[[fw, 0.04, 0.], [fw, 0.3, 0.005]], &[0.066, 0.078], 9); } let q = if me.yes("wound", 0.35) { 7 } else { 1 }; for k in 0..q { let (a, z) = (k as f32 / q as f32, (k + 1) as f32 / q as f32); let y = |t: f32| mix(0.06, 0.9, t); m.col(mul(under, 0.9 + 0.2 * (k % 2) as f32)).tube(&[[fw, y(a), 0.01], [fw * 0.98, y(z), 0.01]], &[mix(0.058, 0.095, a) + 0.004 * (k % 2) as f32, mix(0.058, 0.095, z)], 9); } }
+        let lean = Xf::ID.mv(0., 0.92, 0.).rx(b.stoop).mv(0., -0.92, 0.); m.at(lean, |m| {
+            let wd = b.wide; let body = |y: f32| wd * (0.165 + 0.045 * smooth(1.05, 1.32, y) + b.belly * (-((y - 1.0) / 0.13).powi(2)).exp() * 0.5); let foot = body(0.95) + b.flare * (1.25 - b.hem);
+            if long || me.yes("skirt", 0.4) { let low = if long { b.hem } else { 0.2 }; m.at(Xf::ID.sc(1., 1., 0.82), |m| cloth(m, &[(foot * 0.97, low * 0.8), (mix(foot, body(0.95), 0.5), 0.55), (body(0.95) * 0.98, 0.93)], 16, 6, |t| weave(t, rule.min(1), split, under, trims))); }
+            m.at(Xf::ID.sc(1., 1., 0.74), |m| cloth(m, &[(foot * 1.02, b.hem), (mix(foot, body(0.92), 0.6), mix(b.hem, 0.92, 0.55)), (body(0.95), 0.95), (body(1.12) * 1.02, 1.12), (body(1.3), 1.31), (0.165 * wd, 1.42), (0.062, 1.48)], 18, 4, |t| weave(t, rule, split, main, trims)));
+            if b.belt > 0.3 { m.col(hide).at(Xf::ID.mv(0., 0.96, 0.).sc(1., 1., 0.76), |m| m.lathe(&[(body(0.95) + 0.006, -0.03), (body(0.95) + 0.016, 0.), (body(0.95) + 0.006, 0.03)], 16)); m.col(bright).at(Xf::ID.mv(0., 0.96, body(0.95) * 0.76 + 0.015), |m| m.blob(0.026, 0.024, 0.01, 8, 0., 1)); }
+            for s in [-1f32, 1.] { let (e, h) = match (pose, s > 0.) { (0, _) => ([s * 0.29 * wd, 1.1, 0.02], [s * 0.26 * wd, 0.84, 0.1]), (1, true) => ([0.31 * wd, 1.12, 0.05], [0.21, 1.1, 0.27]), (2, _) => ([s * 0.31 * wd, 1.12, -0.03], [s * 0.18 * wd, 1., 0.12]), (3, _) => ([s * 0.27 * wd, 1.12, 0.1], [-s * 0.05, 1.17, 0.21]), (4, true) => ([0.31 * wd, 1.14, 0.1], [0.2, 1.3, 0.3]), (1 | 4, false) => ([-0.29 * wd, 1.1, 0.02], [-0.27 * wd, 0.84, 0.08]), _ => ([s * 0.29 * wd, 1.1, 0.08], [s * 0.07, 1.05, 0.23]) };
+                let top = [s * 0.2 * wd, 1.36, 0.]; let end = b.sleeve.min(1.); let cuff = if end > 0.5 { lerp(e, h, (end - 0.5) * 1.9) } else { lerp(top, e, end * 2.) }; let bell = 0.012 + 0.05 * me.f("bell"); m.col(skin).tube(&[lerp(top, e, 0.6), e, h], &[0.045, 0.042, 0.034], 8); m.col(mul(main, 0.95)); if end > 0.5 { m.tube(&[[s * 0.15 * wd, 1.385, 0.], top, e, cuff], &[0.06, 0.074, 0.056, 0.045 + bell], 9); } else { m.tube(&[[s * 0.15 * wd, 1.385, 0.], top, cuff], &[0.06, 0.074, 0.062 + bell], 9); } if rule > 0 { let d = norm(sub(h, e)); m.col(bright).tube(&[sub(cuff, mul(d, 0.02)), add(cuff, mul(d, 0.004))], &[0.05 + bell; 2], 9); }
+                let d = norm(sub(h, e)); m.col(skin); for (k, q) in [(0.035f32, 0.036f32), (0.075, 0.026)] { let p = add(h, mul(d, k)); m.at(Xf::ID.mv(p[0], p[1], p[2]), |m| m.blob(q, q * 1.15, q, 7, 0., 1)); } m.beam(add(h, mul(d, 0.02)), add(add(h, mul(d, 0.05)), [-s * 0.03, 0.01, 0.015]), 0.012, 5);
+                if s > 0. && (pose == 1 || b.staff > 0.7 && pose == 4) { let p = add(h, mul(d, 0.05)); let top = r("staff tall", 1.45, 2.05); m.col(hex(0x6a4a30)).tube(&[[p[0] + 0.02, -0.05, p[2] + 0.02], [p[0], p[1], p[2]], [p[0] - 0.01, top, p[2] - 0.02]], &[0.015, 0.018, 0.016], 6); if own.yes("crook", 0.4) { m.at(Xf::ID.mv(p[0] - 0.07, top, p[2] - 0.02), |m| m.torus(0.06, 0.013, 9, 5, 0., PI * 1.2)); } else { m.col(bright).at(Xf::ID.mv(p[0], top, p[2]), |m| m.blob(0.03, 0.035, 0.03, 7, 0., 1)); } } }
+            if b.cloak > 0.15 { let n = 9; let (len, a0) = (mix(0.95, 0.2, b.cloak), 1.75); for k in 0..n { let a = |k: usize| PI - a0 + 2. * a0 * k as f32 / n as f32; for q in 0..5 { let y = |q: usize| { let t = q as f32 / 5.; (mix(1.43, len, t), (0.12 + 0.13 * t.sqrt() + 0.07 * t) * wd) }; let at = |k: usize, q: usize| { let (y, r) = y(q); let f = 1. + 0.05 * (k as f32 * 2.1).sin() * q as f32 / 5.; [a(k).sin() * r * 1.15 * f, y, a(k).cos() * r * 0.95 * f - 0.02] }; m.col(weave(1. - (q as f32 + 0.5) / 5., rule.min(1), split, wrap, trims)).quad(at(k, q), at(k + 1, q), at(k + 1, q + 1), at(k, q + 1)); } } m.col(bright).at(Xf::ID.mv(0.05, 1.42, 0.085), |m| m.blob(0.018, 0.018, 0.01, 7, 0., 1)); }
+            if b.beads > 0.1 { let n = 11; for k in 0..n { let a = (k as f32 / (n - 1) as f32 - 0.5) * 2.4; m.col(if k % (1 + rule) == 0 { bright } else { trims[1] }).at(Xf::ID.mv(a.sin() * 0.095, 1.44 - 0.09 * b.beads * a.cos(), 0.045 + 0.075 * a.cos()), |m| m.blob(0.012, 0.013, 0.012, 5, 0., 1)); } }
+            if b.bag > 0.35 { let s = if own.yes("left", 0.5) { -1. } else { 1. }; m.col(hide).at(Xf::ID.mv(s * (body(0.95) + 0.04), 0.78, 0.02), |m| { m.bx(0.09, 0.17, 0.2); m.col(mul(hide, 0.7)).at(Xf::ID.mv(0.01 * s, 0.1, 0.), |m| m.bx(0.09, 0.08, 0.21)); }); m.col(mul(hide, 0.8)).tube(&[[s * 0.2 * wd, 0.95, 0.1], [0., 1.2, 0.16 * wd], [-s * 0.14 * wd, 1.42, 0.03]], &[0.013; 3], 5); }
+            m.col(skin).tube(&[[0., 1.42, -0.005], [0., 1.56, 0.012]], &[0.056, 0.05], 10);
+            m.at(Xf::ID.mv(0., 1.645, 0.025).rx(-b.stoop * 0.8 + r("nod", -0.05, 0.1)).ry(r("turn", -0.25, 0.25)).sc(b.head, b.head, b.head), |m| { face(m, &b, skin, lerp(skin, hex(0x8a3a34), 0.45));
+                for s in [-1f32, 1.] { m.col(hex(0xd8d0c4)).at(Xf::ID.mv(s * 0.034, 0.008, 0.081), |m| m.blob(0.0135, 0.009, 0.0095, 8, 0., 1)); m.col(hex([0x2a1a10u32, 0x3a4a3a, 0x4a5a6a][own.n("eyes", 3)])).at(Xf::ID.mv(s * 0.034, 0.008, 0.0875), |m| m.blob(0.006, 0.0068, 0.005, 6, 0., 1)); m.col(hair).tube(&[[s * 0.014, 0.027, 0.096], [s * 0.036, 0.033, 0.094], [s * 0.056, 0.025, 0.078]], &[0.004, 0.006, 0.003], 4); m.col(skin).at(Xf::ID.mv(s * 0.083, -0.005, -0.005), |m| m.blob(0.012, 0.028, 0.018, 6, 0., 1)); }
+                let style = me.n("hair style", 5); let bald = grey > 0.5 && b.hair < 0.4; let seed = g.u(); if !bald { m.col(hair).at(Xf::ID.mv(0., 0.03, -0.02), |m| m.blob(0.099, 0.112, 0.108, 13, 0.035, seed)); } match style { 0 => {} 1 => m.at(Xf::ID.mv(0., 0.03, -0.12), |m| m.blob(0.045, 0.045, 0.042, 8, 0.06, seed)), 2 => m.at(Xf::ID.mv(0., -0.08, -0.07), |m| m.blob(0.092, 0.13 + 0.09 * b.hair, 0.05, 10, 0.06, seed)), 3 => for s in [-1f32, 1.] { for k in 0..5 { m.at(Xf::ID.mv(s * (0.08 + 0.006 * k as f32), -0.05 - 0.045 * k as f32, -0.03 + 0.012 * k as f32), |m| m.blob(0.021 - 0.002 * k as f32, 0.028, 0.021, 6, 0., 1)); } }, _ => m.at(Xf::ID.mv(0., 0.14, -0.03), |m| m.blob(0.036, 0.05, 0.036, 8, 0.05, seed)) }
+                if b.beard > 0.25 { let l = 0.045 + 0.14 * (b.beard - 0.25) * me.r("beards", 0.4, 1.4); m.col(hair).at(Xf::ID.mv(0., -0.075 - l * 0.4, 0.052), |m| m.blob(0.06, 0.03 + l * 0.75, 0.05, 10, 0.08, seed)); }
+                let hat = if me.yes("bare", 0.22) { 9 } else { me.n("hat", 6) }; let (br, cr) = (b.brim, b.crown); m.col(wrap); match hat { 0 => m.at(Xf::ID.mv(0., 0.075, -0.005).rx(-0.08), |m| { m.lathe(&[(br, -0.02), (br + 0.004, -0.012), (0.106, 0.012), (0.1, cr * 0.7), (0.06, cr), (0., cr * 1.02)], 18); m.col(bright).lathe(&[(0.109, 0.014), (0.108, 0.034)], 18); }), 1 => m.at(Xf::ID.mv(0., 0.055, -0.015), |m| { m.blob(0.112, 0.08 + cr * 0.4, 0.12, 12, 0.02, seed); m.col(trims[0]).lathe(&[(0.113, -0.01), (0.12, 0.008), (0.113, 0.026)], 14); }),
+                    2 => { m.at(Xf::ID.mv(0., 0.005, -0.04), |m| m.blob(0.13, 0.155 + cr * 0.2, 0.125, 13, 0.02, seed)); m.at(Xf::ID.mv(0., -0.16, 0.), |m| m.lathe(&[(0.2, -0.05), (0.15, 0.), (0.098, 0.055)], 14)); } 3 => m.at(Xf::ID.mv(0., 0.06, -0.01), |m| for k in 0..4 { let q = k as f32; m.col(if k % 2 == 0 { wrap } else { mul(lerp(wrap, bright, 0.4), 0.9) }).at(Xf::ID.mv(0.006 * (q * 2.).sin(), 0.026 * q, 0.).rx(0.12 * (q * 1.7).sin()), |m| m.at(Xf::ID.rx(PI / 2.), |m| m.torus(0.098 - 0.013 * q, 0.022, 14, 6, 0., TAU))); }), 4 => m.at(Xf::ID.mv(0., 0.05, -0.01), |m| { m.lathe(&[(0.112, 0.), (0.118, 0.03), (0.09, cr * 1.6), (0.03, cr * 2.4), (0., cr * 2.5)], 12); m.col(bright).lathe(&[(0.12, 0.), (0.126, 0.018), (0.119, 0.036)], 12); }), 5 => m.col(bright).at(Xf::ID.mv(0., 0.055, -0.004), |m| m.lathe(&[(0.103, -0.012), (0.108, 0.), (0.103, 0.012)], 16)), _ => {} } });
+        }); });
+    m
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test] fn nobody_is_anybody_else() { let mut w = crate::world::World::new(5); let mut seen = std::collections::HashSet::new(); let mut most = 0; for i in 0..12 { let h = crate::tools::people(&mut w, i * 5, 3); for s in 0..40 { let m = person(&h, s * 7919 + i as u32); assert!(m.v.iter().all(|x| x.is_finite())); most = most.max(m.v.len() / 21); assert!(seen.insert(m.v.iter().step_by(3).map(|x| (x * 1000.) as i32).collect::<Vec<_>>())); } } println!("{} people, {most} triangles at most", seen.len()); assert!(most < 6500); }
 }

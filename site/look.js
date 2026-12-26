@@ -76,30 +76,14 @@ const M = {
       float wt=max(vM.z,uWet*(1.-vM.x)*.8); alb*=1.-.5*wt; gloss=max(gloss,wt*(.25+.6*smoothstep(.45,.25,mix(g1.b,s1.b,.5))*uWet));
       n=normalize(N+bump); }`,
   }),
-  leaf: matter('leaf', {
-    side: 2, cover: true, head: 'attribute vec4 aC; varying vec4 vC; varying vec2 vU; varying vec3 vN,vO;' + 'uniform float uTime,uGust,uOpen; uniform vec2 uWind; uniform vec3 uMe;', 
-    vert: SWAYV(), fhead: 'varying vec4 vC; varying vec2 vU; varying vec3 vN,vO; uniform sampler2D uLeaf; uniform float uOpen;' + TEX,
-    surf: /* glsl */`{ n=normalize(vN); if(vU.x<0.){ vec3 b=vec3(0.); vec4 t; if(vU.x<-1.5){ vec3 gx=dFdx(vO),gy=dFdy(vO); t=textureGrad(uTex,vec3(atan(vO.z,vO.x)*.32,vO.y*.28,5.),vec2(length(gx.xz),gx.y)*.4,vec2(length(gy.xz),gy.y)*.4); b=normalize(cross(vec3(0.,1.,0.),n)+1e-4)*(t.x-.5)*.8; } else stone(2.,vO,n,.4,b,t); alb=vC.rgb*(.3+t.a*1.4); n=normalize(n+b*1.6); ao=.55+.5*t.b; gloss=.1+uWet*.4; if(vU.x>-1.5){ float k=smoothstep(.45,.85,n.y+(t.b-.5))*(1.-uFrost); alb=mix(alb,vec3(.13,.14,.05),k*.35); } }
-      else { vec4 t=texture2D(uLeaf,vU,-.6); float a=t.a; a=(a-.42)/max(fwidth(a),.0001)+.5; if(a<.08) discard; alpha=clamp(a,0.,1.); vec3 c=mix(vec3(.12,.16,.05),vC.rgb,t.g)*(t.r*1.7); alb=c; if(!gl_FrontFacing) alb*=1.05; thin=.75; ao=clamp(.5+vC.a*.6,.45,1.1); alpha*=smoothstep(.35,1.5,distance(vW,cameraPosition)); if(alpha<.04) discard; gloss=uWet*.2; } alb=mix(alb,vec3(.8,.85,.9),uFrost*.5*smoothstep(.2,.8,n.y)); }`,
-  }),
 };
-function SWAYV() { // wind moves a plant as one gust front crossing the country, then flutters its leaves
-  return /* glsl */`{ vU=uv; vO=position; mat3 im=mat3(instanceMatrix); float s2=dot(im[0],im[0]); vec3 ip=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz; vN=normalize(im*normal); float r=fract(sin(dot(floor(ip.xz*3.),vec2(12.9,78.2)))*43758.5);
-    vC=vec4(aC.rgb*(.78+.44*r)*vec3(1.+.14*(fract(r*7.)-.5),1.,1.-.1*fract(r*7.)),clamp(length(position.xz)*.16+position.y*.03+.25,0.,1.));
-    float h=position.y*sqrt(s2); float front=dot(ip.xz,uWind)*.035-uTime*1.3; float g=uGust*(.45+.55*sin(front)+.3*sin(front*2.7+r*3.)); vec2 d=uWind*g*h*h*.0032; d+=vec2(sin(uTime*2.1+r*6.),cos(uTime*1.7+r*9.))*uGust*h*.006;
-    float fl=aC.a*uGust*.11; vec3 w=vec3(d.x,0.,d.y)+vec3(sin(uTime*5.+position.x*4.+position.z*3.),sin(uTime*4.3+position.z*5.),cos(uTime*4.7+position.y*4.))*fl;
-    if(h<1.6){ vec2 a=ip.xz-uMe.xz; float q=length(a); w.xz+=a/max(q,.1)*smoothstep(1.2,.2,q)*h*.6; }
-    transformed+=transpose(im)*w/s2; }`;
-}
-M.leafShadow = new THREE.ShaderMaterial({ side: 2, uniforms: U, vertexShader: `attribute vec4 aC; varying vec4 vC; varying vec2 vU; varying vec3 vN,vO; uniform float uTime,uGust; uniform vec2 uWind; uniform vec3 uMe; void main(){ vec3 transformed=position; ${SWAYV()} gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(transformed,1.); }`,
-  fragmentShader: '#include <packing>\nuniform sampler2D uLeaf; varying vec2 vU; void main(){ if(vU.x>=0.&&texture2D(uLeaf,vU).a<.4) discard; gl_FragColor=packDepthToRGBA(gl_FragCoord.z); }' });
 /** Made things and animals: smooth where they curve, crisp where they are cut, with a worked surface. */
 const made = (key, layer, scale, bump, side = 2) => matter(key, {
   side, head: 'attribute vec3 color3; attribute float glow; varying vec3 vC,vN,vO; varying float vGl;', vert: `vC=color3; vGl=glow; vO=position;\n#ifdef USE_INSTANCING\nvN=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal);\n#else\nvN=normalize(mat3(modelMatrix)*normal);\n#endif`,
   fhead: 'varying vec3 vC,vN,vO; varying float vGl;' + TEX,
   surf: /* glsl */`{ n=normalize(vN); if(!gl_FrontFacing&&dot(n,vW-cameraPosition)>0.) n=-n; vec3 b=vec3(0.); vec4 t; vec3 on=abs(normalize(cross(dFdx(vO),dFdy(vO)))); stone(${layer}.,vO+7.3,on,${scale},b,t); float k=1.-min(vGl*1.5,1.); alb=vC*mix(1.,.42+t.a*1.15,k); n=normalize(n+b*${bump}*k); ao=mix(1.,.6+.5*t.b,k); gloss=.06+uWet*.45; glow=vC*vGl*mix(.5,2.4,uNight); alb*=1.-uWet*.25; float up=smoothstep(.5,.85,n.y); alb=mix(alb,vec3(.8,.85,.9),uFrost*.7*up*k); }`,
 });
-M.thing = made('thing', 2, '.45', '1.1'); M.wall = made('wall', 7, '.42', '1.5'); M.hide = made('hide', 0, '1.7', '.55');
+M.thing = made('thing', 2, '.45', '1.1'); M.wall = made('wall', 7, '.42', '1.5');
 
 /* ---- Blocks: one small shape, drawn as every stone, plank, tile and plain wall. What each is made of is decided here. ---- */
 const BLOCKV = /* glsl */`attribute vec4 iP,iS,iC; attribute float bev;
@@ -166,67 +150,6 @@ function dress(m) {
 
 /** A made thing, as `creased` in shape.js leaves it. */
 function madeGeom(q) { const g = new THREE.BufferGeometry(); if (!q) return g; [['position', q.pos, 3], ['normal', q.nor, 3], ['color3', q.col, 3], ['glow', q.glow, 1]].forEach(([n, a, c]) => g.setAttribute(n, new THREE.BufferAttribute(a, c))); g.boundingSphere = ballOf(q.ball); return g; }
-function leafGeom(q) { const b = new THREE.InterleavedBuffer(q.mesh, 12), g = new THREE.BufferGeometry(); [['position', 3, 0], ['normal', 3, 3], ['uv', 2, 6], ['aC', 4, 8]].forEach(([n, c, o]) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(b, c, o))); g.boundingBox = new THREE.Box3(new Vector3(...q.lo), new Vector3(...q.hi)); g.boundingSphere = ballOf(q.ball); return g; }
-
-/* ---- The leaf atlas, drawn once with a brush. Red is light and shade, green says how much of the plant's own colour to use. ---- */
-function drawLeaves(aniso) {
-  const S = 512, c = document.createElement('canvas'); c.width = c.height = S * 4; const x = c.getContext('2d'); let sd = 7; const r = (a = 0, b = 1) => { sd = (sd * 16807) % 2147483647; return a + (b - a) * (sd / 2147483647); };
-  const ink = (l, g = 1) => `rgb(${Math.round(255 * l)},${Math.round(255 * g)},0)`;
-  const leaf = (px, py, a, len, w, l, g = 1) => { x.save(); x.translate(px, py); x.rotate(a); const gr = x.createLinearGradient(0, -w, 0, w); gr.addColorStop(0, ink(Math.min(1, l * 1.18), g)); gr.addColorStop(.48, ink(l, g)); gr.addColorStop(.52, ink(l * .72, g)); gr.addColorStop(1, ink(l * .88, g)); x.fillStyle = gr; x.beginPath(); x.moveTo(0, 0); x.bezierCurveTo(len * .3, -w, len * .75, -w * .8, len, 0); x.bezierCurveTo(len * .75, w * .8, len * .3, w, 0, 0); x.fill(); x.restore(); };
-  const stem = (p, w, l = .4, g = 1) => { x.strokeStyle = ink(l, g); x.lineWidth = w; x.lineCap = 'round'; x.beginPath(); p.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.stroke(); };
-  const tiles = [
-    () => { for (let k = 0; k < 7; k++) { const a = r(0, 6.28), d = r(60, 200); stem([[256, 256], [256 + Math.cos(a) * d, 256 + Math.sin(a) * d]], 5, .3); } for (let i = 0; i < 95; i++) { const a = r(0, 6.28), d = 195 * Math.sqrt(r()); leaf(256 + Math.cos(a) * d, 256 + Math.sin(a) * d, a + r(-1.2, 1.2), r(46, 72), r(15, 23), r(.42, .8)); } },
-    () => { for (let i = 0; i < 135; i++) { const a = r(0, 6.28), d = 212 * Math.sqrt(r()); leaf(256 + Math.cos(a) * d, 256 + Math.sin(a) * d, r(0, 6.28), r(26, 40), r(10, 15), r(.45, .88)); } },
-    () => { for (let k = 0; k < 13; k++) { const a = r(0, 6.28), d = r(0, 125), cx = 256 + Math.cos(a) * d, cy = 256 + Math.sin(a) * d, l0 = r(.42, .75); for (let i = 0; i < 46; i++) { const b = r(0, 6.28), l = r(70, 118); x.strokeStyle = ink(l0 * r(.75, 1.25)); x.lineWidth = r(3, 5); x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(b) * l, cy + Math.sin(b) * l); x.stroke(); } } },
-    () => { stem([[256, 505], [256, 30]], 9, .3); for (let i = 0; i < 26; i++) { const t = i / 26, y = 495 - t * 460; for (const s of [-1, 1]) { const w = (1 - t * .82) * 205 + 16, a = -.62 + r(-.1, .1), ex = 256 + s * Math.cos(a) * w, ey = y + Math.sin(a) * w; stem([[256, y], [ex, ey]], 4, .32); const n = Math.floor(w / 6.5); for (let k = 0; k < n; k++) { const u = k / n, px = 256 + (ex - 256) * u, py = y + (ey - y) * u; for (const q of [-1, 1]) { x.strokeStyle = ink(r(.4, .82)); x.lineWidth = r(3.4, 5.4); x.beginPath(); x.moveTo(px, py); const an = Math.atan2(ey - y, ex - 256) + q * r(.5, 1.1), l = r(20, 32); x.lineTo(px + Math.cos(an) * l, py + Math.sin(an) * l); x.stroke(); } } } } },
-    () => { stem([[256, 510], [256, 5]], 10, .5); for (let i = 0; i < 48; i++) { const t = i / 48, y = 505 - t * 490, w = 235 * Math.sin(Math.min(1, t * 1.5 + .28) * Math.PI * .5) * (1 - t * .35); for (const s of [-1, 1]) leaf(256, y, s > 0 ? -.72 : Math.PI + .72, w, 8.5, r(.42, .8)); } },
-    () => { for (let k = 0; k < 6; k++) { const bx = 60 + k * 78, w = r(-22, 22); stem([[bx, 0], [bx + w * .5, 250], [bx + w, 505]], 3, .45); for (let i = 0; i < 26; i++) { const t = i / 26; leaf(bx + w * t, t * 490, Math.PI / 2 + (i % 2 ? -.5 : .5) + r(-.2, .2), r(42, 66), r(6, 9), r(.45, .85)); } } },
-    () => { for (let k = 0; k < 9; k++) { const a = r(0, 6.28), l = r(120, 215); const ex = 256 + Math.cos(a) * l, ey = 256 + Math.sin(a) * l; stem([[256, 256], [ex, ey]], 4, .3); for (let i = 0; i < 13; i++) { const u = .15 + i / 15, px = 256 + (ex - 256) * u, py = 256 + (ey - 256) * u; for (const s of [-1, 1]) { const b = a + s * 1.25, m = 50 * (1.1 - u * .5); for (let q = 0; q < 6; q++) { x.fillStyle = ink(r(.45, .85)); x.beginPath(); x.ellipse(px + Math.cos(b) * m * (q + 1) / 6, py + Math.sin(b) * m * (q + 1) / 6, 9, 5, b + 1.4, 0, 7); x.fill(); } } } } },
-    () => { stem([[256, 510], [256, 10]], 7, .4); for (let i = 0; i < 25; i++) { const t = i / 25, y = 500 - t * 485, w = 225 * Math.pow(1 - t, .75) + 8; for (const s of [-1, 1]) { const a = s > 0 ? -.35 : Math.PI + .35; stem([[256, y], [256 + Math.cos(a) * w, y + Math.sin(a) * w]], 3, .4); const n = Math.floor(w / 12); for (let k = 1; k < n; k++) { const u = k / n; for (const q of [-1, 1]) leaf(256 + Math.cos(a) * w * u, y + Math.sin(a) * w * u, a + q * 1.15, 24 * (1.15 - u * .7), 7, r(.45, .85)); } } } },
-    () => { for (let k = 0; k < 24; k++) { const bx = r(90, 420), l = r(300, 495), w = r(-65, 65); x.strokeStyle = ink(r(.45, .85)); x.lineWidth = r(6, 11); x.beginPath(); x.moveTo(bx, 512); x.quadraticCurveTo(bx + w * .2, 512 - l * .6, bx + w, 512 - l); x.stroke(); if (k % 4 === 0) { stem([[bx, 512], [bx + 8, 90]], 5, .5); x.fillStyle = ink(.34, 1); x.beginPath(); x.roundRect(bx - 4, 40, 25, 105, 12); x.fill(); } } },
-    () => { for (let k = 0; k < 40; k++) { const a = r(-.9, .9); leaf(256 + r(-120, 120), 512, -Math.PI / 2 + a, r(110, 240), r(7, 12), r(.4, .8), 0); } for (let k = 0; k < 10; k++) { const px = r(70, 440), py = r(50, 250); stem([[256 + (px - 256) * .5, 512], [px, py]], 4, .5, 0); for (let i = 0; i < 11; i++) leaf(px, py, i * .571, r(30, 38), 10, r(.72, 1), 1); x.fillStyle = ink(.62, .55); x.beginPath(); x.arc(px, py, 10, 0, 7); x.fill(); } },
-    () => { for (let k = 0; k < 40; k++) leaf(256 + r(-120, 120), 512, -Math.PI / 2 + r(-.8, .8), r(130, 260), r(8, 14), r(.4, .8), 0); for (let k = 0; k < 7; k++) { const bx = 85 + k * 57, top = r(25, 140); stem([[256 + (bx - 256) * .6, 512], [bx, top]], 5, .5, 0); for (let i = 0; i < 34; i++) { const t = i / 34; x.fillStyle = ink(r(.6, 1), 1); x.beginPath(); x.ellipse(bx + r(-1, 1) * (6 + t * 15), top + t * 190, 9, 12, r(-.5, .5), 0, 7); x.fill(); } } },
-    () => { for (let k = 0; k < 60; k++) { const px = 256 + r(-215, 215), top = r(40, 230) + Math.abs(px - 256) * .5; stem([[256 + (px - 256) * .45, 512], [px, top]], 4, r(.3, .5), .25); for (let i = 0; i < 13; i++) { x.fillStyle = ink(r(.5, 1), i < 9 ? 1 : .2); x.beginPath(); x.ellipse(px + r(-10, 10), top + i * 12, 7, 9, 0, 0, 7); x.fill(); } } },
-    () => { for (let k = 0; k < 64; k++) { const w = r(-215, 215), l = r(180, 480); x.strokeStyle = ink(r(.5, 1)); x.lineWidth = r(3, 6.5); x.beginPath(); x.moveTo(256 + w * .22, 512); x.quadraticCurveTo(256 + w * .4, 512 - l * .75, 256 + w, 512 - l); x.stroke(); } },
-    () => { const go = (px, py, a, l, w, d) => { const ex = px + Math.cos(a) * l, ey = py + Math.sin(a) * l; stem([[px, py], [ex, ey]], w, r(.45, .8)); if (d) for (let i = 0; i < 3; i++) go(px + (ex - px) * r(.4, 1), py + (ey - py) * r(.4, 1), a + r(-.8, .8), l * .62, w * .62, d - 1); }; go(256, 512, -Math.PI / 2, 190, 13, 4); },
-    () => { for (let i = 0; i < 40; i++) { const a = r(0, 6.28), d = 175 * Math.sqrt(r()); leaf(256 + Math.cos(a) * d, 256 + Math.sin(a) * d, a + r(-1, 1), r(82, 120), r(27, 38), r(.42, .82)); } },
-    () => { for (let k = 0; k < 9; k++) { const bx = r(80, 430), top = r(20, 180); stem([[256 + (bx - 256) * .5, 512], [bx, top]], 5, .5, 0); for (let i = 0; i < 9; i++) leaf(256 + (bx - 256) * (.5 + i * .055), 512 - (512 - top) * i / 9, (i % 2 ? -.5 : Math.PI + .5), r(40, 80), 11, r(.4, .75), 0); for (let i = 0; i < 26; i++) { const a = r(0, 6.28), d = 34 * Math.sqrt(r()); x.fillStyle = ink(r(.65, 1), 1); x.beginPath(); x.arc(bx + Math.cos(a) * d * 1.3, top + Math.sin(a) * d * .8, 8, 0, 7); x.fill(); } } },
-  ];
-  tiles.forEach((f, i) => { x.save(); x.translate(i % 4 * S, Math.floor(i / 4) * S); x.beginPath(); x.rect(6, 0, S - 12, S); x.clip(); f(); x.restore(); });
-  const t = new THREE.CanvasTexture(c); t.anisotropy = aniso; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.colorSpace = THREE.NoColorSpace; t.premultiplyAlpha = false; return t;
-}
-
-/* ---- Far trees are photographs of the near ones, turned to face you. Every picture is a layer of one album, so that trees of every kind can be drawn at once:
-   `at` is where one stands and how tall, `pic` its layer and the picture's half width, height and foot in metres. ---- */
-const farQuad = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Array(6).fill([0, 1, 0]).flat(), 3)); return g; })();
-const FARV = /* glsl */`float sc=at.w; vec3 rt=normalize(vec3(viewMatrix[0][0],0.,viewMatrix[2][0])); vP=vec2(position.x,position.y); vLy=pic.x; vec3 w=at.xyz+rt*position.x*pic.y*sc+vec3(0.,pic.w+position.y*pic.z,0.)*sc;`;
-const album = (() => {
-  const W = 192, H = 384, MOST = 400, taken = new Map(), uPic = F(null); let rt, desk, free; // as many kinds as are ever in sight at once; a card must manage 256, and nearly all do more
-  const portrait = new THREE.ShaderMaterial({ side: 2, uniforms: { uLeaf: U.uLeaf }, vertexShader: 'attribute vec4 aC; varying vec4 vC; varying vec2 vU; void main(){ vU=uv; vC=vec4(aC.rgb,clamp(length(position.xz)*.16+position.y*.03+.25,0.,1.)); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec4 vC; varying vec2 vU; uniform sampler2D uLeaf; void main(){ vec3 c=vC.rgb; if(vU.x>=0.){ vec4 t=texture2D(uLeaf,vU); if(t.a<.35) discard; c=mix(vec3(.1,.17,.045),vC.rgb,t.g)*t.r*1.5*(.5+vC.a*.6); } else c*=.8; gl_FragColor=vec4(sqrt(c),1.); }' });
-  const copy = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: 0, uniforms: { t: F(null), level: F(0) }, vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'varying vec2 u; uniform sampler2D t; uniform float level; void main(){ gl_FragColor=textureLod(t,u,level); }' });
-  const flat = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), copy), wall = new THREE.Scene(), eye = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); flat.frustumCulled = false; wall.add(flat);
-  return {
-    uPic,
-    /** Takes a plant's picture, of numbers for `pic`. `mean` is the colour of its leaves, for the edges to fade into. If the album is full it is lent another of its kind. */
-    take(R, slot, geo, mean) {
-      if (!free) { const gl = R.getContext(), n = Math.min(MOST, gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)); free = Array.from({ length: n }, (_, i) => n - 1 - i); }
-      const b = geo.boundingBox, w = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z) * 1.02, y0 = Math.max(-.3, b.min.y), h = b.max.y - y0, layer = free.pop();
-      if (layer === undefined) return [[...taken].find(([, q]) => q === slot)?.[0] ?? 0, w, h, y0]; taken.set(layer, slot);
-      const old = R.getRenderTarget(), oc = R.getClearColor(new Color()), oa = R.getClearAlpha(), sh = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false;
-      if (!rt) { // three.js makes room for the smaller sizes of an album but cannot fill them; that is done below
-        desk = new THREE.WebGLRenderTarget(W, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); rt = new THREE.WebGLArrayRenderTarget(W, H, free.length + 1); rt.depthBuffer = false; Object.assign(rt.texture, { format: THREE.RGBAFormat, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }); R.setRenderTarget(rt, 0); rt.texture.generateMipmaps = false; uPic.value = rt.texture; copy.uniforms.t.value = desk.texture; }
-      const cam = new THREE.OrthographicCamera(-w, w, y0 + h, y0, -60, 60), s = new THREE.Scene(), m = new THREE.Mesh(geo, portrait); m.frustumCulled = false; s.add(m);
-      R.setRenderTarget(desk); R.setClearColor(new Color(...mean.map(v => Math.sqrt(v * .8))), 0); R.clear(); R.render(s, cam);
-      for (let l = 0; W >> l || H >> l; l++) { rt.viewport.set(0, 0, Math.max(1, W >> l), Math.max(1, H >> l)); copy.uniforms.level.value = l; R.setRenderTarget(rt, layer, l); R.render(wall, eye); }
-      R.setRenderTarget(old); R.setClearColor(oc, oa); R.shadowMap.autoUpdate = sh; return Object.assign([layer, w, h, y0], { layer });
-    },
-    free({ layer }) { if (taken.delete(layer)) free.push(layer); },
-  };
-})();
-M.far = matter('far', { side: 2, cover: true, u: { uPic: album.uPic }, head: 'attribute vec4 at,pic; varying vec2 vP; varying vec3 vR; varying float vT,vLy;', vert: `{ ${FARV} vR=rt; vT=fract(sin(dot(floor(at.xz*3.),vec2(12.9,78.2)))*43758.5); transformed=w; }`, fhead: 'uniform sampler2DArray uPic; varying vec2 vP; varying vec3 vR; varying float vT,vLy;',
-    surf: `{ vec4 t=texture(uPic,vec3(vP.x*.5+.5,vP.y,vLy)); float a=(t.a-.3)/max(fwidth(t.a),.0001)+.5; if(a<.08) discard; alpha=clamp(a,0.,1.); alb=t.rgb*t.rgb/max(t.a,.5)*(.78+.44*vT)*vec3(1.+.14*(fract(vT*7.)-.5),1.,1.-.1*fract(vT*7.)); vec3 f=normalize(vec3(cameraPosition.x-vW.x,0.,cameraPosition.z-vW.z)); n=normalize(vR*vP.x*1.1+vec3(0.,vP.y*1.5-.45,0.)+f*.75); thin=.5; ao=.55+.45*vP.y; alb=mix(alb,vec3(.8,.85,.9),uFrost*.5*smoothstep(.2,.8,n.y)); }` });
-M.farShadow = new THREE.ShaderMaterial({ side: 2, uniforms: { ...U, uPic: album.uPic }, vertexShader: `attribute vec4 at,pic; varying vec2 vP; varying float vLy; void main(){ ${FARV} gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`, fragmentShader: '#include <packing>\nuniform sampler2DArray uPic; varying vec2 vP; varying float vLy; void main(){ if(texture(uPic,vec3(vP.x*.5+.5,vP.y,vLy)).a<.35) discard; gl_FragColor=packDepthToRGBA(gl_FragCoord.z); }' });
-
 /* ---- Grass: blades wrap round the walker and read their height, colour and thickness from a small map of the ground ---- */
 const MAP_V = /* glsl */`uniform sampler2D uPatchA,uPatchB; uniform vec4 uPatch;
 vec4 cellOf(vec2 p,out vec2 f){ vec2 q=(p-uPatch.xy)/uPatch.z; vec2 i=floor(q); f=q-i; return vec4(i,i+1.); }
