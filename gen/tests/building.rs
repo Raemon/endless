@@ -17,7 +17,7 @@ fn folks(worlds: u32) -> Vec<(u32, usize, Folk)> {
 }
 fn raise(m: &mut Maker, f: &Folk, rule: &str, size: (f32, f32), seed: u32) -> Built {
     let tags: &[&str] = &[["home", "store", "tavern", "smithy", "books"][seed as usize % 5]];
-    house::build(m, &Job { plot: [-size.0 / 2., -size.1 / 2., size.0 / 2., size.1 / 2.], face: seed as usize % 4, rule, tags, low: f, high: f, state: State { lived: true, ..Default::default() }, party: [false; 4], closed: [false; 4], seed })
+    house::build(m, &Job { plot: [-size.0 / 2., -size.1 / 2., size.0 / 2., size.1 / 2.], face: seed as usize % 4, rule, tags, low: f, high: f, state: State { lived: true, ..Default::default() }, party: [false; 4], closed: [false; 4], seed, hide: (seed % 3 == 0).then_some(house::Want { level: seed as usize % 5, bench: None }) })
 }
 fn size(seed: u32) -> (f32, f32) { (7.5 + (hash(seed, 1, 0, 1) % 55) as f32 / 10., 9. + (hash(seed, 2, 0, 1) % 45) as f32 / 10.) }
 
@@ -49,7 +49,7 @@ fn pieces_do_not_overlap() {
     for k in 0..400 { let (_, _, f) = &all[k as usize % all.len()]; let mut m = Maker::new(k, f.habit.clone(), f.look.clone()); let b = raise(&mut m, f, ["house", "house", "hall", "farmhouse", "barn"][k as usize % 5], size(k), k); assert!(!b.bodies.is_empty(), "nothing was built"); assert_eq!(overlaps(&b.bodies), 0, "building {k}"); n += 1; bodies += b.bodies.len(); }
     println!("{:.1} bodies to a building", bodies as f32 / n as f32);
     // and in a town no plot, street or square lies on another
-    for (k, (_, _, f)) in all.iter().enumerate() { let mut m = Maker::new(k as u32, f.habit.clone(), f.look.clone()); let pen = m.pen(); let l = lay(&mut m, "town", 43., k % 4, pen); let rects: Vec<_> = l.lots.iter().map(|l| l.r).chain(l.greens.iter().map(|g| g.0)).chain(l.ways.iter().map(|w| w.0)).collect(); assert_eq!(overlaps(&rects), 0); assert!(l.lots.len() >= 8, "only {} plots", l.lots.len()); assert!(l.ways.iter().any(|w| w.2 == "square")); }
+    for (k, (_, _, f)) in all.iter().enumerate() { let mut m = Maker::new(k as u32, f.habit.clone(), f.look.clone()); let pen = m.pen(); let l = lay(&mut m, "town", 43. * 0.92, Some(43.), k % 4, pen); let rects: Vec<_> = l.lots.iter().map(|l| l.r).chain(l.greens.iter().map(|g| g.0)).chain(l.ways.iter().map(|w| w.0)).collect(); assert_eq!(overlaps(&rects), 0); assert!(l.lots.len() >= 8, "only {} plots", l.lots.len()); assert!(l.ways.iter().any(|w| w.2 == "square")); }
 }
 
 /// Walks along some spots as a body with only its legs would: a box 0.56 wide and 1.75 high that steps up 0.42. Gives where it was stopped, and by what.
@@ -66,7 +66,7 @@ fn walk(blocks: &[Block], names: &[String], way: &[[f32; 3]]) -> Result<(), Stri
 #[test]
 fn every_way_is_clear() {
     let all = folks(6); let (mut n, mut stuck) = (0, vec![]);
-    for k in 0..400 { let (_, _, f) = &all[k as usize % all.len()]; let mut m = Maker::new(k, f.habit.clone(), f.look.clone()); let b = raise(&mut m, f, ["house", "house", "hall", "farmhouse", "barn", "beacon", "keep"][k as usize % 7], if k % 7 == 6 { (30., 30.) } else if k % 7 == 5 { (5.6, 5.6) } else { size(k) }, k);
+    for k in 0..400 { let (_, _, f) = &all[k as usize % all.len()]; let mut m = Maker::new(k, f.habit.clone(), f.look.clone()); let b = raise(&mut m, f, ["house", "barrow", "hall", "farmhouse", "cross_barrow", "beacon", "keep", "precinct", "long_barrow", "banked_house", "tower_and_foot"][k as usize % 11], match k % 11 { 6 => (30., 30.), 5 => (5.6, 5.6), 0 | 2 | 3 => size(k), _ => (16. + (k % 5) as f32, 17.) }, k);
         for w in &b.ways { n += 1; if let Err(e) = walk(&m.k.b, &m.names.list, w) { stuck.push(format!("building {k}, {:.1?} to {:.1?}: {e}", w[0], w.last().unwrap())); } } }
     println!("{} of {n} ways are blocked", stuck.len()); for s in stuck.iter().take(30) { println!("  {s}"); } assert!(stuck.len() * 200 < n);
 }
@@ -75,12 +75,12 @@ fn every_way_is_clear() {
 #[test]
 fn every_way_is_clear_where_houses_stand() {
     let (mut n, mut stuck, mut towns) = (0, vec![], 0);
-    for seed in 0..5 { let mut w = World::new(seed); for i in -7..7 { for j in -7..7 { let kind = w.kind(i, j); if !matches!(kind, Kind::Town | Kind::Farm | Kind::Mill | Kind::Quarry | Kind::Landmark | Kind::Beacon) { continue; }
+    for seed in 0..5 { let mut w = World::new(seed); for i in -7..7 { for j in -7..7 { let kind = w.kind(i, j); if matches!(kind, Kind::Empty | Kind::Table | Kind::Geyser | Kind::Camp) { continue; }
         let (mut v, mut b) = (vec![], vec![]); let t = gen::sites::build(&mut w, i, j, &mut v, &mut b); towns += (kind == Kind::Town) as usize; let part = |a: &str, z: &str| { let k = t.find(a).unwrap() + a.len(); t[k..k + t[k..].find(z).unwrap()].to_string() };
         let names: Vec<String> = part("\"pieces\":[", "]").split(',').map(|s| s.trim_matches('"').to_string()).collect(); let ways = part("\"ways\":[", ",\"pieces\"");
         let blocks: Vec<Block> = b.chunks(12).map(|q| { let k = q[7] as usize; Block { p: [q[0], q[1], q[2]], h: [q[4], q[5], q[6]], mat: k % 32, c: [q[8], q[9], q[10]], glow: q[11], axis: k % 128 / 32, ang: q[3], solid: k % 512 / 128, room: k / 512 } }).collect();
         assert!(names.len() < 4096 && blocks.iter().all(|b| b.name() < names.len()), "a block with no name");
-        for way in ways.trim_matches(|c| c == '[' || c == ']').split("],[").filter(|w| !w.is_empty()) { let p: Vec<f32> = way.split(',').map(|v| v.parse().unwrap()).collect(); let p: Vec<[f32; 3]> = p.chunks(3).map(|q| [q[0], q[1], q[2]]).collect(); let near: Vec<Block> = blocks.iter().filter(|b| (b.p[0] - p[0][0]).abs() < 16. + b.h[0] && (b.p[2] - p[0][2]).abs() < 16. + b.h[2]).copied().collect(); n += 1; if let Err(e) = walk(&near, &names, &p) { stuck.push(format!("world {seed} {kind:?} {i},{j}, {:.1?} to {:.1?}: {e}", p[0], p.last().unwrap())); } }
+        for way in ways.trim_matches(|c| c == '[' || c == ']').split("],[").filter(|w| !w.is_empty()) { let p: Vec<f32> = way.split(',').map(|v| v.parse().unwrap()).collect(); let p: Vec<[f32; 3]> = p.chunks(3).map(|q| [q[0], q[1], q[2]]).collect(); let near: Vec<Block> = blocks.iter().filter(|b| (b.p[0] - p[0][0]).abs() < 40. + b.h[0] && (b.p[2] - p[0][2]).abs() < 40. + b.h[2]).copied().collect(); n += 1; if let Err(e) = walk(&near, &names, &p) { stuck.push(format!("world {seed} {kind:?} {i},{j}, {:.1?} to {:.1?}: {e}", p[0], p.last().unwrap())); } }
     } } }
     println!("{} of {n} ways are blocked, in {towns} towns and more", stuck.len()); for s in stuck.iter().take(30) { println!("  {s}"); } assert!(n > 1000 && stuck.len() * 200 < n);
 }
@@ -109,7 +109,7 @@ fn nothing_flickers() {
 fn every_room_can_be_walked_to() {
     let all = folks(5); let (mut rooms, mut ways, mut worst, mut storeys) = (0, 0, vec![], 0);
     for k in 0..500 { let (_, _, f) = &all[k as usize % all.len()]; let mut m = Maker::new(k, f.habit.clone(), f.look.clone()); let b = raise(&mut m, f, ["house", "house", "hall", "farmhouse", "millhouse"][k as usize % 5], size(k), k);
-        assert!(!b.doors.is_empty(), "building {k} has no way in"); rooms += b.rooms; ways += b.ways.len(); if b.ways.len() < b.rooms { worst.push(k); } storeys += b.ways.iter().filter(|w| (w.last().unwrap()[1] - w[0][1]).abs() > 1.).count(); }
+        assert!(!b.doors.is_empty(), "building {k} has no way in"); rooms += b.rooms; ways += b.ways.len() - b.more; if b.ways.len() - b.more < b.rooms { worst.push(k); } storeys += b.ways.iter().filter(|w| (w.last().unwrap()[1] - w[0][1]).abs() > 1.).count(); }
     println!("{rooms} rooms, {ways} with a way in, {storeys} stairs; not whole: {worst:?}"); assert!(rooms > 1500 && storeys > 200); assert_eq!(rooms, ways, "rooms with no way in, in {worst:?}");
 }
 

@@ -7,15 +7,21 @@ use crate::people::*;
 use crate::plan::*;
 use crate::roof::{self, Edge};
 use crate::room::{cut, meets, Ground, Rect, Spot};
+use crate::tricks::Made;
 use std::f32::consts::TAU;
 
 /// What the years have done to a building.
 #[derive(Clone, Copy, Default)]
 pub struct State { pub ruin: f32, pub bricked: bool, pub stained: bool, pub burnt: bool, pub robbed: bool, pub raised: bool, pub lived: bool }
-pub struct Job<'a> { pub plot: Rect, /** the side its way in is on: 0 +z, 1 +x, 2 -z, 3 -x */ pub face: usize, pub rule: &'a str, pub tags: &'a [&'a str], pub low: &'a Folk, pub high: &'a Folk, pub state: State, /** sides built up against a neighbour */ pub party: [bool; 4], /** sides with no room to come out on */ pub closed: [bool; 4], pub seed: u32 }
+pub struct Job<'a> { pub plot: Rect, /** the side its way in is on: 0 +z, 1 +x, 2 -z, 3 -x */ pub face: usize, pub rule: &'a str, pub tags: &'a [&'a str], pub low: &'a Folk, pub high: &'a Folk, pub state: State, /** sides built up against a neighbour */ pub party: [bool; 4], /** sides with no room to come out on */ pub closed: [bool; 4], pub seed: u32, /** something in it is shut off, and there is this to be found there */ pub hide: Option<Want> }
+/// What is wanted of a building with a secret: how hard, and a space out of doors to work in, if there is one.
+#[derive(Clone, Copy, Default)]
+pub struct Want { pub level: usize, pub bench: Option<Space> }
+/// A door that is shut, how it is opened, and what for.
+pub struct Secret { pub how: Made, pub outcome: &'static str, /** the space the door fills */ pub gate: Space, /** where the thing that opens it stands, with its back to something */ pub at: Option<Space>, pub clues: Vec<Space>, /** what is behind can be got at some other way */ pub loose: bool, pub pen: Pen }
 /// What a building leaves for others to use. A way is a walk from one room into the next, as places to stand.
 #[derive(Default)]
-pub struct Built { /** where one stands to come in, at each door */ pub doors: Vec<Spot>, pub ways: Vec<Vec<V3>>, pub rooms: usize, pub smokes: Vec<V3>, pub top: f32, /** how high the roof of the main part is */ pub deck: f32, pub calls: Vec<Call>, pub bodies: Vec<Rect> }
+pub struct Built { /** where one stands to come in, at each door */ pub doors: Vec<Spot>, pub ways: Vec<Vec<V3>>, /** how many of the ways are only another door out */ pub more: usize, pub rooms: usize, pub smokes: Vec<V3>, pub top: f32, /** how high the roof of the main part is */ pub deck: f32, pub calls: Vec<Call>, pub bodies: Vec<Rect>, /** the top of what is heaped over it */ pub peak: Option<V3>, pub secrets: Vec<Secret> }
 
 struct Hearth { body: usize, cell: usize, q: usize, u: f32, line: f32 }
 
@@ -27,12 +33,13 @@ pub fn build(m: &mut Maker, job: &Job) -> Built {
     for (on, t) in [(s.burnt, "burnt"), (s.robbed, "robbed"), (s.stained, "stained"), (s.bricked, "bricked"), (s.raised, "raised")] { if on { tags.push(t); } }
     let mut pen = m.pen(); pen.tags &= !m.g.tag("lived"); if s.lived { tags.push("lived"); } pen = m.tagged(pen, &tags); m.habit.tags = pen.tags;
     let rule = m.g.name(m.g.rule(job.rule)); let pen = m.named(pen, rule);
-    let plan = Plan::new(m, job.rule, job.plot, job.face, job.closed, pen);
+    let mut outcome = ""; let hide = job.hide.map(|h| { outcome = m.word("outcome", pen); Hide { bench: h.bench.is_some(), back: outcome == "way_out" || m.number("second_ways", pen) > 0.5 } });
+    let plan = Plan::new(m, job.rule, job.plot, job.face, job.closed, hide, pen);
     let top = *plan.y.last().unwrap(); let [x0, z0, x1, z1] = job.plot;
     m.decay = Decay { ruin: s.ruin, seed: m.k.g.u(), mid: [(x0 + x1) / 2., (z0 + z1) / 2.], half: [(x1 - x0) / 2., (z1 - z0) / 2.], turn: m.k.g.r(0., TAU), tall: top };
-    let mut h = House { plan, job, pen, out: Built { top, ..Default::default() }, looks: [low, high], habits, hearth: None, windows: vec![] };
-    h.hearth = h.find_hearth(m); m.keep.clear(); let calls = m.calls.len();
-    h.roofs(m); for f in 0..h.plan.y.len() - 1 { h.storey(m, f); } for d in h.plan.doors.clone() { h.steps(m, &d); } h.dress(m); h.floors(m); h.climbs(m); h.stack(m); h.yards(m); h.furnish(m);
+    let mut h = House { plan, job, pen, out: Built { top, ..Default::default() }, looks: [low, high], habits, hearth: None, windows: vec![], kept: vec![], outcome };
+    h.hearth = h.find_hearth(m); if let Some(want) = &job.hide { h.hide(m, want); } m.keep.clear(); let calls = m.calls.len();
+    h.roofs(m); for f in 0..h.plan.y.len() - 1 { h.storey(m, f); } for d in h.plan.doors.clone() { h.steps(m, &d); } h.dress(m); h.heap(m); h.floors(m); h.climbs(m); h.stack(m); h.yards(m); h.furnish(m);
     if s.ruin > 0.05 { let d = m.decay; let (mat, c) = (m.look.wall, m.look.wallc); m.k.name = pen.path as usize; m.k.fallen(d.mid[0] - d.turn.cos() * d.half[0], d.mid[1] - d.turn.sin() * d.half[1], d.half[0].max(d.half[1]) * 0.8, (s.ruin * 22.) as usize, if mat == PLASTER { RUBBLE } else { mat }, c); }
     h.out.calls = m.take(calls); h.out.bodies = h.plan.bodies.iter().map(|b| b.r).collect(); m.keep.clear(); m.decay = Decay::NONE; (m.habit, m.look) = was;
     h.out
@@ -47,7 +54,7 @@ fn looks(job: &Job) -> (Style, Style) {
     (low, high)
 }
 
-struct House<'a> { plan: Plan, job: &'a Job<'a>, pen: Pen, out: Built, looks: [Style; 2], habits: [crate::grammar::Habit; 2], hearth: Option<Hearth>, /** on which floor, where, and how high above it the sill is */ windows: Vec<(usize, Rect, f32)> }
+struct House<'a> { plan: Plan, job: &'a Job<'a>, pen: Pen, out: Built, looks: [Style; 2], habits: [crate::grammar::Habit; 2], hearth: Option<Hearth>, /** on which floor, where, and how high above it the sill is */ windows: Vec<(usize, Rect, f32)>, /** ground taken before anything else: in which place, by what, and what is kept free before it */ kept: Vec<(usize, Rect, Rect)>, outcome: &'static str }
 
 fn hole(u0: f32, u1: f32, y0: f32, y1: f32, blocked: bool) -> Hole { Hole { u0, u1, y0, y1, blocked } }
 
@@ -60,6 +67,36 @@ impl House<'_> {
 
     /// Whether a side stands against a neighbour's.
     fn is_party(&self, b: usize, q: usize) -> bool { self.job.party[q] && (line(&self.plan.bodies[b].r, q) - line(&self.job.plot, q)).abs() < 0.02 }
+
+    // ---- secrets
+
+    /// Finds how the shut door is to be opened, and room for whatever does it.
+    fn hide(&mut self, m: &mut Maker, want: &Want) {
+        let Some(seal) = self.plan.seal.clone() else { return }; let pen = self.pen; let mut hides = vec![];
+        if self.outcome == "way_out" && seal.back.is_none() { for _ in 0..9 { self.outcome = m.word("outcome", pen); if self.outcome != "way_out" { break; } } if self.outcome == "way_out" { self.outcome = "history"; } }
+        let outside = seal.from == 0; let bench = want.bench.filter(|_| outside); let mut found = None;
+        if let Some(b) = bench { for _ in 0..12 { let how = Made::new(m.word("bench_trick", pen), want.level, b, &mut m.k.g); if how.fits(&b) { let clues = how.beside(&b); found = Some((how, Some(b), clues)); break; } } }
+        else if !outside { for _ in 0..8 {
+            let how = Made::new(m.word("trick", pen), want.level, Space::over(self.job.plot, 0., 3., 0), &mut m.k.g); let kept = self.kept.len(); let mut clues = vec![];
+            let ok = how.size().map_or(true, |(w, size)| match self.reserve(m, seal.from, w, size) { Some(s) => { clues.push(s); true } None => false }) && how.clue_sizes().iter().all(|c| {
+                // clues stand anywhere one can go before the door is open
+                let mut places: Vec<usize> = (1..self.plan.places.len()).filter(|i| !seal.behind.contains(i) && !matches!(self.plan.places[*i], Place::Room { f, .. } if f > 0) && (self.plan.doors.iter().any(|d| d.a == *i || d.b == *i) || *i == seal.from)).collect(); m.k.g.shuffle(&mut places); places.push(seal.from); places.into_iter().any(|p| match self.reserve(m, p, "by_wall", *c) { Some(s) => { clues.push(s); true } None => false }) });
+            if ok { let at = how.size().is_some().then(|| clues.remove(0)); found = Some((how, at, clues)); break; } self.kept.truncate(kept);
+        } }
+        let (how, at, clues) = found.unwrap_or((Made::Push, None, vec![])); let hidden = matches!(how, Made::Push);
+        let loose = self.job.state.ruin > 0.05 || seal.behind.iter().any(|i| matches!(self.plan.places[*i], Place::Room { body, f, .. } if f >= self.plan.bodies[body].floors));
+        hides.push((seal.door, how, self.outcome, at, clues)); if let Some(b) = seal.back { hides.push((b, Made::Latch, "way_out", None, vec![])); }
+        for (d, how, outcome, at, clues) in hides { let d = &self.plan.doors[d]; let t = if d.cell.is_some() { PARTITION } else { self.plan.thick }; let q = d.q; let r = strip(q, d.line, d.u - d.half, d.u + d.half, -t, 0.); let y = self.plan.y[0];
+            // seen from where one works it: before the door, or behind it for one that opens from inside
+            let front = if how.is_latch() { d.a == 0 } else { d.b == seal.from }; let s = Space::over(r, y, 2.15, if front { q } else { (q + 2) % 4 });
+            self.out.secrets.push(Secret { how, outcome, gate: s, at, clues, loose, pen: m.tagged(self.body_pen(d.body.unwrap_or(0)), if hidden { &["hidden"] } else { &[] }) }); }
+    }
+    /// Room for something on the floor of a place, with somewhere to stand before it.
+    fn reserve(&mut self, m: &mut Maker, i: usize, how: &str, size: [f32; 3]) -> Option<Space> {
+        for _ in 0..7 { let mut g = self.floor_of(i)?; let was = g.taken.len(); let Some(s) = g.find(how, size, &mut m.k.g) else { continue }; let front = s.part(0.1, 0., s.d, s.w - 0.2, s.h, 0.8).rect(); if g.taken[..was].iter().any(|t| meets(t, &front, -0.02)) || !g.holds(&front) { continue; } self.kept.push((i, s.rect(), front)); return Some(s); }
+        None
+    }
+    fn is_behind(&self, i: usize) -> bool { self.plan.seal.as_ref().map_or(false, |s| s.behind.contains(&i)) }
 
     // ---- walls
 
@@ -76,14 +113,15 @@ impl House<'_> {
         let (y0, y1, t) = (self.plan.y[f], self.plan.y[f + 1], self.plan.thick); let (from, to) = run(&self.plan.bodies[b].r, q); let bricked = self.job.state.bricked; let pen = self.body_pen(b);
         let mut holes: Vec<Hole> = vec![]; let kept = m.keep.len();
         for d in self.plan.doors.clone() { if d.body == Some(b) && d.cell.is_none() && d.q == q && d.f == f && d.u > s.lo && d.u < s.hi {
-            let out = s.to.is_none(); let way = self.face(b, q, d.u - d.half, d.u + d.half, y0, (y1 - 0.25).min(y0 + 3.)); let mut p = m.tagged(pen, &[if out { "front" } else { "indoors" }]); p.solid = HAND; m.keep_clear(Space { d: 0.4, ..way.part(-0.25, 0., -0.2, way.w + 0.5, 2.4, 0.) });
-            let n = m.calls.len(); m.grow(if out { "doorway" } else { "inner_doorway" }, Space { d: t, ..way.part(0., 0., -t, way.w, way.h, 0.) }, p); let tall = m.take(n).iter().filter(|c| c.word == "hole").map(|c| c.at.o[1] + c.at.h - y0).fold(2.1, f32::max).min(y1 - y0 - 0.2);
+            let out = s.to.is_none(); let way = self.face(b, q, d.u - d.half, d.u + d.half, y0, (y1 - 0.25).min(y0 + 3.)); let mut p = m.tagged(pen, &[if out { "front" } else { "indoors" }]); if let Some(g) = d.gate { p = m.tagged(p, &["gated"]); p.tags |= self.out.secrets.get(g).map_or(0, |s| s.pen.tags); } p.solid = HAND; m.keep_clear(Space { d: 0.4, ..way.part(-0.25, 0., -0.2, way.w + 0.5, 2.4, 0.) });
+            let n = m.calls.len(); m.grow(if out { "doorway" } else { "inner_doorway" }, Space { d: t, ..way.part(0., 0., -t, way.w, way.h, 0.) }, p); let tall = m.take(n).iter().filter(|c| c.word == "hole").map(|c| c.at.o[1] + c.at.h - y0).fold(2.1, f32::max).min(y1 - y0 - 0.2); if let Some(s) = d.gate.and_then(|g| self.out.secrets.get_mut(g)) { s.gate.h = tall; }
             holes.push(hole(d.u - d.half, d.u + d.half, y0, y0 + tall, bricked && out)); } }
         let (z, v, out) = (q % 2 == 1, line(&self.plan.bodies[b].r, q) + if q < 2 { -t / 2. } else { t / 2. }, if q < 2 { 1. } else { -1. });
         // the walls along x stop against those along z
         let lo = if !z && s.lo < from + 0.01 && self.plan.walled(b, f, 3, q == 0) { s.lo + t } else { s.lo }; let hi = if !z && s.hi > to - 0.01 && self.plan.walled(b, f, 1, q == 0) { s.hi - t } else { s.hi };
         if s.to.is_none() {
             for c in &self.plan.bodies[b].cells { let (_, e) = run(c, q); if e < to - 0.1 && (line(c, q) - line(&self.plan.bodies[b].r, q)).abs() < 0.02 { m.keep_clear(Space { d: 0.4, ..self.face(b, q, e - 0.24, e + 0.08, y0, y1).part(0., 0., -0.2, 0.32, y1 - y0, 0.) }); } }
+            if f == 0 { for (i, r, _) in &self.kept { if matches!(self.plan.places[*i], Place::Room { body, .. } if body == b) { let g = 0.7; m.keep_clear(Space::over([r[0] - g, r[1] - g, r[2] + g, r[3] + g], y0, y1 - y0, 0)); } } }
             let at = self.face(b, q, s.lo, s.hi, y0, y1); let side = (q + 4 - self.job.face) % 4; let place = [["front", "side", "back", "side"][side], if f == 0 { "ground" } else { "upper" }];
             let mut p = m.tagged(pen, &place); if f + 1 == self.plan.bodies[b].floors { p = m.tagged(p, &["attic"]); } if self.is_party(b, q) { p = m.tagged(p, &["party"]); }
             p.solid = HAND; let n = m.calls.len(); m.grow("storey_face", at, p); let r = at.right(); let k = if z { r[1] } else { r[0] };
@@ -145,6 +183,27 @@ impl House<'_> {
                 let next = (q + 1) % 4; let end = |f: usize, k: usize| -> bool { let s = self.plan.side(b, f, k); let high = matches!((k, k == q), (0, true) | (3, true) | (1, false) | (2, false)); let s = if high { s.last() } else { s.first() }; s.map_or(false, |s| s.to.is_none()) };
                 if self.is_party(b, next) { continue; }
                 let from = (0..floors).find(|f| (*f..floors).all(|g| end(g, q) && end(g, next))); if let Some(f) = from { let s = Space::over(r, y[f], y[floors] - y[f] - 0.012, q); m.grow("corner", s.part(s.w - 0.5, 0., s.d - 0.5, 0.5, s.h, 0.5), Pen { solid: HAND, ..pen }); }
+            }
+        }
+    }
+
+    /// Earth, or stone in steps, piled against and over whatever is to be buried, with a cutting left to every door.
+    fn heap(&mut self, m: &mut Maker) {
+        let tag = m.g.tag("buried"); let bodies: Vec<usize> = (0..self.plan.bodies.len()).filter(|b| self.plan.bodies[*b].pen.tags & tag != 0).collect(); if bodies.is_empty() { return; }
+        self.hands(m, 0); let pen = m.named(self.pen, "mound"); let y = self.plan.y.clone(); let n = |m: &mut Maker, k: &str| m.number(k, pen); let (reach, step, round, cap) = (n(m, "heap_reach"), n(m, "heap_step"), n(m, "heap_round"), n(m, "heap_cap")); let of = paint(m.word("heap_of", pen));
+        let tall = bodies.iter().map(|b| y[self.plan.bodies[*b].floors]).fold(0., f32::max) + cap; let layers = (tall / step).ceil() as usize; let each = tall / layers as f32;
+        { let r = self.plan.bodies[bodies[0]].r; if !self.plan.bodies[bodies[0]].lookout { self.out.peak = Some([(r[0] + r[2]) / 2., tall, (r[1] + r[3]) / 2.]); } }
+        // open ground is kept clear, and so is every room
+        let mut clear: Vec<Rect> = self.plan.doors.iter().filter(|d| d.b == 0).map(|d| strip(d.q, d.line, d.u - 1.15, d.u + 1.15, 0., 30.)).collect(); clear.extend(self.plan.yards.iter().map(|y| y.r));
+        for k in 0..layers {
+            let (lo, hi) = (k as f32 * each, (k + 1) as f32 * each); let t = (lo + each * 0.5) / tall; let mut done: Vec<Rect> = vec![];
+            for &b in &bodies {
+                let body = &self.plan.bodies[b]; let r = body.r; let half = ((r[2] - r[0]).min(r[3] - r[1]) / 2. - 0.3).min(2.6); let top = y[body.floors]; let e = -half + (reach + half) * (1. - t.powf(round)).max(0.) + m.k.g.r(-0.06, 0.06); let e = if lo < top + 0.3 { e.max(0.25) } else { e };
+                let mut v = vec![[r[0] - e, r[1] - e, r[2] + e, r[3] + e]]; for c in &clear { v = cut(v, c); } for c in &done { v = cut(v, c); }
+                // whatever is not itself under the heap at this height keeps its own shape; what is, is hollow
+                for (c, o) in self.plan.bodies.iter().enumerate() { let own = bodies.contains(&c); if !own || o.lookout || lo < y[o.floors] - 0.05 { let g = if own { -0.03 } else { 0.02 }; v = cut(v, &[o.r[0] - g, o.r[1] - g, o.r[2] + g, o.r[3] + g]); } }
+                done.push([r[0] - e, r[1] - e, r[2] + e, r[3] + e]); let from = if k == 0 { -2. } else { lo };
+                for q in v { if q[2] - q[0] > 0.1 && q[3] - q[1] > 0.1 { m.block(Space::over(q, from, hi - from, 0), Pen { paint: of, ..pen }); } }
             }
         }
     }
@@ -247,10 +306,10 @@ impl House<'_> {
         let lived = self.job.state.lived && !self.job.state.bricked; let n = self.plan.places.len(); self.hands(m, 0);
         // how each place is come to: by a door or by a stair, from a place reached before
         let mut from: Vec<Option<(usize, Result<usize, usize>)>> = vec![None; n]; let mut order = vec![0]; let mut k = 0;
-        while k < order.len() { let at = order[k]; k += 1; for (i, d) in self.plan.doors.iter().enumerate() { for (a, b) in [(d.a, d.b), (d.b, d.a)] { if a == at && b != 0 && from[b].is_none() { from[b] = Some((a, Ok(i))); order.push(b); } } } for (i, s) in self.plan.stairs.iter().enumerate() { if s.from == at && from[s.to].is_none() { from[s.to] = Some((at, Err(i))); order.push(s.to); } } }
+        while k < order.len() { let at = order[k]; k += 1; for (i, d) in self.plan.doors.iter().enumerate() { if d.gate == Some(1) { continue; } for (a, b) in [(d.a, d.b), (d.b, d.a)] { if a == at && b != 0 && from[b].is_none() { from[b] = Some((a, Ok(i))); order.push(b); } } } for (i, s) in self.plan.stairs.iter().enumerate() { if s.from == at && from[s.to].is_none() { from[s.to] = Some((at, Err(i))); order.push(s.to); } } }
         let mut grounds: Vec<Option<Ground>> = vec![];
         for i in 0..n { let g = if i == 0 { None } else { self.fit_out(m, i) }; grounds.push(g); }
-        if !lived { return; }
+        if self.job.state.ruin > 0. || self.job.state.bricked { return; } let _ = lived;
         // the walk into each, starting from where its neighbour was come into
         let arrive = |i: usize| -> Spot { match from[i] { Some((_, Ok(d))) => { let d = &self.plan.doors[d]; if d.a == i { d.pa } else { d.pb } } Some((_, Err(s))) => self.plan.stairs[s].exit, None => [0.; 2] } };
         for &i in &order[1..] {
@@ -260,6 +319,8 @@ impl House<'_> {
                 Err(s) => { let s = &self.plan.stairs[s]; let ok = walk(s.foot); if ok { way.push([s.foot[0], y(a), s.foot[1]]); way.extend(s.turns.iter().map(|t| [t[0], t[1] + y(a), t[2]])); way.push([s.exit[0], y(i), s.exit[1]]); } ok } };
             if ok { self.out.ways.push(way); }
         }
+        // doors that nobody had to come in by
+        for (i, d) in self.plan.doors.iter().enumerate() { if d.b == 0 && !matches!(from[d.a], Some((_, Ok(k))) if k == i) { let y = self.plan.high(d.a); self.out.ways.push(vec![[d.pa[0], y, d.pa[1]], [d.pb[0], 0., d.pb[1]]]); self.out.doors.push(d.pb); self.out.more += 1; } }
         self.out.rooms = self.plan.places.iter().enumerate().filter(|(i, p)| match p { Place::Outside => false, Place::Yard(_) => from[*i].is_some(), Place::Room { body, f, .. } => *f < self.plan.bodies[*body].floors + self.plan.bodies[*body].lookout as usize, _ => true }).count();
     }
     fn fit_out(&mut self, m: &mut Maker, i: usize) -> Option<Ground> {
@@ -267,15 +328,24 @@ impl House<'_> {
         let (r, f, pen, tags, rule): (Rect, usize, Pen, Vec<&str>, &str) = match place {
             Place::Room { body, cell, f } => { let b = &self.plan.bodies[body]; if f >= b.floors { return None; } let main = body == 0 && cell == 0 && f == 0; (self.plan.inner(body, cell, f), f, b.pen, vec!["indoors", if main { "main" } else if f > 0 { "upper" } else { "back" }], "furnish") }
             Place::Yard(k) => (self.plan.yards[k].r, 0, self.plan.yards[k].pen, vec![], "yard_things"), Place::Porch(k) => (self.plan.bodies[k].r, 0, self.plan.bodies[k].pen, vec![], "porch_things"), Place::Outside => return None };
-        let mut g = self.plan.ground(i)?;
-        if let (Some(h), Place::Room { body, cell, .. }) = (&self.hearth, place) { if h.body == body && h.cell == cell { g.take(strip(h.q, h.line, h.u - 0.7, h.u + 0.7, -0.5, 0.)); if f == 0 { g.open.push(strip(h.q, h.line, h.u - 0.5, h.u + 0.5, -0.9, 0.)); } } }
-        if let Place::Room { .. } = place { g.sills = self.windows.iter().filter(|w| w.0 == f).map(|w| (w.1, w.2)).collect(); }
-        if self.job.state.ruin > 0.6 { return Some(g); }
-        let indoors = matches!(place, Place::Room { .. }); let pen = m.tagged(pen, &tags); m.k.room = indoors as usize; m.ground = Some(g);
-        let high = self.plan.y.get(f + 1).map_or(2.6, |y| y - self.plan.y[f]) - 0.35; m.grow(rule, Space::over(r, self.plan.high(i), high, face), pen); m.k.room = 0; m.ground.take()
+        let g = self.floor_of(i)?; let behind = self.is_behind(i); let far = self.plan.seal.as_ref().map_or(false, |s| s.far == i);
+        let indoors = matches!(place, Place::Room { .. }); let mut pen = m.tagged(pen, &tags); if behind { pen = m.tagged(pen, &["sealed"]); if self.outcome == "home" { pen = m.tagged(pen, &["lived"]); } }
+        let high = self.plan.y.get(f + 1).map_or(2.6, |y| y - self.plan.y[f]) - 0.35; let at = Space::over(r, self.plan.high(i), high, face); m.k.room = indoors as usize; m.ground = Some(g);
+        if far { let was = std::mem::replace(&mut m.decay, Decay::NONE); m.grow(outcome_rule(self.outcome), at, pen); m.decay = was; }
+        if self.job.state.ruin <= 0.6 { m.grow(rule, at, pen); } m.k.room = 0; m.ground.take()
+    }
+    /// The floor of a place with its hearth, its windows, and what has been given room before anything else.
+    fn floor_of(&self, i: usize) -> Option<Ground> {
+        let place = self.plan.places[i]; let mut g = self.plan.ground(i)?;
+        if let (Some(h), Place::Room { body, cell, .. }) = (&self.hearth, place) { if h.body == body && h.cell == cell { g.take(strip(h.q, h.line, h.u - 0.7, h.u + 0.7, -0.5, 0.)); if matches!(place, Place::Room { f: 0, .. }) { g.open.push(strip(h.q, h.line, h.u - 0.5, h.u + 0.5, -0.9, 0.)); } } }
+        if let Place::Room { f, .. } = place { g.sills = self.windows.iter().filter(|w| w.0 == f).map(|w| (w.1, w.2)).collect(); }
+        for (k, r, front) in &self.kept { if *k == i { g.take(*r); g.open.push(*front); } }
+        Some(g)
     }
 }
 
+/// What is grown where something is to be found.
+pub fn outcome_rule(outcome: &str) -> &'static str { crate::grammar::world().name(crate::grammar::world().rule(&format!("found_{outcome}"))) }
 fn paint(name: &str) -> usize { PAINTS.iter().position(|p| *p == name).unwrap() }
 /// A stretch of side q of a rectangle, as a flat space that faces out.
 fn face(r: &Rect, q: usize, lo: f32, hi: f32, y0: f32, y1: f32) -> Space { let s = Space::over(*r, y0, y1 - y0, q).side(0); let (from, to) = run(r, q); s.part(if q == 0 || q == 3 { lo - from } else { to - hi }, 0., 0., hi - lo, y1 - y0, 0.) }

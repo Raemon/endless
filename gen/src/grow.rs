@@ -5,7 +5,7 @@ use crate::mesh::{mul, V3};
 use crate::people::{Style, PAINTS};
 use crate::room::Ground;
 use std::collections::HashMap;
-use std::f32::consts::PI;
+use std::f32::consts::{PI, TAU};
 
 pub const VOCABULARY: Vocabulary = Vocabulary {
     uses: &[
@@ -13,20 +13,24 @@ pub const VOCABULARY: Vocabulary = Vocabulary {
         ("across", Use::Split), ("up", Use::Split), ("deep", Use::Split), ("bays", Use::Op(1)), ("rows", Use::Op(1)), ("ranks", Use::Op(1)), ("sides", Use::Op(0)), ("flanks", Use::Op(0)), ("ends", Use::Op(1)), ("corners", Use::Op(1)),
         // moving and shrinking it
         ("out", Use::Op(1)), ("in", Use::Op(1)), ("trim", Use::Op(1)), ("grow", Use::Op(1)), ("wide", Use::Op(1)), ("high", Use::Op(1)), ("top", Use::Op(1)), ("thin", Use::Op(1)), ("turned", Use::Op(0)), ("leftward", Use::Op(0)), ("rightward", Use::Op(0)), ("mirrored", Use::Op(0)), ("askew", Use::Op(1)), ("tone", Use::Op(1)), ("maybe", Use::Op(1)), ("clear", Use::Op(0)), ("soft", Use::Op(0)), ("grip", Use::Op(0)),
+        // going round, and what is not there yet
+        ("about", Use::Op(1)), ("fold", Use::Op(1)), ("swing", Use::Op(1)), ("after", Use::Op(0)), ("until", Use::Op(0)),
         // finding room: width, height, depth
         ("by_wall", Use::Op(3)), ("in_corner", Use::Op(3)), ("in_middle", Use::Op(3)), ("anywhere", Use::Op(3)),
         // drawing
-        ("block", Use::Word(0)), ("drum", Use::Word(0)), ("brace", Use::Word(2)), ("arch", Use::Word(2)), ("ring", Use::Word(2)), ("flight", Use::Word(0)), ("roof", Use::Word(0)),
+        ("block", Use::Word(0)), ("drum", Use::Word(0)), ("brace", Use::Word(2)), ("arch", Use::Word(2)), ("ring", Use::Word(2)), ("flight", Use::Word(0)), ("roof", Use::Word(0)), ("holds", Use::Word(0)),
         // an opening in a wall, and what covers the wall but not its openings
         ("hole", Use::Word(0)), ("stain", Use::Word(0)),
         // the parts of a roof
-        ("leg", Use::Word(2)), ("lift", Use::Word(1)), ("eave", Use::Word(1)), ("hip", Use::Word(1)), ("tiles", Use::Word(1)), ("steps", Use::Word(0)), ("shed", Use::Word(0)), ("dome", Use::Word(0)), ("terrace", Use::Word(0)), ("gable_steps", Use::Word(1)), ("dormers", Use::Word(1)),
+        ("leg", Use::Word(2)), ("lift", Use::Word(1)), ("eave", Use::Word(1)), ("hip", Use::Word(1)), ("tiles", Use::Word(1)), ("steps", Use::Word(0)), ("shed", Use::Word(0)), ("dome", Use::Word(0)), ("terrace", Use::Word(0)), ("gable_steps", Use::Word(1)), ("dormers", Use::Word(1)), ("sheet", Use::Word(0)),
         // the parts of a building's plan
         ("body", Use::Word(0)), ("open_body", Use::Word(0)), ("court", Use::Word(0)), ("yard", Use::Word(0)), ("room", Use::Word(0)),
         // the parts of a town's plan
         ("street", Use::Word(0)), ("lane", Use::Word(0)), ("square", Use::Word(0)), ("plot", Use::Word(0)), ("green", Use::Word(0)), ("quay", Use::Word(0)),
         // things the page brings to life
-        ("someone", Use::Word(0)), ("smoke", Use::Word(0)), ("bag", Use::Word(0)), ("prize", Use::Word(0)),
+        ("someone", Use::Word(0)), ("smoke", Use::Word(0)), ("bag", Use::Word(0)), ("prize", Use::Word(0)), ("parcel", Use::Word(0)), ("rest", Use::Word(0)), ("view", Use::Word(0)), ("flame", Use::Word(0)),
+        // where something may be found, and where there is room out of doors for a puzzle
+        ("find", Use::Word(0)), ("workings", Use::Word(0)),
     ],
     paints: &PAINTS,
     tags: &[
@@ -36,7 +40,8 @@ pub const VOCABULARY: Vocabulary = Vocabulary {
         "boom", "fire", "flood", "siege", "plague", "rule", "quake", // what the town has been through
         "burnt", "robbed", "stained", "bricked", "raised", "heirs", // and what it did to this building
         "ground", "upper", "attic", "front", "back", "side", "party", // where on a building
-        "main", "joined", "small", "indoors", "shore", "byre", "farm",
+        "main", "joined", "small", "indoors", "shore", "byre", "farm", "sealed", "gated", "made", "gate_side",
+        "vault", "sky", "holy", "great", "dead", "ruin", "relic", "mill", "loose", "town", "marked", "hidden", // what brought a place about
     ],
 };
 
@@ -104,12 +109,12 @@ impl Names {
     }
 }
 
-pub struct Maker { pub g: &'static Grammar, pub habit: Habit, pub look: Style, pub k: Kit, pub calls: Vec<Call>, /** spaces that must stay open: least and most corners */ pub keep: Vec<[V3; 2]>, pub ground: Option<Ground>, pub decay: Decay, pub names: Names, /** the rules being followed */ stack: Vec<usize> }
+pub struct Maker { pub g: &'static Grammar, pub habit: Habit, pub look: Style, pub k: Kit, pub calls: Vec<Call>, /** spaces that must stay open: least and most corners */ pub keep: Vec<[V3; 2]>, pub ground: Option<Ground>, pub decay: Decay, pub names: Names, /** blocks that come (true) or go when a puzzle is done */ pub waits: Vec<(bool, Vec<Block>)>, /** the rules being followed */ stack: Vec<usize> }
 
 const DEEPEST: usize = 48;
 
 impl Maker {
-    pub fn new(seed: u32, habit: Habit, look: Style) -> Maker { Maker { g: crate::grammar::world(), habit, look, k: Kit::new(seed), calls: vec![], keep: vec![], ground: None, decay: Decay::NONE, names: Names::default(), stack: vec![] } }
+    pub fn new(seed: u32, habit: Habit, look: Style) -> Maker { Maker { g: crate::grammar::world(), habit, look, k: Kit::new(seed), calls: vec![], keep: vec![], ground: None, decay: Decay::NONE, names: Names::default(), waits: vec![], stack: vec![] } }
     pub fn pen(&self) -> Pen { Pen { tags: self.habit.tags, paint: 0, solid: BODY, tone: 1., path: 0, spin: (0., [0.; 3]) } }
     pub fn named(&mut self, mut pen: Pen, name: &'static str) -> Pen { pen.path = self.names.step(pen.path, name); pen }
     pub fn tagged(&self, mut pen: Pen, tags: &[&str]) -> Pen { for t in tags { pen.tags |= self.g.tag(t); } pen }
@@ -179,6 +184,14 @@ impl Maker {
             "corners" => { for (u, v) in [(0., 0.), (w - x, 0.), (0., d - x), (w - x, d - x)] { self.one(inner, at.part(u, 0., v, x, h, x), pen); } return; }
             "maybe" => { if self.k.g.yes(x) { self.one(inner, at, pen); } return; }
             "clear" => { if self.is_clear(at) { self.keep_clear(at); self.one(inner, at, pen); } return; }
+            // round the middle: `about` in pieces each about so long, `fold` in so many. The front of each piece is on the rim
+            "about" | "fold" => {
+                let r = w.min(d) / 2.; let n = if word == "fold" { x.floor() } else { (r * TAU / x.max(0.1)).round() }.clamp(1., 400.) as usize; let each = 2. * r * (PI / n.max(3) as f32).tan(); let front = self.g.tag("gate_side"); let c = at.middle();
+                for i in 0..n { let a = i as f32 / n as f32 * TAU; let mut p = pen; if (a.sin() * r).abs() < 2.1 && a.cos() > 0. { p.tags |= front } else { p.tags &= !front } for (on, t) in [(i == 0, "first"), (i + 1 == n, "last"), (i % 2 == 1, "odd")] { let b = self.g.tag(t); if on { p.tags |= b } else { p.tags &= !b } } p.spin = (a, c); self.one(inner, at.part(w / 2. - each / 2., 0., d / 2., each, h, r), p); }
+                return;
+            }
+            "swing" => { pen.spin.0 += x; at }
+            "after" | "until" => { let n = self.k.b.len(); self.one(inner, at, pen); let b = self.k.b.split_off(n); if !b.is_empty() { self.waits.push((word == "after", b)); } return; }
             "soft" => { pen.solid = AIR; at }
             "grip" => { pen.solid = HAND; at }
             "tone" => { pen.tone *= x; at }
@@ -213,6 +226,10 @@ impl Maker {
             "ring" => self.voussoirs(args, at, pen),
             "flight" => { let n = (at.h / 0.3).ceil().max(1.) as usize; for i in 0..n { let t = i as f32 / n as f32; self.block(at.part(0., 0., 0., at.w, at.h * (t + 1. / n as f32), at.d * (1. - t)), pen); } }
             "roof" => crate::roof::small(self, at, pen),
+            "holds" => { // on the front of a space: what a hand can find on any wall
+                let (r, q) = (at.rect(), at.q); let z = q % 2 == 1; let (u0, u1) = if z { (r[1], r[3]) } else { (r[0], r[2]) }; let v = [r[3], r[2], r[1], r[0]][q] + if q < 2 { -0.1 } else { 0.1 }; let look = Style { proud: self.look.proud.max(0.12), ..self.look.clone() }; let decay = self.decay;
+                self.k.name = pen.path as usize; self.k.stones(z, v, u0, u1, at.o[1], at.o[1] + at.h, 0.2, &look, &[], if q < 2 { 1. } else { -1. }, &|x, z| decay.stands(x, z));
+            }
             _ => self.calls.push(Call { word, args, at, pen }),
         }
     }

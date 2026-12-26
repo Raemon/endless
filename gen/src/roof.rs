@@ -13,12 +13,12 @@ pub enum Edge { Free, Flush, Into }
 #[derive(Clone, Copy)]
 struct Leg { s0: f32, s1: f32, y0: f32, y1: f32, wall: bool }
 #[derive(Default, Clone)]
-pub struct Shape { legs: Vec<(f32, f32)>, eave: f32, hip: f32, tile: f32, steps: bool, shed: bool, dome: bool, pub terrace: bool, gable_steps: f32, dormers: usize }
+pub struct Shape { legs: Vec<(f32, f32)>, eave: f32, hip: f32, tile: f32, steps: bool, shed: bool, dome: bool, pub terrace: bool, gable_steps: f32, dormers: usize, /** cloth over poles */ sheet: bool }
 
 impl Shape {
     pub fn read(calls: &[Call]) -> Shape {
         let mut s = Shape { tile: 0.42, ..Default::default() };
-        for c in calls { let a = c.args; match c.word { "leg" => s.legs.push((a[0], a[1])), "lift" => s.legs.push((-a[0], 0.)), "eave" => s.eave = a[0], "hip" => s.hip = a[0], "tiles" => s.tile = a[0], "steps" => s.steps = true, "shed" => s.shed = true, "dome" => s.dome = true, "terrace" => s.terrace = true, "gable_steps" => s.gable_steps = a[0], "dormers" => s.dormers = a[0] as usize, _ => {} } }
+        for c in calls { let a = c.args; match c.word { "leg" => s.legs.push((a[0], a[1])), "lift" => s.legs.push((-a[0], 0.)), "eave" => s.eave = a[0], "hip" => s.hip = a[0], "tiles" => s.tile = a[0], "steps" => s.steps = true, "shed" => s.shed = true, "dome" => s.dome = true, "terrace" => s.terrace = true, "sheet" => s.sheet = true, "gable_steps" => s.gable_steps = a[0], "dormers" => s.dormers = a[0] as usize, _ => {} } }
         if s.legs.is_empty() { s.legs.push((0.6, 1.)); }
         s
     }
@@ -47,6 +47,7 @@ pub fn small(m: &mut Maker, at: Space, pen: Pen) {
 
 /// Lays a roof. Gives the height of its top.
 pub fn cover(m: &mut Maker, pen: Pen, shape: &Shape, at: Site) -> f32 {
+    if shape.sheet { let was = m.look.clone(); (m.look.roofm, m.look.roofc) = (CLOTH, was.paint); let top = cover(m, pen, &Shape { sheet: false, ..shape.clone() }, at); m.look = was; return top; }
     let pen = m.named(pen, "roof");
     if shape.terrace { return terrace(m, pen, &at); }
     if shape.dome && !shape.shed { return domes(m, pen, shape, &at); }

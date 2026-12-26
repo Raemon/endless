@@ -120,11 +120,17 @@ impl Folk {
     }
 }
 
+/// Whoever was here before anyone. They build by the same rules as all others, with leanings of their own that are the same all over a world.
+pub fn makers(world: u32, place: u32) -> Folk {
+    let habit = Habit::new(grammar::world()).bent(hash(world, 0, 7, 504)).bent(hash(world, 99, 7, 504)).bent(place).also("made"); let mut g = Rng::new(hash(world, 5, 5, 506)); let c = mul(hsv(g.f(), g.r(0.2, 0.55), g.r(0.3, 0.6)), 0.8); let light = hex([0x7fe8ff, 0xffb46b, 0xb6ff9a, 0xff8ad0, 0xfff0a0][g.n(5)]);
+    let look = Style { wall: MAKER, wallc: c, trim: mul(c, 1.25), frame: false, wood: mul(c, 0.8), roofm: MAKER, roofc: mul(c, 0.7), proud: 0.12, paint: mul(c, 1.1), second: light, lamp: light, stone: mul(c, 1.1), soil: mul(c, 0.5), turf: mul(c, 0.5), made: Some(light) }; Folk { habit, look }
+}
+
 /// What things are made of here, and in what colours.
 #[derive(Clone)]
-pub struct Style { pub wall: usize, pub wallc: V3, pub trim: V3, pub frame: bool, pub wood: V3, pub roofm: usize, pub roofc: V3, pub proud: f32, pub paint: V3, pub second: V3, pub lamp: V3, pub stone: V3, pub soil: V3 }
+pub struct Style { pub wall: usize, pub wallc: V3, pub trim: V3, pub frame: bool, pub wood: V3, pub roofm: usize, pub roofc: V3, pub proud: f32, pub paint: V3, pub second: V3, pub lamp: V3, pub stone: V3, pub soil: V3, pub turf: V3, /** the light in what the Makers made, if they made this */ pub made: Option<V3> }
 /// What a rule can ask to build with, as `@name`.
-pub const PAINTS: [&str; 24] = ["wall", "trim", "wood", "paint", "second", "roofing", "stone", "rubble", "brick", "plaster", "metal", "gold", "glass", "lamp", "ember", "cloth", "linen", "straw", "soil", "soot", "water", "leaf", "earthenware", "frame"];
+pub const PAINTS: [&str; 26] = ["wall", "trim", "wood", "paint", "second", "roofing", "stone", "rubble", "brick", "plaster", "metal", "gold", "glass", "lamp", "ember", "cloth", "linen", "straw", "soil", "soot", "water", "leaf", "earthenware", "frame", "turf", "glow"];
 impl Style {
     /// Each people has its materials and colours, which each place bends to what is lying about.
     pub fn of(h: &Habit, l: &Lie, r: &Region, seed: u32) -> Style {
@@ -136,17 +142,19 @@ impl Style {
         let (wall, wallc) = match walling { "brick" => (BRICK, clay), "rubble" => (RUBBLE, rock), "plank" => (WOOD, mul(wood, 1.25)), "stone" => (STONE, pale), "earth" => (PLASTER, lerp(r.pal[4], hsv(0.07, 0.45, 0.75), 0.35)), _ => (PLASTER, lime) };
         let (roofm, roofc) = match covering { "thatch" => (THATCH, hsv(0.11, 0.4, straw)), "slate" => (TILE, mul(lerp(rock, hex(0x5a6068), 0.6), slate)), "flags" => (STONE, mul(lerp(rock, hex(0x5a6068), 0.3), 0.9)), "shingle" => (TILE, mul(wood, 1.1)), "copper" => (METAL, hsv(0.44, 0.35, 0.45)), "earth" => (PLASTER, mul(wallc, 0.95)), "glazed" => (TILE, mul(lerp(second, clay, 0.25), 0.7)), _ => (TILE, clay) };
         let _ = l;
-        Style { wall, wallc, trim: if wall == STONE { mul(pale, 1.18) } else { lerp(pale, hex(0xd9cdb4), 0.3) }, frame: walling == "timbered", wood, roofm, roofc, proud, paint, second, lamp, stone: pale, soil: mul(r.pal[2], 0.6) }
+        Style { wall, wallc, trim: if wall == STONE { mul(pale, 1.18) } else { lerp(pale, hex(0xd9cdb4), 0.3) }, frame: walling == "timbered", wood, roofm, roofc, proud, paint, second, lamp, stone: pale, soil: mul(r.pal[2], 0.6), turf: mul(lerp(r.pal[0], r.pal[2], 0.25), 0.8), made: None }
     }
     /// Material, colour, glow, and how solid it is.
     pub fn paint(&self, k: usize, lived: bool) -> (usize, V3, f32, usize) {
         let body = |m: usize, c: V3| (m, c, 0., BODY);
+        // the Makers had one stuff for everything, and one light
+        if let Some(light) = self.made { match PAINTS[k] { "glass" | "lamp" | "glow" | "ember" => return (GLASS, light, 0.8, AIR), "soil" | "turf" | "water" | "soot" | "leaf" | "cloth" | "linen" | "straw" => {} p => return body(MAKER, mul(self.wallc, [1., 1.25, 0.8, 1.1, 0.7][p.len() % 5])) } }
         match PAINTS[k] {
             "trim" => body(CARVED, self.trim), "wood" => body(WOOD, self.wood), "paint" => body(WOOD, self.paint), "second" => body(WOOD, self.second), "roofing" => body(self.roofm, self.roofc), "stone" => body(CARVED, self.stone), "rubble" => body(RUBBLE, mul(self.stone, 0.75)),
             "brick" => body(BRICK, hex(0x8f5a42)), "plaster" => body(PLASTER, self.wallc), "metal" => body(METAL, [0.09, 0.085, 0.09]), "gold" => body(METAL, [0.3, 0.2, 0.08]), "frame" => if self.frame { body(WOOD, self.wood) } else { body(CARVED, self.trim) },
             "glass" => (GLASS, if lived { self.lamp } else { [0.02, 0.03, 0.035] }, if lived { 0.5 } else { 0. }, HAND), "lamp" => (GLASS, if lived { self.lamp } else { [0.1, 0.09, 0.07] }, if lived { 1. } else { 0. }, AIR), "ember" => (GLASS, if lived { hex(0xff6a1c) } else { [0.03; 3] }, if lived { 1. } else { 0. }, AIR),
             "cloth" => (CLOTH, self.paint, 0., AIR), "linen" => (CLOTH, [0.68, 0.62, 0.52], 0., AIR), "straw" => (THATCH, hex(0xb49a5a), 0., AIR), "leaf" => (SOIL, hex(0x5c6b38), 0., AIR), "earthenware" => (PLASTER, hex(0x9a5a3a), 0., AIR),
-            "soil" => (SOIL, [0.12, 0.09, 0.06], 0., SMOOTH), "soot" => (SOIL, [0.022, 0.02, 0.018], 0., AIR), "water" => (GLASS, [0.03, 0.09, 0.1], 0., AIR), _ => body(self.wall, self.wallc),
+            "soil" => (SOIL, [0.12, 0.09, 0.06], 0., SMOOTH), "turf" => body(SOIL, self.turf), "glow" => (GLASS, self.lamp, 0.7, AIR), "soot" => (SOIL, [0.022, 0.02, 0.018], 0., AIR), "water" => (GLASS, [0.03, 0.09, 0.1], 0., AIR), _ => body(self.wall, self.wallc),
         }
     }
 }

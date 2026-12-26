@@ -27,9 +27,6 @@ pub fn place(w: &mut World, i: i32, j: i32) -> String {
     match s.kind { Kind::Empty => String::new(), Kind::Town => d.story.town.clone(), _ => Tongue::of(w.seed, d.story.people).name(&mut Rng::new(s.seed ^ 0x4A3E)) }
 }
 
-/// How many sides everything the Makers made has, in one world.
-pub fn makers_fold(world: u32) -> usize { 3 + Rng::new(hash(world, 5, 5, 506)).n(5) }
-
 /// Where something is to be carried.
 pub fn errand(w: &mut World, i: i32, j: i32, seed: u32, turn: usize) -> Option<String> {
     let mut g = Rng::new(seed ^ 0xE44A); let mut all = vec![];

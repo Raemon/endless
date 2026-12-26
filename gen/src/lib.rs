@@ -1,5 +1,5 @@
 //! The generator. Everything in the world comes from here as plain buffers; the page only draws it.
-pub mod creatures; pub mod fauna; pub mod flora; pub mod grammar; pub mod grow; pub mod house; pub mod kit; pub mod laws; pub mod mesh; pub mod mill; pub mod noise; pub mod outdoors; pub mod people; pub mod plan; pub mod puzzle; pub mod roof; pub mod room; pub mod sites; pub mod tex; pub mod town; pub mod words; pub mod works; pub mod world;
+pub mod creatures; pub mod fauna; pub mod flora; pub mod grammar; pub mod grow; pub mod house; pub mod kit; pub mod laws; pub mod mesh; pub mod mill; pub mod noise; pub mod outdoors; pub mod people; pub mod places; pub mod plan; pub mod puzzle; pub mod roof; pub mod room; pub mod sites; pub mod tex; pub mod town; pub mod tricks; pub mod words; pub mod world;
 use mesh::{lerp, norm};
 use noise::*;
 use std::fmt::Write;

@@ -29,6 +29,7 @@ impl Ground {
         for k in 0..nx * nz { let p = g.spot(k); g.shut[k] = p[0] < r[0] + BODY || p[0] > r[2] - BODY || p[1] < r[1] + BODY || p[1] > r[3] - BODY; }
         g
     }
+    pub fn holds(&self, r: &Rect) -> bool { r[0] > self.r[0] - 0.01 && r[1] > self.r[1] - 0.01 && r[2] < self.r[2] + 0.01 && r[3] < self.r[3] + 0.01 }
     fn spot(&self, k: usize) -> Spot { [self.r[0] + (k % self.nx) as f32 * self.step + self.step / 2., self.r[1] + (k / self.nx) as f32 * self.step + self.step / 2.] }
     fn cell(&self, p: Spot) -> usize { let f = |v: f32, n: usize| (v / self.step).clamp(0., n as f32 - 0.5) as usize; f(p[1] - self.r[1], self.nz) * self.nx + f(p[0] - self.r[0], self.nx) }
     /// Stands something here.

@@ -11,13 +11,17 @@
 #   up { }  deep { }              the same from the ground up, and from the back to the front.
 #   bays 2 a   rows 2 a  ranks 2 a   as many as fit, each about that size, tagged first, last, middle and odd.
 #   out 0.1 a   in 0.1 a          stands out in front of the space, or takes only the front of it.
-#   wide high top thin trim grow  the space made that wide (in its middle), high, high from the top, deep, smaller or larger all round.
+#   wide high top thin trim grow  the space made that wide (in its middle), high, high from the top, deep, smaller all round seen from the front, larger all round seen from above.
 #   sides flanks ends corners     on all four sides, on all but the back, at both ends, at the four corners.
 #   turned mirrored askew tone    faces the other way, both ways, at an angle, a shade lighter or darker.
 #   maybe 0.3 a   clear a         sometimes; only where nothing else has claimed the wall.
 #   by_wall 1 2 0.5 a             finds a place in a room for something so wide, high and deep. Also in_corner, in_middle, anywhere.
 #   soft a   grip a               not solid; only for hands.
 #   @wood  +low                   made of; tagged. Both hold for the rest of the { } they stand in.
+#   about 0.6 a   fold 7 a        all round the middle: in pieces each about so long, or in so many. The front of each is on the rim. `swing` turns one further round.
+#   after a   until a             not there until the place's secret is done, or only until then.
+#   name by nobody = ...          goes by the numbers written here, whoever is building.
+#   find  workings                asks for something to be found here, or for a puzzle out of doors.
 #   block drum brace arch ring flight roof hole    what is drawn in the end. `stain` is a block that leaves windows and doors free.
 
 # How far each level bends every choice in this file, and what part of every range it keeps. Those below bend what is left.
@@ -147,10 +151,13 @@ domed_hall: deep { ~ back_yard, 7..9 across { ~ -, 7..9 +domed core, ~ - }, 1.8.
 hall_of_courts: deep { 5..6 core, ~ courtyard, 2.2 across { ~ gallery, 2.2 courtyard, ~ gallery } }
 bell_tower: +tower +bell body
 
-farmstead by building:
+farmstead: { grow 3.4 field_wall farm_ground }
+farm_ground by building:
     deep { 9..11 across { 9..12 +home plot, ~ green, 8..11 +barn plot }, ~ square, 6..8 green }
   | deep { 9..12 across { 8..11 +barn plot, ~ 1 +home plot }, ~ across { ~ square, 8..11 +barn plot }, 5..8 green }
   | across { 9..11 deep { ~ +home plot, ~ green }, ~ square, 9..11 deep { ~ green, ~ +barn plot } }
+  | across { 9..11 deep { ~ +home plot, 7..8 +barn plot }, ~ 0.6 square, 12..14 deep { 11..13 +heaped plot, ~ green } }
+  | deep { 10..12 across { 11..13 +heaped plot, ~ green }, ~ 0.7 square, 9..11 across { ~ +home plot, 1..2 -, ~ +barn plot } }
 old_holding by building: across { ~ plot, 2..4 square, ~ deep { ~ plot, 3..6 square } } | deep { ~ plot, 5..8 square } | across { ~ plot, 5..8 square, ~ - }
 farmhouse: 3 street_house | 2 ?wide>6.5 ell_house | 1 ?wide>9 aisled_house | 2 gallery_house | 1 tower_house | 2 ?dry ?wide>7 court_house
 barn: 2 deep { ~ back_yard, 6..8 +main body } | 1 ?wide>9 deep { ~ back_yard, 6.5..8.5 across { 2.8..3.2 lean_to, ~ +main body } } | 1 across { ~ +main body, 2.8..3.6 lean_to }
@@ -164,11 +171,11 @@ curtain: +stout +wing body
 
 # ---------------------------------------------------------------- a building's bones
 
-floors = ?lean 1 | ?porch 1 | ?barn 1 | ?tall ?stout 4..6 | ?tall ?!stout 3..4 | ?keep_house 3 | 1* ?tower 3 | 1* ?tower 4 | ?hall ?!tower 1 | 3* ?wing 1 | 2* ?wing 2 | 4* ?!wing 1 | 5* ?!wing 2 | 3* ?!wing 3 | 2* ?!wing ?rich 3
+floors = ?buried 1 | ?!buried ?lean 1 | ?porch 1 | ?barn 1 | ?tall ?stout 4..6 | ?tall ?!stout 3..4 | ?keep_house 3 | 1* ?tower 3 | 1* ?tower 4 | ?hall ?!tower 1 | 3* ?wing 1 | 2* ?wing 2 | 4* ?!wing 1 | 5* ?!wing 2 | 3* ?!wing 3 | 2* ?!wing ?rich 3
 storey by building = ?hall ?ground 3.6..4.8 | ?barn 3.2..3.9 | ?stout 2.9..3.4 | ?ground 2.7..3.4 | 2.55..3.1
-thick by building = ?stout 0.55 | ?lived 0.3..0.42 | 0.34..0.44
+thick by building = ?buried 0.5 | ?!buried ?stout 0.55 | ?lived 0.3..0.42 | 0.34..0.44
 raise by town = 4* 0.12 | 1* 0.35..0.7 | 2* ?wet 0.4..0.9 | 1* ?harbour 0.4..0.8
-hearths = ?barn 0 | ?stout 0 | ?store 0 | ?hall 0 | 4* 1 | 1* 0
+hearths = ?buried 0 | ?barn 0 | ?stout 0 | ?store 0 | ?hall 0 | 4* 1 | 1* 0
 inside:
     ?lean room | ?tall room | ?tower room | ?hall room | ?barn room
   | 3 ?!tall ?wide>7.4 across { ~ 0.8..1.3 inside, ~ inside } | 3 ?!tall ?deep>7.4 deep { ~ 0.8..1.3 inside, ~ inside }
@@ -177,7 +184,8 @@ inside:
 # ---------------------------------------------------------------- roofs
 
 roofing:
-    ?small ?joined lean_roof | ?small little_roof | ?lean lean_roof | ?porch porch_roof | ?stout stout_roof
+    ?buried { terrace } | ?small ?tent tent_roof
+  | ?small ?!tent ?joined lean_roof | ?small ?!tent ?!joined little_roof | ?!buried ?lean lean_roof | ?porch porch_roof | ?!buried ?stout stout_roof
   | ?domed ?!stout dome_roof | 3 ?tower ?!stout tower_roof | 1 ?tower ?!stout ?!lean flat_roof
   | ?barn barn_roof | ?hall ?!tower ?!domed ?!lean hall_roof | ?!tower ?!hall ?!barn ?!lean ?!porch ?!small ?!stout ?!domed main_roof
 main_roof by people:
@@ -204,6 +212,7 @@ porch_roof: 3 { shed eave 0.2..0.4 tiles 0.4 leg 0.25..0.45 1 } | 3 ?dry { terra
 lean_roof: { shed eave 0.15..0.35 tiles 0.4 leg 0.35..0.6 1 }
 little_roof: 3 { gables eave 0.15..0.3 tiles 0.4 leg pitch 1 } | 2 { eave 0.2..0.35 tiles 0.4 hip 1 leg 0.5..0.9 1 }
 stout_roof: ?lean lean_roof | ?porch lean_roof | ?wing { terrace } | { terrace }
+tent_roof: { gables sheet tiles 0.5 eave 0.1 leg 1.2..1.7 1 }
 dormer_roof: { eave 0.12 tiles 0.4 leg 0.7..1 1 }
 
 gables: 1 +gables - | 1 -
@@ -231,7 +240,8 @@ attic_window: { out 0.05 frame_four trim 0.08 out 0.02 @glass block }
 dormer_face: trim 0.14 { out 0.03 @glass block out 0.05 @frame across { ~ -, 0.05 block, ~ - } }
 
 parapet by people:
-    3 { high 0.55 @wall block merlons }
+    ?buried -
+  | 3 { high 0.55 @wall block merlons }
   | 3 { high parapet_high @wall block up { parapet_high -, 0.1 grow 0.05 @trim block } }
   | 2 { high 0.35 @wall block up { 0.35 -, 0.45 bays 0.4 wide 40% thin 0.14 @trim block, 0.1 grow 0.04 @trim block } }
   | 2 { high 0.5 @wall block pinnacles }
@@ -242,7 +252,7 @@ pinnacles: bays 2.4 across { 0.3 up { 0.5 -, 0.3 @wall block, 0.25 grow -0.06 @t
 # ---------------------------------------------------------------- the outside of a building
 
 bay by building = 1.9..3
-storey_face: { marks timbers openings string_course }
+storey_face: ?buried - | ?!buried { marks timbers openings string_course }
 marks: ?stained ?ground high 1.2..1.35 out 0.006 @soil soft stain | ?!stained -
 string_course by people: ?attic - | 2 - | 3 ?!attic top 0.16 out 0.11 @frame block | 2 ?!attic top 0.24..0.36 out 0.14 @trim moulding | 1 ?!attic ?rich top 0.3 { out 0.06 @trim block bays 0.8 wide 45% out 0.13 @trim block }
 moulding by town:
@@ -311,24 +321,24 @@ motif by people:
   | 2 ?wide>0.24 ?high>0.1 { up { 12% block, ~ ends 12% block, 12% block } trim 28% motif }
   | 1 ?wide>0.24 ?high>0.1 up { ~ across { ~ -, ~ motif, ~ - }, ~ across { ~ motif, ~ motif, ~ motif }, ~ across { ~ -, ~ motif, ~ - } }
 
-foot by people: 3 out 0.07 @trim block | 2 up { ~ out 0.12 @rubble block } | 1 -
+foot by people: ?buried - | 3 ?!buried out 0.07 @trim block | 2 ?!buried up { ~ out 0.12 @rubble block } | 1 ?!buried -
 dress:
-    { cornice } | 2 ?front ?!party { cornice pilasters } | 2 ?hall { cornice buttresses } | 2 ?stony { cornice buttresses } | 1 cornice
+    ?buried - | 1 { cornice } | 2 ?front ?!party { cornice pilasters } | 2 ?hall { cornice buttresses } | 2 ?stony { cornice buttresses } | 1 cornice
 cornice by people: ?!attic - | 3 ?attic top 0.2 out 0.13 @frame block | 3 ?attic top 0.28..0.45 out 0.16..0.24 @trim moulding | 2 ?attic top 0.3 { top 0.12 out 0.2 @frame block bays 0.8 wide 0.16 out 0.18 @frame block } | 1 ?attic -
 pilasters: bays bay { ?!first across { 0.05 -, 0.22 clear pilaster, ~ - } | - }
 pilaster by people: up { 0.3 grow 0.04 out 0.12 @trim block, ~ out 0.09 @trim block, 0.25 grow 0.05 out 0.13 @trim block } | { out 0.1 @trim rows 0.8 { block } } | out 0.08 @paint block
 buttresses: bays bay { ?!first across { 0 -, 0.4 clear buttress, ~ - } | - }
 buttress: up { 45% out 0.6 @trim block, 25% out 0.42 @trim block, 15% out 0.25 @trim block, ~ - }
 corner by people:
-    4 rows 0.6 quoin | 2 - | 2 grow 0.06 { across { ~ -, 0.34 deep { ~ -, 0.34 @frame block } } } | 1 across { ~ -, 0.3 deep { ~ -, 0.3 grow 0.09 @trim rows 0.9 up { ~ block, 0.12 grow 0.04 block } } }
+    ?buried - | 4 rows 0.6 quoin | 2 - | 2 grow 0.06 { across { ~ -, 0.34 deep { ~ -, 0.34 @frame block } } } | 1 across { ~ -, 0.3 deep { ~ -, 0.3 grow 0.09 @trim rows 0.9 up { ~ block, 0.12 grow 0.04 block } } }
 quoin: ?odd deep { ~ -, 0.28 grow 0.02..0.04 @trim block } | ?!odd across { ~ -, 0.28 grow 0.1..0.13 @trim block }
 
-doorway: { door_way door_leaf door_frame hood }
+doorway: ?gated ?hidden up { 2.15 hole, ~ - } | ?gated ?!hidden { door_way door_frame } | ?!gated { door_way door_leaf door_frame hood }
 door_way: up { 2.12 hole, 0..0.45 { hole in thick @wall arch 2 2 }, ~ - } | up { 2.15 hole, ~ - }
 door_leaf: in 1.15 deep { 0.8 across { 0.05 up { 2.05 @paint soft block, ~ - }, ~ - }, ~ - }
 door_frame by people: 3 high 2.3 grow 0.02 out 0.09 @frame up { ~ ends 0.12 block, 0.18 block } | 2 { high 2.45 grow 0.12 out 0.12 @trim { ends 0.18 block } up { 2.45 -, 0.3 grow 0.2 out 0.2 @trim moulding, ~ - } } | 2 ?rich { high 2.4 grow 0.15 out 0.14 @trim ends 0.2 up { 0.2 grow 0.04 block, ~ block, 0.16 grow 0.05 block } up { 2.4 -, 0.22 grow 0.28 out 0.24 @trim block, 0.3 grow 0.05 out 0.16 @trim block, 0.2 wide 60% out 0.14 @trim block, ~ - } }
 hood: 3 - | 1 ?!hall up { 2.45 -, 0.03 grow 0.3 out 0.8 +joined roof, ~ - } | 1 up { 2.45 -, 0.4 wide 0.5 out 0.1 emblem, ~ - }
-inner_doorway: { up { 2.1 hole, ~ - } high 2.18 grow 0 mirrored out 0.03 @frame up { ~ ends 0.08 block, 0.1 block } }
+inner_doorway: ?hidden up { 2.15 hole, ~ - } | ?!hidden { up { 2.1 hole, ~ - } high 2.18 grow 0 mirrored out 0.03 @frame up { ~ ends 0.08 block, 0.1 block } }
 
 colonnade by people:
     3 { top 0.2 @frame block bays post_gap across { 0.2 clear post, ~ - } across { ~ -, 0.2 clear post } }
@@ -387,7 +397,7 @@ assembly: { in_middle 82% 2.6 80% assembly_floor }
 assembly_floor: up { ~ deep { 1.6 dais, 1.3 -, ~ across { ~ ranks 1.15 deep { ~ -, 0.38 up { 0.5 bench, ~ - } }, 1.3 -, ~ ranks 1.15 deep { ~ -, 0.38 up { 0.5 bench, ~ - } } } } }
 dais: { high 0.2 @stone block wide 1.2 up { 0.2 -, 0.95 table, 0.02 -, 0.34 wide 0.14 thin 0.14 lantern, ~ - } ends 0.5 thin 0.03 @cloth block }
 stalls_for_beasts: { by_wall 1.4 1.2 1.6 pen by_wall 1.4 1.2 1.6 pen by_wall 1.4 1.2 1.6 pen in_corner 1.7 1.3 1.6 @straw up { ~ block, ~ grow -0.2 block } leave_bag }
-leave_bag: ?lived - | ?!lived maybe 0.12 anywhere 0.5 0.4 0.5 bag
+leave_bag: ?lived - | ?!lived maybe 0.1 anywhere 0.5 0.4 0.5 bag
 
 dining: 2 in_middle 1.6 0.8 2 table_set | 2 anywhere 1.5 0.8 1.8 table_set | 1 anywhere 1.3 0.8 1.3 round_set
 table_set: deep { 0.4 up { 0.48 bench, ~ - }, 0.12 -, ~ laid_table, 0.12 -, 0.4 up { 0.48 bench, ~ - } }
@@ -461,13 +471,223 @@ shrine_post by people: up { 0.2 grow 0.08 block, ~ block, 0.2 grow 0.08 block } 
 rampart_top: { deep { ~ -, 0.4 { high 0.35 @rubble block bays 1.8 across { ~ up { 0.35 -, 0.65 @rubble block, ~ - }, ~ 0.8 - } } } }
 gate_post: up { ~ @rubble block, 0.25 grow 0.12 @trim block, 0.35 grow -0.25 @rubble block, 0.15 grow -0.15 @trim block }
 
-great_work = 3* ?!shore terraces | 3* ?!shore theatre | 3* ?!shore arches | 2* ?!shore keep | 2* ?!shore signal_tower | ?shore lighthouse
-terraces: { @wall ziggurat }
-tier_high by town = 2.4..3.1
-ziggurat: ?wide<11 crown | 1 ?wide>11 up { tier_high { up { ~ block, 0.28 grow 0.12 @trim grip block } bays 5 { ?!first across { 0 -, 0.7 out 0.35 grip block, ~ - } | - } wide 3.2 out 2.2 @trim flight }, ~ grow -2.35 ziggurat }
-crown: { up { 3.2 { corners 0.6 { @trim shrine_post } wide 0.5 thin 0.5 high 0.05 prize }, 0.02 +hall +domed roof } }
-theatre: { deep { 9 high 4.2 @stone flight, ~ across { 9 rightward high 4.2 @stone flight, ~ bays 1.6 ranks 1.7 maybe 0.7 paver, 9 leftward high 4.2 @stone flight }, 7 stage } }
-stage: deep { ~ wide 16 up { 1.1 @stone block, ~ { deep { 0.7 high 4.6 bays 2.6 { across { 0.6 @trim shrine_post, ~ - } maybe 0.7 up { ~ -, 0.5 @trim block } }, ~ - } wide 0.5 thin 0.5 high 0.05 prize } }, 1.2 wide 4 high 1.1 @stone flight }
-arches: thin 2.2 high 9..13 up { ~ bays 9.7 arch_bay, 0.45 @stone grow 0.1 block, 0.7 { deep { 0.4 @stone block, ~ high 0.2 @water block, 0.4 @stone block } wide 9 across { 0.4 thin 0.4 prize, ~ - } } }
+
+# ---------------------------------------------------------------- secrets: what is shut, what opens it, what is behind. Each is chosen without regard to the others
+
+# how many things are shut off at a place, and how many quiet ways there are through a town's wall
+secrets by nobody = ?town 2..3.4 | ?farm 0..1.2 | ?ruin 0.3..1.4 | ?mining 0..1.2 | ?dead 0.6..1.4 | 3* ?!town ?!farm ?!ruin ?!mining ?!dead 1 | 2* ?!town ?!farm ?!ruin ?!mining ?!dead 2
+posterns by nobody = 1..3
+second_ways by nobody = 3* 0 | 2* 1
+back_doors by nobody = ?gated 0 | 3* 0 | 2* 1
+crowned by nobody = 1* 0 | 1* 1
+
+# indoors, or against a wall; and where there is ground to spare
+trick by nobody = 3* wheels | 3* figure | 3* bells | 3* tally | 3* scales | 2* push
+bench_trick by nobody = ?mill flow | 3* ?!mill mirrors | 3* ?!mill shade | 3* ?!mill rings | 2* ?!mill flow | 1* ?!mill wheels | 1* ?!mill figure | 1* ?!mill bells | 1* ?!mill tally | 1* ?!mill scales
+outcome by nobody = 4* gift | 3* bag | 4* way_out | 4* home | 3* view | 3* errand | 3* water | 3* lamps | 3* spring | 3* looted | 4* history
+loose_trick by nobody = 5* open | 3* cairn | 2* slab | 3* earth
+loose_outcome by nobody = 4* gift | 3* bag | 3* view | 3* errand | 2* water | 2* lamps | 3* spring | 3* looted | 3* history
+# far enough from home that one has learned what to expect
+breaks by nobody = 26* none | 1* made | 1* giant | 1* undone
+wear by building = 0..1.1
+
+# what lies in the last room
+found_gift: 3 in_middle 0.9 1.6 0.9 plinth_with { prize } | 1 by_wall 1.2 1.6 0.6 { chest_open up { 0.45 -, ~ prize } } | 1 { by_wall 1.4 1.7 0.5 { shelf in 0.1 - } anywhere 0.5 1.3 0.5 up { 0.02 -, ~ prize } }
+found_bag: by_wall 1.1 1 0.6 { chest up { 82% -, ~ bag } } | anywhere 0.6 0.4 0.6 bag | { in_middle 1.5 0.8 0.8 { goods_table up { 98% -, ~ wide 0.4 bag } } }
+found_way_out: { maybe 0.6 by_wall 1.4 0.5 0.4 bench maybe 0.5 by_wall 0.8 0.7 0.8 crate sconce }
+found_home: { in_corner 1.05 0.7 2 bed by_wall 1.5 0.9 0.6 goods_table anywhere 0.7 1.8 0.7 someone night_light by_wall 0.8 0.7 0.7 { stool rest } maybe 0.5 by_wall 1.2 1.9 0.35 shelf }
+found_view: in_middle 1.4 1.7 1.4 spyglass | by_wall 1.4 1.7 1.2 spyglass | anywhere 1.4 1.7 1.4 spyglass
+found_errand: { by_wall 1.5 0.9 0.7 { table up { 98% -, ~ wide 0.6 parcel } } maybe 0.6 anywhere 0.6 1.8 0.6 someone maybe 0.6 by_wall 0.8 0.7 0.8 crate } | { anywhere 0.8 0.6 0.8 parcel by_wall 1 1.1 0.9 crates }
+found_water: in_middle 2 1.4 2 fill_basin | by_wall 2 1.6 1.2 { fill_basin deep { 0.2 up { 1.4 @trim block, ~ - }, ~ - } } | anywhere 1.5 1 1.5 fill_basin
+found_lamps: { lamp_wakes lamp_wakes lamp_wakes in_middle 0.8 1.6 0.8 { works_stem up { 1.1 -, 0.4 after +lived lantern, ~ - } } }
+found_spring: { in_middle 1.8 0.6 1.8 { little_basin rest } maybe 0.6 by_wall 1.4 0.5 0.4 bench } | { by_wall 1.8 0.6 1.4 { little_basin rest } maybe 0.6 by_wall 1.4 0.5 0.4 bench }
+found_looted: { in_middle 0.9 0.9 0.9 plinth anywhere 1.1 0.5 1.1 broken anywhere 1.1 0.5 1.1 broken maybe 0.5 by_wall 1 0.8 0.55 chest_open } | { by_wall 1 0.8 0.55 chest_open anywhere 1.1 0.5 1.1 broken anywhere 0.6 0.4 0.6 broken }
+found_history:
+    { in_corner 1.05 0.7 2 bed by_wall 1.05 0.7 2 bed by_wall 1.05 0.7 2 bed by_wall 1.05 0.7 2 bed tally_wall }
+  | { by_wall 0.9 1.2 2 grave by_wall 0.9 1.2 2 grave in_middle 1.2 0.9 2.2 tomb_chest }
+  | { in_middle 1.6 0.8 2.6 long_table by_wall 1.2 1.9 0.35 shelf tally_wall }
+  | { study tally_wall } | { loom_room } | { by_wall 2.2 2 0.2 trim 0.1 emblem by_wall 1.4 2 0.35 +full shelf in_middle 1.8 1.1 1 grow -0.08 altar }
+tally_wall: by_wall 1.4 1.8 0.06 up { 0.7 -, ~ bays 0.1 rows 0.32 maybe 0.8 wide 25% high 75% @soot soft block }
+long_table: deep { 0.4 up { 0.48 bench, ~ - }, 0.12 -, ~ { table up { 98% -, ~ bays 0.5 ranks 0.8 maybe 0.7 wide 0.18 thin 0.18 high 0.1 @earthenware soft drum } }, 0.12 -, 0.4 up { 0.48 bench, ~ - } }
+tomb_chest: { high 0.14 grow 0.06 @stone block up { 0.14 -, 70% { @trim block sides out 0.03 bays 0.6 trim 0.08 emblem }, ~ grow 0.08 @trim tone 0.9 block } }
+chest_open: { chest_box deep { 0.1 up { 60% -, ~ @wood block }, ~ - } }
+chest_box: @wood high 55% { sides { in 0.05 block } high 0.05 block }
+broken: @wood { askew -0.6..0.6 wide 70% high 0.06 block askew 0.3..1.2 thin 20% high 0.1 block across { 45% askew -0.3..0.3 high 70% thin 0.05 block, ~ - } }
+lamp_wakes: by_wall 0.3 1.95 0.24 up { ~ -, 0.05 across { ~ -, 0.1 @metal soft block, ~ - }, 0.32 wide 0.15 after +lived lantern }
+fill_basin: { high 55..75% sides { in 0.22 { @trim block top 0.08 out 0.05 @trim block } } up { 30% -, ~ grow -0.2 after high 0.08 @water block } }
+spyglass:
+    { corners 0.08 { high 60% @wood block } up { 58% grow -0.4 -, 0.08 grow -0.25 @metal block, ~ { thin 0.2 @gold brace 1 0.09 wide 0.4 thin 0.4 view } } }
+  | { wide 0.3 thin 0.3 high 70% @trim shrine_post up { 70% -, 0.2 across { ~ -, 95% thin 0.18 @metal block, ~ - }, ~ wide 0.4 thin 0.4 view } }
+  | { ends 0.14 thin 0.14 high 85% @wood block up { 72% -, 0.24 thin 0.24 @gold block, ~ - } up { 60% -, ~ wide 0.3 thin 0.3 view } }
+plinth by building: up { 15% grow 0.04 @trim block, ~ grow -0.1 @trim block, 12% grow 0.02 @trim block } | up { 25% @stone block, ~ grow -0.12 { @stone block sides out 0.02 trim 0.06 emblem }, 10% @trim block } | up { ~ grow -0.06 @trim drum, 14% @trim block }
+plinth_with: { high 0.85 plinth up { 0.85 -, ~ prize } }
+
+# what lies out of doors, sometimes with something over it
+lies_gift: 1 up { 30..60% plinth, ~ prize } | 1 prize
+lies_bag: 1 bag | 1 { high 45% chest_box bag }
+lies_view: { wide 0.9 thin 0.9 up { 1.6 spyglass, ~ - } }
+lies_errand: { high 0.1 @wood block parcel }
+lies_water: fill_basin
+lies_lamps: { works_stem up { 85% -, 0.4 wide 0.3 thin 0.3 after +lived lantern, ~ - } }
+lies_spring: { high 0.5 little_basin rest }
+lies_looted: broken | { chest_open broken } | plinth
+lies_history: { deep { 0.2 up { ~ headstone, ~ - }, ~ - } high 0.1 trim 0.1 @soil block } | wide 0.8 thin 0.8 altar | { logs_seat high 0.12 wide 0.8 thin 0.8 @soot soft block }
+logs_seat: deep { 0.3 high 0.35 @wood block, ~ -, 0.3 high 0.35 @wood block }
+
+# ---------------------------------------------------------------- what puzzles stand on
+
+works_back by building:
+    3 { @trim block out 0.03 { top 0.16 @frame block high 0.14 @frame block } }
+  | 2 { @wall block ends 0.1 out 0.06 @trim block top 0.14 grow 0.05 out 0.05 @trim moulding }
+  | 2 { trim 0.05 @wood block out 0.05 @metal { up { 0.3 -, 0.06 block, ~ -, 0.06 block, 0.2 - } } }
+  | 1 { @stone rows 0.5 { ?odd grow 0.02 block | block } }
+clue_stone by building: 3 { @stone block out 0.02 top 0.12 @trim block } | 2 { trim 0.02 @trim block } | 1 { @wood block out 0.02 { top 0.08 @frame block high 0.08 @frame block } }
+bell_frame by building: { ends 0.14 @frame block top 0.16 @frame block } | @wood { ends 0.12 thin 0.3 block top 0.14 thin 0.2 block across { 0.5 up { ~ -, 0.5 brace -1 0.04, 0.14 - }, ~ -, 0.5 up { ~ -, 0.5 brace 1 0.04, 0.14 - } } } | { ends 0.24 @trim shrine_post top 0.18 @trim block }
+balance_frame by building:
+    { across { ~ -, 0.2 deep { 0.42 { up { 1.85 @frame block, ~ - } }, ~ - }, ~ - } deep { 0.6 -, 0.34 high 0.5 { @stone block } } }
+  | { across { ~ -, 0.16 deep { 0.14 { up { 2.1 @wood block, ~ - } }, ~ - }, ~ - } deep { 0.6 -, 0.34 up { 0.4 -, 0.1 @wood block, ~ - } } deep { 0.6 -, 0.34 high 0.4 ends 0.1 @wood block } }
+works_post by building: up { 20% grow 0.04 @trim block, ~ @trim block, 12% grow 0.05 @trim block } | { @stone block } | up { ~ @trim drum, 14% grow 0.03 @trim block } | rows 0.3 { ?odd grow 0.03 @stone block | @stone block }
+works_stem by building: wide 0.2 thin 0.2 high 80% @trim block | wide 0.12 thin 0.12 high 80% @metal block | wide 0.26 thin 0.26 high 80% @wood drum
+works_floor by building: 2 bays 1.9 ranks 1.9 paver | 1 bays 1.2 ranks 1.2 { ?odd paver_dark | paver } | 1 { high 0.03 @stone block ranks 3 maybe 0.8 paver } | 1 bays 3 ranks 1.4 paver_dark
+gnomon by building: up { 12% grow 0.2 @trim block, ~ @trim block, 8% grow -0.12 @gold block } | up { ~ grow -0.06 @trim drum, 10% grow -0.2 block } | { rows 0.5 { ?odd grow -0.04 @stone block | grow 0.02 @stone block } }
+sun_stone by building: { @trim drum } | { @stone block grow 0.2 high 40% @trim block }
+channel_wide by building = 0.7..1.1
+channel_drop by building = 0.34..0.55
+wheel_big by building = 1..1.5
+trestle by building: @wood { corners 0.1 block top 0.1 block } | { wide 0.34 thin 0.34 @stone block top 0.16 @stone block } | rows 0.5 { ?odd grow -0.06 @rubble block | @rubble block }
+spring_head by building:
+    { up { ~ grow -0.2 @stone block, 0.3 sides { in 0.3 @trim block } } up { ~ -, 0.18 grow -0.4 @water block, 0.1 - } }
+  | { corners 0.4 @trim shrine_post up { ~ -, 0.5 grow 0.05 sides { in 0.25 @trim block } } up { ~ -, 0.2 grow -0.2 @water block, 0.12 - } up { ~ -, 0.2 grow -0.02 @stone block, 0.4 - } }
+  | { up { ~ rows 0.5 { ?odd grow -0.12 @rubble block | @rubble block }, 0.3 sides { in 0.35 @rubble block } } up { ~ -, 0.18 grow -0.4 @water block, 0.1 - } }
+
+# ---------------------------------------------------------------- places out in the country
+
+# What a place was made for (?vault ?sky ?holy ?great ?relic ?mill) only leans on what stands there.
+place:
+    ?mill water_works
+  | 3 ?!mill mound_alone | 3 ?!mill mound_and_ground | 3 ?!mill tower_and_ground | 2 ?!mill hall_and_ground | 3 ?!mill ?wide<30 walled_ground | 2 ?!mill ?wide>30 grow -6 walled_ground | 2 ?!mill amphitheatre | 3 ?!mill standing_ring | 3 ?!mill causeway
+  | 2 ?!mill pillared_house | 4 ?!mill ?wide>30 grand_axis | 3 ?!mill ?wide>30 stronghold | 8 ?made ?!mill spires | 1 ?!mill farm_ground
+water_works by building: across { 9..10 deep { ~ -, 9..11 +pair plot, ~ - }, 1.6 square, ~ workings } | across { ~ workings, 1.6 square, 9..10 deep { ~ 0.5 green, 9..11 +pair plot, ~ - } }
+mound_alone: deep { ~ +heaped plot, 5..7 across { ~ stray, 5 square, ~ stray } }
+mound_and_ground: deep { ~ +heaped plot, 2.4 square, 9..11 across { ~ stray, 10..12 workings, ~ stray } }
+tower_and_ground: deep { ~ 0.4 -, 7..9 across { ~ stray, 7..9 +high plot, ~ stray }, 2.4 square, 9..11 across { ~ stray, 10..12 workings, ~ stray }, ~ 0.4 - } | across { ~ workings, 2.4 square, 7..9 deep { ~ stray, 7..9 +high plot, ~ stray } }
+hall_and_ground: deep { 10..13 across { ~ stray, 10..14 +hallish plot, ~ stray }, 2.4 square, ~ across { ~ avenue, ~ 1.6 { 2 workings | - }, ~ avenue } }
+walled_ground: deep { ~ +walled plot, 2.4 square } | { grow -1 deep { ~ +walled plot, 3 square } }
+pillared_house: deep { ~ 0.4 -, 9..12 across { ~ stray, 8..11 high 3.4..5.5 shrine, ~ stray }, 3 across { ~ -, 3 spring_or_find, ~ - }, ~ stray }
+spring_or_find: 1 { spring high 0.5 rest } | 1 wide 1.2 thin 1.2 high 1 find
+stray: 3 - | 2 green | 1 ?wide>2 ?deep>2 wide 1.2 thin 1.2 high 1 find | 1 ?wide>3 ?deep>3 fallen_stones
+fallen_stones: bays 2.4 ranks 2.4 maybe 0.4 grow -0.6..-0.3 high 0.3..1.1 @stone block
+
+avenue: ranks 3.4 mirrored across { 0.6 deep { 0.6 { shrine_post_or_lamp }, ~ - }, ~ - }
+shrine_post_or_lamp by building: high 2.4..3.4 @trim shrine_post | high 1.6 { works_stem up { 80% -, ~ wide 0.3 thin 0.3 after +lived lantern } } | high 1.2..1.8 @stone rows 0.5 { ?odd grow 0.04 block | block }
+
+amphitheatre: { deep { 23% high 10.5% of wide rows_of_seats, ~ across { 23% rightward high 10.5% of wide rows_of_seats, ~ deep { ~ workings, 0.6 - }, 23% leftward high 10.5% of wide rows_of_seats }, 18% stage } }
+rows_of_seats: @stone flight
+stage: deep { ~ across { 23% -, ~ { up { 1.1 @stone block, ~ { deep { 0.7 high 4.6 bays 2.6 { across { 0.6 @trim shrine_post, ~ - } maybe 0.7 up { ~ -, 0.5 @trim block } }, ~ - } wide 1.2 thin 1.2 high 1 find } } }, 23% - }, 1.2 wide 4 high 1.1 @stone flight }
+
+ring_many by building = 5..11.9
+ring_tall by building = 1.8..5
+standing_ring: { grow -1 fold ring_many standing_stone  ring_heart }
+standing_stone by building: { in 0.5..0.9 wide 0.8..1.9 high ring_tall { @stone block holds } } | { in 0.7 { ends 0.7 high ring_tall @stone block up { ring_tall -, 0.6 @stone block, ~ - } } } | in 0.6 wide 0.6 high ring_tall @trim shrine_post | { in 0.8 wide 40% high 40..100% of high up { ring_tall @stone rows 0.8 { ?odd grow -0.05 block | block }, ~ - } }
+ring_heart: 3 grow -26% deep { 24% -, ~ workings, 24% - } | 1 grow -40% deep { 40% -, ~ wide 1.2 high 1 find, 40% - } | 2 ?wide<30 deep { 32% -, ~ across { ~ -, 40% altar_ground, ~ - }, 32% - }
+altar_ground: high 2 { high 0.16 @stone block up { 0.16 -, 1.3 wide 2 thin 1.1 altar, ~ - } up { 0.16 -, 1 deep { ~ -, 1.2 wide 1.2 find } , ~ - } }
+
+deck_high by building = 2.2..3
+causeway: deep { ~ across { ~ stray, 7..10 far_deck, ~ stray }, 4..5 across { ~ -, 2.4 up { deck_high top 0.3 after bridge_way, ~ - }, ~ - }, ~ 0.8 across { ~ stray, 6..8 near_deck, ~ stray }, 3 wide 3 high deck_high @stone flight, 1.2 -, 7..8.5 across { ~ -, ~ 3 workings, ~ - } }
+bridge_way by building: @wood ranks 0.4 block | { @stone block mirrored across { 0.2 up { 0.3 -, ~ - }, ~ - } }
+near_deck: up { deck_high raised_ground, ~ { deck_rail } }
+far_deck: up { deck_high raised_ground, ~ { deck_rail deep { ~ -, 1.2 wide 1.2 high 1 find, ~ - } } }
+raised_ground by building: { @wall block sides holds } | { rows 0.7 { ?odd grow -0.05 @stone block | @stone block } sides holds } | { up { ~ @rubble block, 0.25 grow 0.08 @trim block } sides holds }
+deck_rail: 2 - | 1 corners 0.5 high 1..2.6 @trim shrine_post
+
+# great works: a heart, what flanks it, and a way up to it, each for the same reason
+grand_axis:
+    1 +for_meeting grand_plan | 1 +for_watching grand_plan | 1 +for_water grand_plan | 1 +for_honour grand_plan
+grand_plan: deep { ~ back_row, 14..17 across { ~ side_piece, 14..17 axis_heart, ~ side_piece }, 2.6 square, ~ front_row }
+axis_heart by building:
+    2 +heaped plot | 2 +high wide 9 thin 9 plot | 2 +hallish plot | 2 { @wall ziggurat } | 2 ?for_meeting { workings } | 2 ?for_watching +hold_small plot | 2 ?for_water pool | 2 ?for_honour { standing_ring }
+side_piece by building: 2 ?wide>7 ?for_meeting facing_seats | 2 ?for_watching deep { ~ -, 7 wide 7 +high plot, ~ - } | 2 ?for_water arcade_along | 2 ?for_honour avenue | 1 avenue | 1 green | 1 stray
+facing_seats: ?first - | deep { ~ -, 80% wide 80% high 2.7 mirrored deep { 50% -, ~ @stone flight }, ~ - }
+back_row by building: 2 arcade | 1 green | 1 across { ~ stray, ~ find_terrace, ~ stray } | 1 -
+front_row by building: 2 across { ~ avenue, 12..14 workings, ~ avenue } | 1 across { ~ stray, 8 deep { ~ avenue }, ~ stray } | 1 across { ~ workings, 6 square, ~ stray }
+find_terrace: ?deep<3 - | { high 1.2 raised_ground up { 1.2 -, 1 wide 1.2 thin 1.2 find, ~ - } }
+pool: { sides { in 0.8 high 0.7 @trim block } up { 0.35 -, 0.08 grow -0.7 after @water block, ~ - } wide 2 thin 2 up { 1.2 @trim block, 1 grow -0.4 find, ~ - } }
+arcade: thin 2.2 high 8..12 up { ~ bays 9.7 arch_bay, 0.45 @stone grow 0.1 block, 0.7 { deep { 0.4 @stone block, ~ high 0.2 @water block, 0.4 @stone block } wide 9 across { 1.2 thin 1.2 up { 0.3 -, ~ find }, ~ - } } }
+arcade_along: rightward arcade
 arch_bay: across { 1.1 arch_foot, ~ up { ~ -, 50% of wide @stone arch 2 2 }, 1.1 arch_foot }
 arch_foot: { @stone rows 0.65 { ?odd grow 0.05 block | block } high 1.6 grow 0.25 @stone block }
+stronghold: deep { ~ +hold plot, 3 square }
+tier_high by town = 2.4..3.1
+ziggurat: ?wide<9 crown | 1 ?wide>9 up { tier_high { up { ~ block, 0.28 grow 0.12 @trim grip block } sides holds wide 3.2 out 2.2 @trim flight }, ~ grow -2.35 ziggurat }
+crown: { up { 3.2 { corners 0.6 { @trim shrine_post } wide 1.2 thin 1.2 high 1 find }, 0.02 +hall +domed roof } }
+
+# the Makers': one count goes through all of it in any one world
+fold_of by world = 3..7.99
+limb_wide by world = 0.6..1.8
+limb_step by world = 1.6..4
+limb_turn by world = -0.09..0.09
+spires: { high 14..34 fold fold_of limb  spire_heart }
+limb by world: 2 ?high<4 limb_end | 2 ?high>4 up { limb_step limb_piece, ~ swing limb_turn deep { ~ limb, 0.7 - } } | 1 ?high>4 up { limb_step limb_piece, ~ limb } | 1 ?high>4 up { limb_step limb_piece, ~ swing limb_turn limb }
+limb_piece: { in 0.8..1.2 wide limb_wide @wall block { ?odd up { 10% -, ~ wide 0.08 out 0.03 @glow block, 10% - } | - } } | in 0.9..1.3 wide limb_wide @wall tone 0.85..1.15 block
+limb_end: in 0.6 wide 70% of wide { @wall block }
+spire_heart: grow -28% deep { 25% -, ~ workings, 25% - } | grow -28% deep { ~ +heaped plot, 2.4 square } | grow -34% high 5 { @wall ziggurat }
+
+# where the dead are, where stone is cut, and where people stop for a night
+graveyard: { field_wall grave_ground }
+grave_ground by building:
+    deep { 1.6 -, 7..9 across { ~ -, ~ 0.8 graves, 7..8 +tomb plot, ~ 0.8 graves, ~ 0.6 - }, 1.6 square, ~ across { 2 -, ~ graves, 2 - }, 2.6 wide 3.4 lych_gate }
+  | deep { 2 -, ~ across { 2 -, ~ graves, 2 square, 7..8 deep { ~ graves, 7..8 +tomb plot, ~ - }, 1 - }, 2.6 wide 3.4 lych_gate }
+graves: bays 2.2 ranks 2.5 maybe 0.78 wide 0.9 thin 1.9 high 1.4 { 2 grave | 1 +old grave }
+field_wall by town: 3 about 0.62 dry_stone | 1 about 1.7 field_fence | 1 about 0.9 field_bank
+dry_stone: ?gate_side - | ?!gate_side in 0.54 { 14 up { 0.76..0.9 grow 0.01 @rubble tone 0.84..1.1 block, 0.14..0.22 thin 0.4 bays 0.3 wide 75% @rubble tone 0.8..1.15 soft block } | 1 high 0.2..0.55 @rubble block }
+field_fence: ?gate_side - | ?!gate_side in 0.12 @wood { across { 0.1 high 1.1 block, ~ - } up { 0.35 -, 0.08 thin 0.05 block, 0.3 -, 0.08 thin 0.05 block, ~ - } }
+field_bank: ?gate_side - | ?!gate_side in 1.1 up { 0.45 @turf block, 0.25 thin 0.7 @turf block, 0.2..0.5 thin 0.4 bays 0.45 maybe 0.7 @leaf tone 0.6..1.3 soft block }
+
+quarry by building: deep { ~ 1.3 cut_face, 1.5 -, ~ across { 7..8 +pair plot, 2.4 square, ~ deep { ~ cut_blocks, 5 across { ~ derrick, ~ stray } } } } | across { ~ 1.2 rightward cut_face, 1.5 -, ~ deep { ~ across { ~ cut_blocks, ~ derrick }, 2.4 square, 7..8 +pair plot } }
+cut_face: 2 ?wide>7 across { ~ 0.6..1.5 cut_step, ~ 0.6..1.5 cut_step, ~ 0.6..1.5 cut_step } | 1 ?wide<7 cut_step
+cut_step: high 5..9 cut_bench
+cut_bench:
+    3 ?deep>2.4 ?high>1.4 deep { 25..50% cut_mass, ~ high 45..78% cut_bench }
+  | 1 ?wide>3.4 across { ~ 0.6..1.4 cut_bench, ~ 0.6..1.4 cut_bench }
+  | ?deep<2.4 cut_top | ?high<1.4 cut_top
+cut_top: { cut_mass maybe 0.12 up { 100% -, 0.01 wide 1.1 thin 1.1 up { 1 find } } }
+cut_mass: rows 0.6..1.1 grow -0.05..0.06 @stone tone 0.8..1.05 { block { 1 sides holds | 3 - } }
+cut_blocks: bays 2 ranks 1.8 maybe 0.55 grow -0.3 up { 0.6..0.9 @stone tone 0.9..1.1 block, 0.5..0.7 maybe 0.4 trim 0.1 @stone block, ~ - }
+derrick: wide 4 thin 1.6 high 6..7.5 @wood { across { 0.24 thin 0.24 block, ~ top 0.2 thin 0.2 grip block } across { 30% up { 60% -, ~ brace 1 0.07 }, ~ - } across { ~ -, 0.05 thin 0.05 up { 1.2 -, ~ @linen block }, 0.5 - } across { ~ -, 1 thin 0.8 high 0.4..1.2 @stone block, 0.1 - } }
+
+camp by building:
+    deep { ~ across { ~ tent_ground, ~ camp_end }, 3.6 across { ~ camp_end, 3.6 fire_ground, ~ camp_goods }, ~ across { ~ camp_goods, ~ camp_end } }
+  | across { ~ rightward tent_ground, 3.6 deep { ~ camp_goods, 3.6 fire_ground, ~ camp_end }, ~ leftward tent_ground }
+fire_ground: { grow -1 fold 7..11 in 0.24 wide 0.28 high 0.18..0.3 @rubble block  wide 0.5 thin 0.5 { high 0.12 @soot soft block up { 0.1 -, ~ wide 0.9 flame } }  rest  { mirrored deep { 0.4 high 0.4 @wood wide 70% block, ~ - } | deep { 0.4 up { 0.48 wide 1.6 bench, ~ - }, ~ - } | deep { ~ -, 0.5 wide 60% bays 0.6 up { 0.45 stool, ~ - } } } }
+tent_ground: grow -0.4 thin 2.4..3.2 up { 0.05 +tent roof, ~ - } | grow -0.5 thin 2.2 { up { 0.05 +tent roof, ~ - } deep { 0.5 -, 0.9 up { 0.12 wide 60% @cloth block, ~ - }, ~ - } } | across { ~ -, 4 deep { ~ -, 1.4 cart, ~ - }, ~ - }
+camp_goods: deep { ~ -, 0.8 across { ~ -, 0.8 parcel, 0.4 -, 0.8 someone, ~ - }, ~ - }
+camp_end: 2 - | 1 deep { ~ -, 1.2 wide 1.8 high 1 heap, ~ - } | 1 deep { ~ -, 1.2 wide 1.2 high 0.9 find, ~ - } | 1 tent_ground
+
+# what is built on a plot, and what it is used as
+stands by nobody =
+    ?barn barn | ?home farmhouse | ?hold keep | ?hold_small little_keep | ?walled precinct | ?pair millhouse | ?tomb tomb_house
+  | 3* ?heaped barrow | 2* ?heaped long_barrow | 2* ?heaped cross_barrow | 2* ?heaped banked_house | 2* ?high signal_tower | 2* ?high beacon | 2* ?high tower_and_foot | 1* ?high lighthouse
+  | 2* ?hallish great_hall | 2* ?hallish domed_hall | 1* ?hallish basilica | 2* ?hallish hall_of_courts | farmhouse
+serves by nobody = ?home home | ?barn byre | 3* ?!home ?!barn bare | 2* ?!home ?!barn store | 2* ?!home ?!barn books | 1* ?!home ?!barn weaver | 1* ?!home ?!barn smithy | 2* ?!home ?!barn home
+open_things: ?farm farmyard_things | ?!farm { 2 - | 1 anywhere 1.6 0.5 0.4 bench | 1 anywhere 1.8 1 1.2 heap | 2 anywhere 1.2 1 1.2 find | ?ruin { anywhere 1.8 1 1.2 broken anywhere 1.2 1 1.2 find } }
+
+# under a mound: rooms like any others, with earth or stone heaped against them
+heap_reach by building = 2.2..3.4
+heap_step by building = 2* ?!made 0.36..0.42 | 1* 0.6..0.9
+heap_round by building = 1..3.2
+heap_cap by building = 0.5..1.6
+heap_of by building = 5* turf | 1* soil | 1* rubble | 2* ?!wooded stone | 1* wall
+under: +buried +stout body
+barrow by building:
+    deep { heap_reach -, ~ across { heap_reach -, ~ under, heap_reach - }, 3.4..4.4 across { ~ -, 3.4..4.6 under, ~ - }, 1.2 - }
+  | deep { heap_reach -, ~ across { heap_reach -, ~ under, ~ under, heap_reach - }, 1 - }
+long_barrow by building: deep { 1.4 -, ~ across { ~ -, 4..5.4 deep { ~ under, ~ under }, ~ - }, 1.2 - }
+cross_barrow by building: deep { 1.4 -, ~ across { ~ -, 3.6..4.4 under, ~ - }, 3.8..4.6 across { 1.6 -, ~ under, 3.8..4.6 under, ~ under, 1.6 - }, 1 - }
+banked_house by building: deep { heap_reach -, ~ across { heap_reach -, ~ under, heap_reach - }, 4..5 across { ~ -, 5..7 core, ~ - }, 0.6 - } | deep { 2 -, ~ across { 2 -, ~ under, 4.2..5 core }, 0.8 - }
+tower_and_foot by building: across { 4.4..5 deep { ~ -, 4.4..5 +main +tower +lookout +stout +tall body }, ~ deep { ~ -, 4..5 +wing body } } | across { ~ deep { ~ -, 4..5 +wing body }, 4.4..5 deep { ~ -, 4.4..5 +main +tower +lookout +stout +tall body } }
+tomb_house by building: deep { ~ core } | deep { ~ 1.4 core, ~ gallery } | under
+little_keep: +main +stout +keep_house +lookout body
+precinct by building:
+    deep { 5..6.4 across { 3.8..4.6 wing, ~ core, 3.8..4.6 wing }, ~ across { 2.4..3 gallery, ~ courtyard, 3.6..4.4 wing } }
+  | deep { 4.4..5.4 core, ~ across { 3.6..4.4 wing, ~ deep { 1.8..2.4 gallery, ~ garden }, 4.4..5 deep { ~ wing, 4.4..5 tower } } }
+  | deep { ~ garden, 5..6 across { ~ back_yard, 5..7 core, ~ back_yard }, 3..4 courtyard, 3.8..4.4 across { ~ wing, 2.2..3 courtyard, ~ wing } }
