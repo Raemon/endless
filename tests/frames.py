@@ -1,6 +1,6 @@
 """Measures how long the main thread is kept busy, frame by frame, in real time: through a town, across country, and arriving somewhere new.
 
-  python3 frames.py [seed] [part ...] [--json file] [--profile]        parts: town country travel (all, unless named)
+  python3 frames.py [seed] [part ...] [--json file] [--profile] [--laws .r80.c90]        parts: town country travel (all, unless named)
 
 Pictures are not painted: every WebGL draw is counted and dropped, because painting them here in software would swamp the rest. So this says
 nothing about the graphics card, but everything the page itself does is timed, uploads and shader compiles included as far as they hold it up.
@@ -13,12 +13,12 @@ Everything random is seeded and frames come 60 to the second, but workers finish
 import json
 from browser import *
 args=sys.argv[1:]; prof='--profile' in args; out=args[args.index('--json')+1] if '--json' in args else None
-args=[a for a in args if a!='--profile' and a!='--json' and a!=out]; seed=int(args[0]) if args and args[0].isdigit() else 7
+laws=args[args.index('--laws')+1] if '--laws' in args else ''; args=[a for a in args if a not in ('--laws',laws) and a!='--profile' and a!='--json' and a!=out]; seed=int(args[0]) if args and args[0].isdigit() else 7
 parts=[a for a in args if not a.isdigit()] or ['town','country','travel']
 INIT="""{let s=12345;Math.random=()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 HTMLElement.prototype.requestPointerLock=()=>{}; // headless Chrome never answers it, and keeps the page's thread busy while it waits
 window.gl={calls:0,on:true};for(const k of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced','blitFramebuffer','generateMipmap','clear']){const f=WebGL2RenderingContext.prototype[k];WebGL2RenderingContext.prototype[k]=function(){gl.calls++;if(!gl.on)return f.apply(this,arguments)}}"""
-t=T(seed,480,300,init=INIT); t.go()
+t=T(seed,480,300,laws=laws,init=INIT); t.go()
 t.ev("""window.bench=(()=>{
  const names=['stride','settle','lampLight','rebase','stream','patch','siteStream','gatherTrunks','readMood','light_','weather','animals','stones','errands','birds','grips','places','look','save'],inside={};let depth={};
  for(const n of names){const f=window[n];if(typeof f!=='function')continue;inside[n]={sum:0,max:0};window[n]=function(...a){const t0=performance.now(),r=f.apply(this,a),d=performance.now()-t0,q=inside[n];q.sum+=d;q.max=Math.max(q.max,d);return r}}
