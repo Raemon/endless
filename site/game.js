@@ -111,7 +111,7 @@ const underfoot = (x, z, y) => {
   let g = groundH(x, z); if (has(1)) { const l = waterH(x, z); if (l > g && y > l - .4) g = l + .02; }
   for (const t of stalks) if (!t.dead && hypot(x - t.sol.x, z - t.sol.z) < t.sol.a && y > t.sol.y1 - 3) g = max(g, t.sol.y1);
   for (const b of beasts) if (b.surf > g && y > b.surf - 1.2 && hypot(b.x - x, b.z - z) < b.r) g = b.surf; return g; };
-const body = new Climb.Walk(underfoot, (x, z) => has(1) ? -999 : waterH(x, z)), ground = body.ground, limb = body.climber, was = { x: 0, z: 0 }; put(body.body, 0, 0, 0); body.view.setLens = () => {};
+const body = new Climb.Walk(underfoot, (x, z) => has(1) ? -999 : waterH(x, z)), ground = body.ground, limb = body.climber, was = { x: 0, z: 0 }; put(body.body, 0, 0, 0);
 Object.defineProperties(me, { yaw: { get: () => body.view.yaw, set: v => { body.view.yaw = v; } }, pitch: { get: () => body.view.pitch, set: v => { body.view.pitch = clamp(v, -1.5, 1.5); } } });
 const place = (x, y, z) => { me.x = was.x = x; me.y = y; me.z = was.z = z; me.vx = me.vy = me.vz = 0; body.put(x, y, z); };
 const rest = { x: 0, z: 0, name: '' }; const restAt = (x, z, name) => { if (rest.name === name && hypot(rest.x - x, rest.z - z) < 40) return false; Object.assign(rest, { x, z, name }); return true; };
@@ -230,6 +230,8 @@ const ready = async () => { const near = () => { const a = floor(me.x / CH - .5)
 /* ---- Frame ---- */
 let time = 0, dt = 0, playing = false, last = 0, slow = 0, frames = 0, sowT = 0, saveT = 5;
 const IDLE = { forward: 0, right: 0, run: false, jump: false, crouch: false, pressed: { jump: false, crouch: false, letGo: false, hands: [false, false] } };
+/** The field of view, wider by so much than the one `size` sets. */
+const lensOf = k => Math.atan(Math.tan(lens * PI / 360) * k) * 360 / PI;
 function tick(d) {
   dt = d; time += dt; U.uTime.value = time % 3600;
   if (playing && !bird && !travelling) stride(); else if (!travelling) body.advance(IDLE, dt, cam.aspect, true); settle(); lampLight(); if (abs(me.x - org.x) > 1500 || abs(me.z - org.z) > 1500) rebase(me.x, me.z, true);
@@ -242,10 +244,11 @@ function tick(d) {
   cam.position.set(cx, cy, czz); cam.rotation.set(C.rotation.x + quake * st * sin(time * 47) * .008, yaw, C.rotation.z + quake * st * sin(time * 39) * .008); body.body.visible = playing && me.low < .2;
   Film.uC.under.value = (() => { const q = waterH(cx + org.x, czz + org.z); return q > cy ? 1 : 0; })(); if (held) { held.visible = !bird && limb.mode === 'loco'; if (pulse && inHand() === 5) held.rotation.z += dt * 4; } grips();
   for (const o of skins) o.layers.mask = o.material === body.figure.body.hiddenMat ? 6 : SEEN | 6; // what their own eyes do not see of them still throws a shadow
+  const wide = lensOf(st ? body.widening : 1); if (abs(wide - cam.fov) > .01) { body.lens = cam.fov = wide; cam.updateProjectionMatrix(); }
   cam.updateMatrixWorld(); if (playing) { places(); look(); }
   if (playing && !dying && !travelling && limb.mode !== 'dead' && (saveT -= dt) < 0) { saveT = 4; save(); }
 }
-function frame(now) { requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (document.hidden || !moodNow) return; tick(min(.05, max(.001, raw))); if (!rehearsed) { rehearsed = true; rehearse(); } draw();
+function frame(now) { requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (document.hidden || !moodNow) return; tick(min(.1, max(.001, raw))); if (!rehearsed) { rehearsed = true; rehearse(); } draw();
   if (playing && raw < .5) { frames++; slow += raw; if (frames === 90) { const f = slow / 90; frames = 0; slow = 0; if (f > .027) lower(); } } }
 const skins = []; // every piece of the climber
 /** Draws one of everything, out of sight, before anyone can walk: the first time a material is drawn its shader must be compiled, and that takes far longer than a frame. */

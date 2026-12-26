@@ -18,7 +18,8 @@ const SEEN = 32, castsIn = (o, ...maps) => { o.layers.mask = maps.reduce((m, i) 
 const still = o => { o.updateMatrix(); o.matrixAutoUpdate = false; return o; };
 scene.add(sky, Air.o);
 const grass = [makeGrass(touch ? 18000 : 76000, 32, .5, .012, 0), makeGrass(touch ? 16000 : 80000, 88, .56, .026, 11), makeGrass(touch ? 10000 : 60000, 184, .62, .06, 34)]; scene.add(...grass);
-const size = () => { const w = innerWidth, h = innerHeight; R.setPixelRatio(ratio); R.setSize(w, h, false); cam.aspect = w / h; cam.fov = w < h ? 74 : 58; cam.updateProjectionMatrix(); Film.size(w * ratio, h * ratio); const px = h * ratio * .5 / Math.tan(cam.fov * PI / 360); Air.u.uPx.value = px; puffMat.uniforms.px.value = px; };
+let lens = 58; // the field of view up and down, before running widens it
+const size = () => { const w = innerWidth, h = innerHeight; R.setPixelRatio(ratio); R.setSize(w, h, false); cam.aspect = w / h; cam.fov = lens = w < h ? 74 : 58; cam.updateProjectionMatrix(); Film.size(w * ratio, h * ratio); const px = h * ratio * .5 / Math.tan(cam.fov * PI / 360); Air.u.uPx.value = px; puffMat.uniforms.px.value = px; };
 addEventListener('resize', size); size();
 
 /* ---- Where things are. Positions are absolute doubles; the scene is drawn relative to a moving origin so far away is as crisp as near. ---- */
