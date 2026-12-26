@@ -2,14 +2,14 @@
 // lightning finds the tallest thing; stones roll downhill. Each acts on the others, so one thing leads to another.
 
 /* ---- Weather. Fronts are places: they drift with the wind, and you can walk out from under one. ---- */
-const W = { a: random() * 6.28, v: .4, cover: .35, rain: 0, snow: 0, wet: 0, frost: 0, mist: 0, here: null, flash: 0, dx: random() * 9e4, dz: random() * 9e4, was: 0 };
+const W = { a: random() * 6.28, v: .4, cover: .35, rain: 0, snow: 0, wet: 0, frost: 0, mist: 0, here: null, flash: 0, dx: random() * 9e4, dz: random() * 9e4 };
 const hash2 = (x, y) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
 const vnoise = (x, y) => { const i = floor(x), j = floor(y), u = smooth(0, 1, x - i), v = smooth(0, 1, y - j); return mix(mix(hash2(i, j), hash2(i + 1, j), u), mix(hash2(i, j + 1), hash2(i + 1, j + 1), u), v); };
 /** How overcast it is at a place, 0 to 1. Damp country makes its own cloud. */
 const overcast = (x, z) => { const u = (x - W.dx) / 2600, v = (z - W.dz) / 2600; return clamp((vnoise(u, v) * .7 + vnoise(u * 2.3 + 9, v * 2.3) * .3 - .36 + (moodNow.m - .5) * .42) * 2.1 + .28, .04, 1); };
 const looking = every(.7), hearing = every(.1), bolts = every(0, 12);
 function weather() {
-  if (looking()) { W.here = spotAt(me.x, me.z); let lo = W.here.h; for (let i = 0; i < 6; i++) { const a = i * 1.047; lo = min(lo, farH(me.x + sin(a) * 160, me.z + cos(a) * 160)); } W.low = lo; W.ahead = overcast(me.x - U.uWind.value.x * 900, me.z - U.uWind.value.y * 900); }
+  if (looking()) { W.here = spotAt(me.x, me.z); let lo = W.here.h; for (let i = 0; i < 6; i++) { const a = i * 1.047; lo = min(lo, farH(me.x + sin(a) * 160, me.z + cos(a) * 160)); } W.low = lo; }
   const h = W.here; W.a += dt * .012 * (vnoise(time * .02, 3) - .5) * 2; W.v = .12 + .75 * vnoise(time * .013, 8) ** 1.6 + W.rain * .3 + smooth(120, 420, me.y) * .25; const ws = (3 + W.v * 11) * (me.sit > .6 ? 20 : 1); W.dx += sin(W.a) * ws * dt; W.dz += cos(W.a) * ws * dt;
   const c = overcast(me.x, me.z), m = moodNow.m, cold = h.temp - U.uNight.value * .07, k = min(1, dt * (me.sit > .6 ? 2 : .25)); W.cover = mix(W.cover, c, k); const fall = smooth(.74, .97, W.cover) * smooth(.12, .4, m); W.rain = mix(W.rain, cold > .2 ? fall : 0, k); W.snow = mix(W.snow, cold <= .2 ? fall : 0, k);
   W.wet = clamp(W.wet + dt * (W.rain > .05 ? W.rain * .05 : -.006 * (1 + 3 * U.uDay.value * (1 - W.cover))), 0, 1); W.frost = mix(W.frost, smooth(.245, .17, cold) * (1 - U.uDay.value * .6) + W.snow * .5, min(1, dt * .1));
@@ -121,7 +121,8 @@ const doing = b => b.dead ? 'dead' : DOING[b.h.mode];
 /* ---- Stones that a push would settle. Nothing decides where they go but the hill. ---- */
 const boulders = [], loosening = every(2.5, 2);
 async function boulder(x, z) {
-  const r = .75 + random() * .8, g = madeGeom((await here(Gen.ask('cobble', ...moodNow.id.split(',').map(Number), floor(random() * 1e9)))).mesh), m = new THREE.Mesh(g, M.thing), y = farH(x, z); loosening.after(2.5);
+  const [stone, rock] = await here(Promise.all([Gen.ask('cobble', ...moodNow.id.split(',').map(Number), floor(random() * 1e9)), Gen.ask('buried', x, z)])); loosening.after(2.5); if (rock.is) return; // under a cliff, and never to be seen
+  const r = .75 + random() * .8, m = new THREE.Mesh(madeGeom(stone.mesh), M.thing), y = farH(x, z);
   m.scale.setScalar(r); m.castShadow = m.receiveShadow = true; put(m, x, y + r * .82, z); const b = { m, x, z, y: y + r * .82, r, vx: 0, vz: 0, vy: 0 }; b.hot = { act: 'push', r: 2.2 + r, x, y: y + r, z, b }; boulders.push(b);
 }
 const shove = b => { const a = atan2(b.x - me.x, b.z - me.z); b.go = true; b.t = 0; b.vx = sin(a) * 1.7; b.vz = cos(a) * 1.7; Snd.puff(120, .3, .5, 1); };

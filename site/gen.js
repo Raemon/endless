@@ -20,6 +20,7 @@ const Gen = (() => {
         g.rock(x, y, z, size); const pos = floats(0); return { pos, nor: shape.small(floats(1)), mat: raw(), idx: pos.length < 196605 ? Uint16Array.from(ints(0)) : ints(0), ball: shape.ball(pos, 3), some: shape.eighths(pos, y * size, size), solid: shape.placed(floats(2), x * size, z * size) };
       },
       rocky: (x, z, size) => (g.rocky(x, z, size), { span: floats(0) }),
+      buried: (x, z) => ({ is: !!g.buried(x, z) }),
       patch: (x, z, step, n) => (g.patch(x, z, step, n), { a: floats(0), b: floats(1) }),
       species: (i, j, slot, one, share) => { g.species(i, j, slot, one, share); const [radius, bare] = floats(1); return { ...shape.plant(floats(0), ints(0)), radius, bare, called: text().split('|') }; },
       leaves: (i, j, slot, kin, first) => (g.leaves(i, j, slot, kin, first), { px: raw() }),
