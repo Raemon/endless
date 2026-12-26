@@ -141,6 +141,8 @@ const CUBE = [1, 0].map(cut => {
   if (cut) { for (let ax = 0; ax < 3; ax++) for (const s of [-1, 1]) for (const r of [-1, 1]) { const b = (ax + 1) % 3, c = (ax + 2) % 3, v = q => { const o = [0, 0, 0]; o[ax] = q; o[b] = s; o[c] = r; return o.join(); }; const [i, j, k, l] = [id[b + v(-1)], id[b + v(1)], id[c + v(1)], id[c + v(-1)]]; tri(i, j, k); tri(i, k, l); } for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) { const v = [x, y, z].join(); tri(id[0 + v], id[1 + v], id[2 + v]); } }
   return { p: new THREE.Float32BufferAttribute(p, 3), n: new THREE.Float32BufferAttribute(nn, 3), b: new THREE.Float32BufferAttribute(Array(24).fill(cut), 1), i: ix };
 });
+/** What a block's packed number says; `sites::pack` in the generator writes it. */
+const GLASS = 9, kindOfBlock = k => ({ mat: k % 32, axis: floorOf(k % 128 / 32), solid: floorOf(k % 512 / 128) }), floorOf = Math.floor;
 /** Blocks sorted into squares, each drawn with one call. `list` is twelve numbers to a block, the biggest first. */
 function blockGroup(list, SQUARE = 24) {
   const by = new Map(); for (let o = 0; o < list.length; o += 12) { const k = Math.floor(list[o] / SQUARE) + ',' + Math.floor(list[o + 2] / SQUARE); let l = by.get(k); if (!l) by.set(k, l = []); l.push(o); }

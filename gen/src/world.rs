@@ -52,14 +52,14 @@ pub struct Point { pub h: f32, pub g: Ground, pub edge: f32, pub level: f32, pub
 /// What the ground is made of there.
 pub struct Cover { pub grass: V3, pub rock: V3, pub loose: V3, pub bare: f32, pub sand: f32, pub snow: f32, pub floor: f32, pub wet: f32, pub turf: f32, pub strata: f32 }
 
-pub struct World { pub seed: u32, pub laws: Laws, domains: HashMap<(i32, i32), Rc<Domain>>, regions: HashMap<(i32, i32), Rc<Region>>, sites: HashMap<(i32, i32), Site>, nodes: HashMap<(i32, i32), Node>, floors: HashMap<(i32, i32), (f64, f64, f32, bool)> }
+pub struct World { pub seed: u32, pub laws: Laws, domains: HashMap<(i32, i32), Rc<Domain>>, regions: HashMap<(i32, i32), Rc<Region>>, sites: HashMap<(i32, i32), Site>, nodes: HashMap<(i32, i32), Node>, floors: HashMap<(i32, i32), (f64, f64, f32, bool)>, grades: HashMap<(i32, i32, i32, i32), Rc<Vec<f32>>> }
 
 /// The six neighbours in a staggered grid, so rivers have no square corners to turn.
 fn sides(j: i32) -> [(i32, i32); 6] { let o = j.rem_euclid(2); [(1, 0), (-1, 0), (o - 1, 1), (o, 1), (o - 1, -1), (o, -1)] }
 
 impl World {
     pub fn new(seed: u32) -> Self { World::rolled(seed, &[-1.; 8]) }
-    pub fn rolled(seed: u32, set: &[f32; 8]) -> Self { World { seed, laws: Laws::new(seed, set), domains: HashMap::new(), regions: HashMap::new(), sites: HashMap::new(), nodes: HashMap::new(), floors: HashMap::new() } }
+    pub fn rolled(seed: u32, set: &[f32; 8]) -> Self { World { seed, laws: Laws::new(seed, set), domains: HashMap::new(), regions: HashMap::new(), sites: HashMap::new(), nodes: HashMap::new(), floors: HashMap::new(), grades: HashMap::new() } }
 
     pub fn region(&mut self, i: i32, j: i32) -> Rc<Region> {
         if let Some(r) = self.regions.get(&(i, j)) { return r.clone(); }
@@ -242,7 +242,7 @@ impl World {
         dh
     }
 
-    /// Hard beds stand out as cliffs with ledges between them, wherever a hillside is steep enough to show them. They come and go along the hill, so there is always a way round.
+    /// Hard beds stand out as cliffs with ledges between them, wherever a hillside is steep enough to show them.
     fn terrace(&self, x: f64, z: f64, h: f32, k: f32) -> f32 {
         let here = smooth(-0.12, 0.2, noise(self.seed ^ 27, x / 130., z / 130.) + (self.laws.cliffs - 0.5) * 0.5); if here <= 0. { return h; }
         let bed = 15. + 6. * noise(self.seed ^ 28, x / 900., z / 900.); let q = h / bed + 1.6 * noise(self.seed ^ 29, x / 420., z / 420.); let f = q.floor();
@@ -318,7 +318,7 @@ impl World {
     }
 
     pub fn point(&mut self, x: f64, z: f64, finest: f32) -> Point {
-        let mut p = self.raw(x, z, finest); let h0 = p.h; let (mut left, mut sum, mut sw) = (1f32, 0f32, 0f32); // where platforms meet, the nearer one wins gradually
+        let mut p = self.raw(x, z, finest); if p.bank > 0. { p.h = self.graded(x, z, p.h, p.bank); } let h0 = p.h; let (mut left, mut sum, mut sw) = (1f32, 0f32, 0f32); // where platforms meet, the nearer one wins gradually
         let (i, j) = ((x / CELL).round() as i64 as i32, (z / CELL).round() as i64 as i32);
         for a in -1..=1 { for b in -1..=1 {
             let s = self.site(i.wrapping_add(a), j.wrapping_add(b));
@@ -334,24 +334,38 @@ impl World {
     pub fn full(&mut self, x: f64, z: f64) -> (f32, Ground, f32) { let p = self.point(x, z, 0.); (p.h, p.g, p.edge) }
     pub fn height(&mut self, x: f64, z: f64) -> f32 { self.point(x, z, 0.).h }
 
-    /// Distance to the nearest road. Every place has one to its town, and towns to each other.
-    pub fn path(&mut self, x: f64, z: f64) -> f32 {
-        let s = self.seed;
-        let qx = x + 14. * noise(s ^ 31, x / 48., z / 48.) as f64;
-        let qz = z + 14. * noise(s ^ 32, x / 48., z / 48.) as f64;
-        let (i, j) = ((x / CELL).round() as i64 as i32, (z / CELL).round() as i64 as i32);
-        let mut best = 999f64;
+    /// Every road close by: metres to it, which one it is, and how far along.
+    fn roads_near(&mut self, x: f64, z: f64) -> Vec<(f32, (i32, i32, i32, i32), f64)> {
+        let (qx, qz) = self.wander(x, z, 1.); let (i, j) = ((x / CELL).round() as i64 as i32, (z / CELL).round() as i64 as i32); let mut v = vec![];
         for a in -1..=1 { for b in -1..=1 {
-            let (i, j) = (i.wrapping_add(a), j.wrapping_add(b));
-            let p = self.site(i, j);
+            let (i, j) = (i.wrapping_add(a), j.wrapping_add(b)); let p = self.site(i, j);
             for (di, dj) in people::roads(self, i, j) {
-                let q = self.site(i.wrapping_add(di), j.wrapping_add(dj));
-                let (ux, uz) = (q.x - p.x, q.z - p.z);
-                let t = (((qx - p.x) * ux + (qz - p.z) * uz) / (ux * ux + uz * uz)).clamp(0., 1.);
-                best = best.min((p.x + ux * t - qx).hypot(p.z + uz * t - qz));
+                let q = self.site(i.wrapping_add(di), j.wrapping_add(dj)); let (ux, uz) = (q.x - p.x, q.z - p.z); let t = (((qx - p.x) * ux + (qz - p.z) * uz) / (ux * ux + uz * uz)).clamp(0., 1.);
+                let d = (p.x + ux * t - qx).hypot(p.z + uz * t - qz) as f32; if d < 60. { v.push((d, (i, j, di, dj), t)); }
             }
         } }
-        best as f32
+        v
+    }
+    /// Roads wander a little from the straight line between places.
+    fn wander(&self, x: f64, z: f64, way: f64) -> (f64, f64) { (x + way * 14. * noise(self.seed ^ 31, x / 105., z / 105.) as f64, z + way * 14. * noise(self.seed ^ 32, x / 105., z / 105.) as f64) }
+    /// Metres to the nearest road.
+    pub fn path(&mut self, x: f64, z: f64) -> f32 { self.roads_near(x, z).iter().map(|r| r.0).fold(999., f32::min) }
+
+    /// Heights along a road, cut and banked so that it is never steeper than it must be to get from one end to the other.
+    fn grade(&mut self, id: (i32, i32, i32, i32)) -> Rc<Vec<f32>> {
+        if let Some(g) = self.grades.get(&id) { return g.clone(); }
+        const N: usize = 24; let (p, q) = (self.site(id.0, id.1), self.site(id.0.wrapping_add(id.2), id.1.wrapping_add(id.3))); let len = (q.x - p.x).hypot(q.z - p.z) as f32; let step = len / N as f32;
+        let mut h: Vec<f32> = (0..=N).map(|k| { let t = k as f64 / N as f64; let (x, z) = self.wander(p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t, -1.); let r = self.raw(x, z, 30.); r.h.max(r.level) }).collect(); h[0] = p.base; h[N] = q.base;
+        let most = ((q.base - p.base).abs() / len * 1.1).max(0.32) * step; let reach = |up: f32, k: usize| (0..=N).map(|j| up * h[j] - most * j.abs_diff(k) as f32).fold(f32::MIN, f32::max) * up;
+        let g: Rc<Vec<f32>> = Rc::new((0..=N).map(|k| { let (a, b) = (most * k as f32, most * (N - k) as f32); ((reach(1., k) + reach(-1., k)) / 2.).clamp((p.base - a).max(q.base - b), (p.base + a).min(q.base + b)) }).collect()); // and meets both ends
+        if self.grades.len() > 4000 { self.grades.clear(); } self.grades.insert(id, g.clone()); g
+    }
+    /// The ground with its roads cut into it. At water a road gives way to a ford.
+    fn graded(&mut self, x: f64, z: f64, h: f32, bank: f32) -> f32 {
+        let (mut left, mut sum, mut sw) = (1f32, 0f32, 0f32);
+        for (d, id, t) in self.roads_near(x, z) { let g = self.grade(id); let u = t as f32 * (g.len() - 1) as f32; let k = (u as usize).min(g.len() - 2); let to = mix(g[k], g[k + 1], u - k as f32);
+            let out = 3.4 + (3. + (h - to).abs() * 1.3).min(50.); if d < out { let k = (1. - smooth(3.4, out, d)) * smooth(0., 7., bank); left *= 1. - k; let q = k / (1.0001 - k); sum += q * to; sw += q; } }
+        if sw > 0. { mix(sum / sw, h, left) } else { h }
     }
 
     pub fn blend(g: &Ground, k: usize) -> V3 {
@@ -393,8 +407,8 @@ impl World {
         Cover { grass, rock, loose, bare, sand, snow, floor, wet: smooth(7., 0., p.bank).max(smooth(p.level + 0.8, p.level + 0.1, p.h)), turf, strata: layers }
     }
     /// One colour for a spot, for tables and thumbnails.
-    pub fn cover(&mut self, x: f64, z: f64, h: f32, ny: f32, g: &Ground, _edge: f32) -> (V3, f32) {
-        let mut p = self.point(x, z, 0.); p.h = h; let _ = g;
+    pub fn cover(&mut self, x: f64, z: f64, h: f32, ny: f32) -> (V3, f32) {
+        let mut p = self.point(x, z, 0.); p.h = h;
         let c = self.surface(x, z, &p, ny);
         let mut k = lerp(c.grass, Self::blend(&p.g, 2), c.bare); k = lerp(k, Self::blend(&p.g, 4), c.sand); k = lerp(k, mul(Self::blend(&p.g, 5), 0.5), c.floor * 0.8); k = lerp(k, c.rock, smooth(0.8, 0.66, ny)); k = lerp(k, [0.85, 0.88, 0.92], c.snow);
         (k, c.turf)

@@ -1,6 +1,5 @@
-//! Makes puzzles. Each kind is a small machine with exact rules. A candidate is made at random, every state it can reach is
-//! searched, and it is scored on how it misleads: how often the shortest way asks you to undo something that looked
-//! right. The best of many is kept. The page runs the same rules, so what is proved here holds there.
+//! Makes puzzles that are proved solvable. Locks and lights are the best of many tries; words have exactly one answer.
+//! `site/puzzles.js` acts out the same rules, so change both together.
 use crate::noise::Rng;
 use std::collections::VecDeque;
 
@@ -16,7 +15,7 @@ impl Lock {
     fn id(&self, s: &[u8]) -> usize { s.iter().zip(&self.m).fold(0, |a, (x, m)| a * *m as usize + *x as usize) }
     fn at(&self, mut k: usize) -> Vec<u8> { let mut s = vec![0; self.m.len()]; for i in (0..s.len()).rev() { s[i] = (k % self.m[i] as usize) as u8; k /= self.m[i] as usize; } s }
     /// Fewest turns to open it from every state, walking back from open.
-    fn far(&self) -> Vec<u32> {
+    pub(crate) fn far(&self) -> Vec<u32> {
         let n: usize = self.m.iter().map(|x| *x as usize).product(); let mut back = vec![vec![]; n];
         for k in 0..n { let s = self.at(k); for i in 0..s.len() { if let Some(t) = self.press(&s, i) { back[self.id(&t)].push(k); } } }
         let mut d = vec![u32::MAX; n]; d[0] = 0; let mut q = VecDeque::from([0]); while let Some(k) = q.pop_front() { for &p in &back[k] { if d[p] == u32::MAX { d[p] = d[k] + 1; q.push_back(p); } } } d

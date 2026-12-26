@@ -8,7 +8,7 @@ fn main() {
     let mut o = format!("P6 {n} {n} 255\n").into_bytes();
     for j in 0..n { for i in 0..n { let k = j * (n + 1) + i; let p = &pts[k]; let (dx, dz) = ((pts[k + 1].h - p.h) / st as f32, (pts[k + n + 1].h - p.h) / st as f32); let l = 1. / (1. + dx * dx + dz * dz).sqrt();
         let sh = ((dx * 0.6 + dz * 0.5 + 0.62) * l).max(0.1) * 1.5; let (x, z) = (x0 + i as f64 * st, z0 + j as f64 * st);
-        let mut c = w.cover(x, z, p.h, l, &p.g, p.edge).0; if p.h < p.level { c = [0.02, 0.09, 0.12]; } else { for q in &mut c { *q *= sh; } }
+        let mut c = w.cover(x, z, p.h, l).0; if p.h < p.level { c = [0.02, 0.09, 0.12]; } else { for q in &mut c { *q *= sh; } }
         for q in c { o.push((q.clamp(0., 1.).powf(0.4545) * 255.) as u8); } } }
     std::fs::write(&a[6], o).unwrap();
 }

@@ -31,7 +31,6 @@ const Gen = (() => {
     api.spot = (x, z) => { g.spot(x, z); const f = new Float32Array(g.memory.buffer, g.fptr(1), 10); return { h: f[0], level: f[1], bank: f[2], fx: f[3], fz: f[4], temp: f[5], woods: f[6], slope: f[7], dx: f[8], dz: f[9] }; };
     api.mood = (x, z) => { g.mood(x, z); return JSON.parse(here.text()); };
     api.errand = (i, j, s, turn) => { g.errand(i, j, s, turn); return JSON.parse(here.text()); };
-    api.letter = s => { g.letter(s); return here.text(); };
     const body = `const wrap=${wrap};let w;onmessage=async e=>{const{id,op,args,bytes}=e.data;if(bytes)w=await wrap(bytes);
       const r=w.run[op](...args);const t=[];for(const v of Object.values(r)){if(ArrayBuffer.isView(v))t.push(v.buffer);else if(Array.isArray(v))for(const q of v)if(ArrayBuffer.isView(q))t.push(q.buffer)}
       postMessage({id,r},t)}`;

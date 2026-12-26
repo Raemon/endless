@@ -39,7 +39,7 @@ impl Domain {
     pub fn kind(&self, i: i32, j: i32) -> Kind { self.kinds[self.at(i, j)] }
 }
 
-/// Links are kept as one bit for each way out of a cell; the last two cross into the next domain.
+/// The ways out of a cell. `links` keeps one bit for each.
 const WAYS: [(i32, i32); 8] = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)];
 pub fn roads(w: &mut World, i: i32, j: i32) -> impl Iterator<Item = (i32, i32)> { let d = w.domain(i, j); let b = d.links[d.at(i, j)]; (0..8).filter(move |k| b >> k & 1 == 1).map(|k| WAYS[k]) }
 
@@ -61,7 +61,7 @@ pub fn settle(w: &mut World, id: (i32, i32)) -> Domain {
     let mut kinds = [Kind::Empty; 25]; kinds[t] = Kind::Town; let (ti, tj) = (t as i32 % SPAN, t as i32 / SPAN);
     let away = |k: usize| ((k as i32 % SPAN - ti).abs().max((k as i32 / SPAN - tj).abs())) as f32;
     if home { kinds[0] = Kind::Beacon; }
-    let mut put = |kinds: &mut [Kind; 25], g: &mut Rng, kind: Kind, n: usize, like: &dyn Fn(usize, &Lie) -> f32| for _ in 0..n {
+    let put = |kinds: &mut [Kind; 25], g: &mut Rng, kind: Kind, n: usize, like: &dyn Fn(usize, &Lie) -> f32| for _ in 0..n {
         let mut b = (0.15f32, 99); for k in 0..25 { if kinds[k] != Kind::Empty || !lie[k].dry { continue; } let v = like(k, &lie[k]) + 0.35 * g.f(); if v > b.0 { b = (v, k); } } if b.1 < 99 { kinds[b.1] = kind; } };
     let many = laws.people; let top = lie.iter().map(|l| l.h).fold(f32::MIN, f32::max);
     if g.yes(0.85) { put(&mut kinds, &mut g, Kind::Mill, 1, &|_, l| if l.still { 0. } else { smooth(150., 30., l.bank) }); }

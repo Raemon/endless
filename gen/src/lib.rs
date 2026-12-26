@@ -33,7 +33,7 @@ fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // 
 }
 
 /// A square of ground, `size` metres across with `n` cells a side, hung with skirts to hide seams. `lod` 0 is the closest.
-/// Floats: 0 positions, 1 normals, 2 water as x y z depth flowx flowz, 3 plants as x y z turn scale slot region_i region_j.
+/// Floats: 0 positions, 1 normals, 2 water as x y z depth flowx flowz, 3 plants as x y z turn scale slot region_i region_j, 4 rock blocks as sites::pack writes them (lod 0 and 1).
 /// Bytes, 16 to a vertex: grass colour and bare, rock colour and sand, snow, leaf litter, wet, strata, then the colour of loose ground. Colours are square-rooted.
 #[no_mangle] pub extern "C" fn chunk(cx: i32, cz: i32, size: f64, n: usize, lod: u32) {
     let s = st();
@@ -170,7 +170,6 @@ fn crags(w: &mut World, ps: &[Point], (x0, z0, step, n): (f64, f64, f64, usize),
 #[no_mangle] pub extern "C" fn fauna(i: i32, j: i32, role: usize) { let s = st(); let r = s.w.region(i, j); let b = fauna::build(&r, role); for (f, m) in s.f.iter_mut().zip(b.parts) { *f = m.v; } s.txt = b.json; }
 #[no_mangle] pub extern "C" fn errand(i: i32, j: i32, seed: u32, turn: usize) { let s = st(); s.txt = words::errand(&mut s.w, i, j, seed, turn).unwrap_or("null".into()); }
 #[no_mangle] pub extern "C" fn site_kind(i: i32, j: i32) -> u32 { st().w.site(i, j).kind as u32 }
-#[no_mangle] pub extern "C" fn letter(seed: u32) { st().txt = words::letter(&mut Rng::new(seed)); }
 /// A single gift, for hands and for things that fall out of the sky.
 #[no_mangle] pub extern "C" fn gift(id: usize) { let mut m = mesh::Mesh::new(); sites::gift(&mut m, id, lerp(mesh::hex(0xff6f59), [1.; 3], 0.)); st().f[0] = m.v; }
 
@@ -180,13 +179,15 @@ mod tests {
     /// Every puzzle made can be solved by the moves it says, was not solved to begin with, and has no way to get stuck.
     #[test] fn puzzles_are_sound() {
         let mut hard = [0f32; 5];
-        for s in 0..150 { let level = s as usize % 5; let l = puzzle::lock(&mut Rng::new(s), level); let mut q = l.start.clone(); assert!(q.iter().any(|x| *x > 0)); for i in &l.sol { q = l.press(&q, *i).expect("held fast"); } assert!(q.iter().all(|x| *x == 0)); hard[level] += l.sol.len() as f32 / 30.;
+        for s in 0..150 { let level = s as usize % 5; let l = puzzle::lock(&mut Rng::new(s), level); assert!(l.far().iter().all(|d| *d != u32::MAX), "a trap"); let mut q = l.start.clone(); assert!(q.iter().any(|x| *x > 0)); for i in &l.sol { q = l.press(&q, *i).expect("held fast"); } assert!(q.iter().all(|x| *x == 0)); hard[level] += l.sol.len() as f32 / 30.;
             let p = puzzle::light(&mut Rng::new(s), level); assert!(!p.run(p.start).1); assert!(p.run(p.sol.iter().fold(p.start, |a, i| p.turn(a, *i))).1); assert!(p.sol.len() >= 2);
             let t = puzzle::words(&mut Rng::new(s), level); assert_eq!(t.answers(), vec![t.answer]); }
         println!("turns to open a lock, by level: {hard:?}"); assert!(hard[4] > hard[0]);
     }
     /// From any place with a road, following roads leads to its town.
     #[test] fn roads_lead_to_town() { let mut w = World::new(3); for i in -10..10 { for j in -10..10 { let d = w.domain(i, j); let (mut a, mut b) = (i, j); for _ in 0..6 { if (a, b) == d.town { break; } let next = people::roads(&mut w, a, b).find(|q| w.domain(a + q.0, b + q.1).id == d.id); match next { Some(q) => { a += q.0; b += q.1; } None => { assert_eq!((a, b), (i, j), "a road that stops"); break; } } } } } }
+    /// Roads can be walked: hardly anywhere on one, away from water, is the ground too loose to stand on. The rest are forks in canyon country.
+    #[test] fn roads_can_be_walked() { let (mut n, mut bad, mut worst) = (0, 0, 0f32); for seed in [3, 7, 12] { let mut w = World::rolled(seed, &[-1., 0.9, -1., -1., -1., -1., -1., -1.]); for k in 0..60000 { let (x, z) = ((k % 300) as f64 * 7.3 - 1000., (k / 300) as f64 * 9.1 - 900.); if w.path(x, z) > 1.5 { continue; } let p = w.point(x, z, 0.); if p.bank < 10. { continue; } let s = ((w.height(x + 1., z) - w.height(x - 1., z)) / 2.).hypot((w.height(x, z + 1.) - w.height(x, z - 1.)) / 2.); n += 1; bad += (s > 0.86) as i32; worst = worst.max(s); } } println!("{bad} of {n} road points too steep, worst {worst}"); assert!(n > 500 && bad * 50 < n); }
     /// Worlds really are different from one another.
     #[test] fn worlds_differ() { let mut high = vec![]; for s in 0..12 { let mut w = World::new(s); let mut top = 0f32; for i in 0..40 { for j in 0..40 { top = top.max(w.height(i as f64 * 90., j as f64 * 90.)); } } high.push(top); println!("  {} {:?} top {top}", laws::Laws::name(s), w.laws.say()); } let (a, b) = (high.iter().copied().fold(f32::MAX, f32::min), high.iter().copied().fold(0., f32::max)); assert!(b > a * 1.8); }
     #[test] fn sites_build_everywhere() {

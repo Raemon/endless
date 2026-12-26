@@ -62,7 +62,9 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `land.js` | streaming terrain, plants, blocks and sites; what is solid |
 | `life.js` | weather, animals, birds, fire, rolling stones |
 | `sound.js` | all sound, synthesised live |
-| `game.js` | carrying, looking, puzzles, time of day, rolling a world |
+| `game.js` | walking, carrying, looking, errands, time of day |
+| `puzzles.js` | acting out the puzzles |
+| `worlds.js` | rolling a world, the address, saving |
 
 `climber/` is the body, hands and movement, brought over from funwalking; its README says what is whose.
 
@@ -94,5 +96,5 @@ These check, among other things, that every puzzle can be solved and none can be
 The scripts in `tests/` play the game in headless Chrome and print what happened. They need Python with `playwright` and `pillow`, and a Chromium from `playwright install chromium`.
 
 ```sh
-cd tests && python3 puzzles.py && python3 climb.py && python3 chains.py
+cd tests && python3 smoke.py && python3 puzzles.py && python3 climb.py && python3 chains.py && python3 saving.py
 ```

@@ -2,9 +2,7 @@
 use crate::noise::{hash, mix, Rng};
 use crate::words;
 
-pub const NAMES: [&str; 8] = ["relief", "cliffs", "warmth", "wet", "sea", "people", "age", "strange"];
-
-/// Each from 0 to 1.
+/// Each from 0 to 1. The page lists them in this order too (`LAWS` in `site/worlds.js`).
 #[derive(Clone, Copy, Debug)]
 pub struct Laws { pub relief: f32, pub cliffs: f32, pub warmth: f32, pub wet: f32, pub sea: f32, pub people: f32, pub age: f32, pub strange: f32, /** which kinds of country there are, by lattice slot */ pub forms: [usize; 12] }
 
@@ -39,5 +37,5 @@ impl Laws {
         let s: Vec<&str> = v.iter().take(3).filter(|q| q.0 > 0.13).map(|q| SAY[q.1][q.2]).collect();
         if s.is_empty() { "A temperate, middling sort of world, which is rarer than it sounds.".into() } else { s.join(". ") + "." }
     }
-    pub fn json(&self, seed: u32) -> String { format!("{{\"name\":\"{}\",\"say\":\"{}\",\"laws\":{:?},\"names\":{:?}}}", Laws::name(seed), self.say(), self.all(), NAMES) }
+    pub fn json(&self, seed: u32) -> String { format!("{{\"name\":\"{}\",\"say\":\"{}\",\"laws\":{:?}}}", Laws::name(seed), self.say(), self.all()) }
 }

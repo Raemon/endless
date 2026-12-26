@@ -1,7 +1,7 @@
 // The stage: renderer, light rig, and the country itself, streamed in ever larger squares out to the horizon.
 const $ = i => document.getElementById(i), { sin, cos, abs, min, max, hypot, PI, floor, round, atan2, exp, random, sqrt } = Math;
 const clamp = (x, a, b) => min(b, max(a, x)), mix = (a, b, t) => a + (b - a) * t, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const pick = a => a[floor(random() * a.length)], angTo = (a, b) => atan2(sin(b - a), cos(b - a)), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, touch = matchMedia('(pointer:coarse)').matches;
+const cap = s => s[0].toUpperCase() + s.slice(1), pick = a => a[floor(random() * a.length)], angTo = (a, b) => atan2(sin(b - a), cos(b - a)), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, touch = matchMedia('(pointer:coarse)').matches;
 const CH = 96, CELL = 210, LEVELS = touch ? 6 : 7;
 document.body.classList.toggle('touch', touch);
 
@@ -26,7 +26,7 @@ const wrapTo = (v, n) => ((v % n) + n) % n;
 function rebase(x, z) { org.x = round(x / 96) * 96; org.z = round(z / 96) * 96; for (const o of placed) o.position.set(o.userData.a[0] - org.x, o.position.y, o.userData.a[1] - org.z); U.uOrg.value.set(wrapTo(org.x, 3072 * 44), wrapTo(org.z, 3072 * 44)); if (patchAt) U.uPatch.value.set(patchAt.x - org.x, patchAt.z - org.z, 2, PN); lamps.forEach(l => { l.due = true; }); }
 
 /* ---- Streaming: a square splits into four as you come near. A square stays up until what replaces it is ready. ---- */
-const nodes = new Map(), kinds = new Map(); let epoch = 0, inflight = 0, loadedOnce = false, trunks = [], trunkAt = '', trunkDue = false;
+const nodes = new Map(), kinds = new Map(); let epoch = 0, inflight = 0, trunks = [], trunkAt = '', trunkDue = false;
 const nid = (l, x, z) => l + ':' + x + ':' + z, side = l => CH * 2 ** l;
 const away = (l, x, z) => { const s = side(l), dx = max(x * s - me.x, 0, me.x - (x + 1) * s), dz = max(z * s - me.z, 0, me.z - (z + 1) * s); return hypot(dx, dz); };
 const splits = (l, x, z) => l > 0 && away(l, x, z) < side(l) * (l === 1 ? .6 : 1.1);
@@ -87,9 +87,11 @@ const surf = (x, z) => max(groundH(x, z), Gen.water(x, z));
 const softly = b => { if (b.boxes) { ground.take(b.boxes); b.boxes = null; } b.geo.forEach(g => g.dispose()); };
 const reach = b => hypot(max(b.at[0] + b.lo[0] - me.x, 0, me.x - b.at[0] - b.hi[0]), max(b.at[2] + b.lo[2] - me.z, 0, me.z - b.at[2] - b.hi[2]));
 function harden(b) {
-  const a = b.a, o = []; for (let i = 0; i < a.length; i += 12) { const how = floor(a[i + 7] % 512 / 128); if (!how) continue; let hx = a[i + 4], hy = a[i + 5], hz = a[i + 6]; const t = a[i + 3], ax = floor(a[i + 7] % 128 / 32); if (abs(t) > .5 && ax === 0) { const c = abs(cos(t)), s = abs(sin(t)); [hx, hz] = [(hx * c + hz * s) * .86, (hx * s + hz * c) * .86]; } else if (ax && abs(t) > .3) hy = max(hy, min(hx, hz, .42) * sin(abs(t)) * .9); const x = b.at[0] + a[i], y = b.at[1] + a[i + 1], z = b.at[2] + a[i + 2]; o.push(x - hx, y - hy, z - hz, x + hx, y + hy, z + hz, how); }
-  b.boxes = ground.add6(new Float64Array(o));
+  const a = b.a, o = []; for (let i = 0; i < a.length; i += 12) { const { solid: how, axis: ax } = kindOfBlock(a[i + 7]); if (!how) continue; let hx = a[i + 4], hy = a[i + 5], hz = a[i + 6]; const t = a[i + 3]; if (abs(t) > .5 && ax === 0) { const c = abs(cos(t)), s = abs(sin(t)); [hx, hz] = [(hx * c + hz * s) * .86, (hx * s + hz * c) * .86]; } else if (ax && abs(t) > .3) hy = max(hy, min(hx, hz, .42) * sin(abs(t)) * .9); const x = b.at[0] + a[i], y = b.at[1] + a[i + 1], z = b.at[2] + a[i + 2]; o.push(x - hx, y - hy, z - hz, x + hx, y + hy, z + hz, how); }
+  b.boxes = ground.addBoxes(new Float64Array(o));
 }
+/** Whether someone could stand at a spot in a place, going by its blocks. */
+const isClear = (s, x, z, r = .4) => !s.blocks?.some(({ a }) => { for (let i = 0; i < a.length; i += 12) if (abs(a[i] - x) < a[i + 4] + r && abs(a[i + 2] - z) < a[i + 6] + r && a[i + 1] + a[i + 5] > .3 && a[i + 1] - a[i + 5] < 1.8 && kindOfBlock(a[i + 7]).solid) return true; return false; });
 let settleT = 0; const SOLID = 34, SOFT = 60;
 /** Chooses how much of each square of blocks to draw, and which are close enough to matter to a body. */
 function settle(now) {
@@ -98,7 +100,7 @@ function settle(now) {
     if (!b.boxes && d < SOLID && budget > 0) { budget--; harden(b); } else if (b.boxes && d > SOFT) { ground.take(b.boxes); b.boxes = null; } };
   for (const n of nodes.values()) if (n.blocks && n.l === 0) for (const b of n.blocks) each(b, n.g?.visible); else if (n.blocks) for (const b of n.blocks) { b.mesh.geometry = b.geo[1]; }
   for (const s of sites.values()) { if (!s.blocks) continue; for (const b of s.blocks) each(b, true); const near = hypot(s.x - me.x, s.z - me.z) < s.r + 30; if (near) for (const l of s.lights) { const d = hypot(l[0] - me.x, l[1] - me.y, l[2] - me.z); if (d < 26 && !l.off) lamps_.push([d, l]); }
-    if (!!s.stone !== near) { if (near) s.stone = ground.add6(s.sol); else { ground.take(s.stone); s.stone = null; } } if (s.doorAt && !s.doorBox && near && !s.done) s.doorBox = ground.add6(new Float64Array([...s.doorAt, 3])); if (s.doorBox && s.done) { ground.take(s.doorBox); s.doorBox = null; } }
+    if (!!s.stone !== near) { if (near) s.stone = ground.addBoxes(s.sol); else { ground.take(s.stone); s.stone = null; } } if (s.doorAt && !s.doorBox && near && !s.done) s.doorBox = ground.addBoxes(new Float64Array([...s.doorAt, 3])); if (s.doorBox && s.done) { ground.take(s.doorBox); s.doorBox = null; } }
   lamps_.sort((a, b) => a[0] - b[0]); for (let i = 0; i < 6; i++) { const l = lamps_[i]?.[1]; lit6[i] = l || null; }
 }
 const lit6 = Array(6).fill(null);
@@ -116,19 +118,19 @@ const known = new Map();
 async function loadSite(i, j, k) {
   siteBusy++; const e = epoch, s = { i, j, wait: true, x: i * CELL, z: j * CELL }; sites.set(k, s); const r = await Gen.ask('site', i, j); siteBusy--;
   if (e !== epoch || sites.get(k) !== s) return;
-  Object.assign(s, r.json, { wait: false, done: opened.has(k), key: k, t: 0 });
+  Object.assign(s, r.json, { wait: false, done: opened.has(k), sent: opened.has(k + 'sent'), key: k, t: 0 });
   const grp = put(new THREE.Group(), s.x, s.y, s.z); s.grp = grp; s.named = {};
   for (const p of s.parts) { const g = geom7(r.mesh.slice(p.o * 7, (p.o + p.c) * 7)); let mat = ['run', 'legs', 'spring', 'vault', 'dial'].includes(p.n) ? M.wall : M.thing;
     if (p.n === 'stream') { const n = g.attributes.position.count, d = new Float32Array(n * 3); for (let q = 0; q < n; q++) { d[q * 3] = .7; d[q * 3 + 1] = sin(p.ry); d[q * 3 + 2] = cos(p.ry); } g.setAttribute('aD', new THREE.BufferAttribute(d, 3)); mat = waterMat; }
     const m = new THREE.Mesh(g, mat); m.position.set(...p.p); m.rotation.y = p.ry; m.castShadow = !['flame', 'stream'].includes(p.n); m.receiveShadow = true; m.userData.p = p; grp.add(m); (s.named[p.n] ||= []).push(m); }
   for (const h of s.hots) { h.site = s; h.x = s.x + h.p[0]; h.z = s.z + h.p[2]; h.y = s.y + h.p[1]; }
   s.blocks = blockGroup(r.blocks); for (const b of s.blocks) { b.at = [s.x, s.y, s.z]; grp.add(b.mesh); }
-  // parts that are not blocks are upright boxes, or cylinders made of three
-  const o = []; for (const q of s.solids) { const [, x, z, a, , , y0, y1] = q; for (const [i, j] of [[a * .95, a * .38], [a * .72, a * .72], [a * .38, a * .95]]) o.push(s.x + x - i, s.y + y0, s.z + z - j, s.x + x + i, s.y + y1, s.z + z + j, 1); } s.sol = new Float64Array(o);
-  s.lights = []; const L = (x, y, z, c, r, k) => s.lights.push([s.x + x, s.y + y, s.z + z, c, r, k]); for (let i = 0; i < r.blocks.length; i += 12) if (r.blocks[i + 11] >= 1 && r.blocks[i + 7] % 32 === 9) { const b = r.blocks; L(b[i], b[i + 1] + .15, b[i + 2], [b[i + 8], b[i + 9], b[i + 10]], 8, 1.5); } for (const m of s.named.flame || []) L(m.position.x, m.position.y + .7, m.position.z, [1, .42, .12], 13, 3.4); if (s.maker) L(0, 3, 0, s.maker, 12, 1.1);
+  // cylinders, each as three crossed boxes
+  const o = []; for (const q of s.solids) { const [x, z, a, y0, y1] = q; for (const [i, j] of [[a * .95, a * .38], [a * .72, a * .72], [a * .38, a * .95]]) o.push(s.x + x - i, s.y + y0, s.z + z - j, s.x + x + i, s.y + y1, s.z + z + j, 1); } s.sol = new Float64Array(o);
+  s.lights = []; const L = (x, y, z, c, r, k) => s.lights.push([s.x + x, s.y + y, s.z + z, c, r, k]); for (let i = 0; i < r.blocks.length; i += 12) if (r.blocks[i + 11] >= 1 && kindOfBlock(r.blocks[i + 7]).mat === GLASS) { const b = r.blocks; L(b[i], b[i + 1] + .15, b[i + 2], [b[i + 8], b[i + 9], b[i + 10]], 8, 1.5); } for (const m of s.named.flame || []) L(m.position.x, m.position.y + .7, m.position.z, [1, .42, .12], 13, 3.4); if (s.maker) L(0, 3, 0, s.maker, 12, 1.1);
   s.doorAt = s.door && [s.x + s.door[0], s.y + s.door[1], s.z + s.door[2], s.x + s.door[3], s.y + s.door[4], s.z + s.door[5]];
   s.people = []; for (const [x, z, ry, sd, lines] of s.folk) creature(9, sd).then(([g]) => { if (!s.grp) return; const m = new THREE.Mesh(g, M.thing); m.castShadow = m.receiveShadow = true; m.position.set(x, 0, z); m.rotation.y = ry; grp.add(m); s.people.push({ m, ry }); const h = { act: 'talk', label: 'Talk', r: 3.4, d: lines, site: s, x: s.x + x, y: s.y + 1.3, z: s.z + z, p: [x, 1.3, z] }; s.hots.push(h); });
-  setup(s);
+  setup(s); if (s.sent) s.named.parcel?.forEach(m => { m.visible = false; });
 }
 function killSite(s) { s.blocks?.forEach(softly); if (s.stone) ground.take(s.stone); if (s.doorBox) ground.take(s.doorBox); s.stone = s.doorBox = s.blocks = null; s.grp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); drop(s.grp); s.grp = null; }
 function setup(s) {

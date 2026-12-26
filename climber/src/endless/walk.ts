@@ -50,6 +50,20 @@ class Walk {
     this.view.settle(this.climber);
   }
 
+  /** Something outside them moves them, a current or a trunk they lean on, as far as walls allow. */
+  push(x: number, z: number) {
+    this.climber.pushed(x, z);
+  }
+
+  /** What they stand on moves, and they with it. */
+  carry(x: number, z: number) {
+    const { pos, eye, prevEye } = this.climber;
+    for (const point of [pos, eye, prevEye]) {
+      point.x += x;
+      point.z += z;
+    }
+  }
+
   advance(intent: Intent, seconds: number, aspect: number, isStill = false) {
     const { climber, view, gestures } = this;
     const { pos } = climber;

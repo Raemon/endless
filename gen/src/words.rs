@@ -1,6 +1,6 @@
 //! Names, inscriptions, letters and tales.
 use crate::noise::{hash, Rng};
-use crate::people::{Event, Fate, Story};
+use crate::people::{Event, Fate, Story, Trade};
 use crate::world::{Kind, Region, World};
 
 const FORM: [[&str; 5]; 12] = [
@@ -29,14 +29,20 @@ pub fn bearing(dx: f64, dz: f64) -> &'static str {
     D[((dz.atan2(dx) / std::f64::consts::FRAC_PI_4).round() as i32).rem_euclid(8) as usize]
 }
 
+/// The great works a town may raise. The last is only for the shore.
+pub const GREAT: [&str; 6] = ["the terraces", "the signal stair", "the keep", "the listening ground", "the arches", "the light"];
+pub fn great(w: &mut World, i: i32, j: i32) -> usize { let s = w.site(i, j); let shore = w.ground(s.x, s.z).w[0].0.form == 4 || s.base < 14. && w.domain(i, j).story.trade == Trade::Harbour; if shore { 5 } else { s.sub % 5 } }
+/// How many sides everything the Makers made has, in one world.
+pub fn makers_fold(world: u32) -> usize { 3 + Rng::new(hash(world, 5, 5, 506)).n(5) }
+
 /// What someone here would call a place, and one true thing about it. Only places worth walking to have names.
 pub fn place(w: &mut World, i: i32, j: i32) -> Option<(String, String)> {
     let k = w.site(i, j).kind; let d = w.domain(i, j); let t = &d.story.town; Some(match k {
         Kind::Town => (t.clone(), match d.story.fate { Fate::Living => "They will feed you.", Fate::Fading => "Go before the last of them leaves.", _ => "Nobody lives there now. Mind the stairs." }.into()),
         Kind::Farm => (format!("a farm of {t}"), "They keep to themselves, but they keep a good well.".into()), Kind::Mill => (format!("the {t} mill"), "The gates have been wrong since the old miller died.".into()), Kind::Quarry => (format!("the {t} quarry"), "It is a good place to learn to climb.".into()),
         Kind::Beacon => (format!("the {t} beacon"), "Go up. You will see where everything is.".into()), Kind::Shrine => (format!("the spring shrine of {t}"), "People leave things there for other people.".into()), Kind::Graves => (format!("where {t} buries its dead"), "Read the dates.".into()),
-        Kind::Sky => (format!("the sky-house of {t}"), "The door opens to light and nothing else.".into()), Kind::Vault => (format!("the barrow of {}", d.story.hero), "Bring patience.".into()), Kind::Landmark => (format!("the great work of {t}"), "They were proud, and I think they were right to be.".into()),
-        Kind::Table => ("a table with the land on it".into(), "Somebody marked a spot on it, and I never had a spade.".into()), Kind::Relic => ("something the Makers left".into(), "I did not stay after dark.".into()), _ => return None }) }
+        Kind::Sky => (format!("the sky-house of {t}"), "The door opens to light and nothing else.".into()), Kind::Vault => (format!("the barrow of {}", d.story.hero), "Bring patience.".into()), Kind::Landmark => (format!("{} of {t}", GREAT[great(w, i, j)]), "They were proud, and I think they were right to be.".into()),
+        Kind::Table => ("a table with the land on it".into(), "Somebody marked a spot on it, and I never had a spade.".into()), Kind::Relic => (format!("something with {} sides", ["three", "four", "five", "six", "seven"][makers_fold(w.seed) - 3]), "I did not stay after dark.".into()), _ => return None }) }
 
 /// A tale that ends in a true direction to a real place nearby.
 pub fn tale(w: &mut World, i: i32, j: i32, x: f64, z: f64, g: &mut Rng) -> Vec<String> {
@@ -63,7 +69,7 @@ pub fn tale(w: &mut World, i: i32, j: i32, x: f64, z: f64, g: &mut Rng) -> Vec<S
     out
 }
 
-pub fn letter(g: &mut Rng) -> String {
+fn letter(g: &mut Rng) -> String {
     let n = syll(g); let m = syll(g);
     match g.n(8) {
         0 => format!("{n}, the well is lower again. If you are coming, come before the heat. {m}"),
@@ -102,8 +108,9 @@ pub fn errand(w: &mut World, i: i32, j: i32, seed: u32, turn: usize) -> Option<S
     let who = format!("{} {}", syll(&mut g), g.pick(&["the surveyor", "the elder", "the younger", "the midwife", "the smith", "who keeps bees", "the glazier", "who was a sailor", "the carrier", "the baker", "the mason", "the widow"]));
     let thanks: String = g.pick(&["At last. I had almost learned to do without it.", "You carried it all that way? Sit down. Sit down.", "Oh, thank goodness. That is the winter sorted, then.", "It is for my mother. She will ask what you looked like, so stand still a moment.", "I sent for this in the spring.", "Not even dented. The last one came in two halves and an apology."]).to_string();
     let d = ((dx.hypot(dz) / 0.75 / 20.).round() * 20.) as i32; let dir = bearing(dx, dz);
-    let q = |s: &str| format!("\"{}\"", s.replace('"', "'"));
     Some(format!("{{\"i\":{ti},\"j\":{tj},\"what\":{},\"who\":{},\"ask\":{},\"note\":{},\"thanks\":{}}}", q(&what), q(&who), q(&format!("{}, for {who}. They are waiting by {name}, about {d} paces {dir}.", cap(&what))), q(&format!("{} for {who}, by {name}, {dir}", cap(&what))), q(&thanks)))
 }
-fn cap(s: &str) -> String { s[..1].to_uppercase() + &s[1..] }
+/// Text as the page's JSON wants it.
+pub fn q(s: &str) -> String { format!("\"{}\"", s.replace('"', "'")) }
+pub fn cap(s: &str) -> String { s[..1].to_uppercase() + &s[1..] }
 

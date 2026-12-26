@@ -2,7 +2,7 @@
 
 Questions asked while building, and what was decided. If you disagree with an answer, the file named beside it is the place to change it.
 
-**If cliffs must be climbed, does the world become a set of walls?** No. Roads are graded: near a road the hills are not broken into cliffs, so every town can be reached on foot. Cliffs are the short way, or the way to something. (`world.rs`, `terrace`)
+**If cliffs must be climbed, does the world become a set of walls?** No. Roads are cut and banked through the hills, no steeper than they must be to join their two ends, so towns can be reached on foot. Forks in canyon country are the exception: a test holds steep spots to under 2% of road. Cliffs are the short way, or the way to something. (`world.rs`, `grade`)
 
 **What makes going down hard, without making it annoying?** Three things that grow with steepness. Loose ground past about 40° carries you with it. Running headlong down a slope ends in a tumble. A cliff has to be climbed down: crouch at the edge, take hold, lower yourself. And a fall of about ten metres kills. You come back at the last place you rested, a camp or a town, without whatever you were carrying for someone. (`climber/src/endless/climber.ts`)
 
@@ -16,6 +16,6 @@ Questions asked while building, and what was decided. If you disagree with an an
 
 **What should a rolled world change?** Things you notice from the first hill: relief, cliffs, warmth, wet, sea, how many people, how old, how strange. All are in the address, so a world can be shared. (`laws.rs`)
 
-**Do puzzles belong?** Each is a working part of its place: a mill's sluices, a strongroom's lock, an observatory's mirrors, a tomb's inscription. A candidate is made at random, solved by search, scored on how misleading it is, and only the best is kept. None blocks a road. (`puzzle.rs`)
+**Do puzzles belong?** Each is a working part of its place: a mill's sluices, a barrow's wheels or inscription, an observatory's mirrors. The last three come from a generator that makes candidates at random and solves them by search. Wheels are scored on how often the right move looks wrong, mirrors on how few settings work, and the best of many is kept. An inscription must have exactly one answer. None blocks a road. (`puzzle.rs`)
 
 **How can it look rich and stay quick?** A plain wall is one block whose stones are drawn by the shader; only stones that stand out are real. All blocks share one small mesh. Far away the small ones are not drawn and the rest lose their bevels.

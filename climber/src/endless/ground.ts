@@ -25,7 +25,7 @@ export class Ground extends PA.World {
   }
 
   /** Adds boxes given as [x0, y0, z0, x1, y1, z1, how solid] (1 all through, 2 to hands and feet, 3 with no holds). */
-  add6(all: Float64Array): RigBox[] {
+  addBoxes(all: Float64Array): RigBox[] {
     const boxes: RigBox[] = [];
     for (let i = 0; i < all.length; i += 7) {
       const how = all[i + 6];

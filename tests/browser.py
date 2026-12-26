@@ -24,8 +24,9 @@ class T:
         try: s.g.wait_for_function("!document.getElementById('go').disabled",timeout=150000,polling=200)
         except Exception as e: print('NOT READY',s.err[:6]); raise
     def ev(s,j): return s.g.evaluate(j)
+    def errors(s): return [e for e in s.err if not any(w in e for w in ('GL Driver','deprecated','ERR_FAILED'))]
     def go(s): s.ev("document.getElementById('go').click()")
-    def step(s,n=30,d=.04): s.ev("async([n,d])=>{for(let i=0;i<n;i++){walk.tick(d);if(i%5==0)await new Promise(r=>setTimeout(r,4))}}",[n,d]) if False else s.g.evaluate("async([n,d])=>{for(let i=0;i<n;i++){walk.tick(d);if(i%5==0)await new Promise(r=>setTimeout(r,4))}}",[n,d])
+    def step(s,n=30,d=.04): s.g.evaluate("async([n,d])=>{for(let i=0;i<n;i++){walk.tick(d);if(i%5==0)await new Promise(r=>setTimeout(r,4))}}",[n,d])
     def load(s,sec=20): # until the whole view has streamed in
         return s.g.evaluate("async(ms)=>{const t0=performance.now();let q=0;while(performance.now()-t0<ms){walk.tick(.004);walk.stream(true);await new Promise(r=>setTimeout(r,30));if(walk.want()===0&&[...walk.nodes.values()].every(n=>!n.busy)){if(++q>12)break}else q=0}walk.tick(.05);return Math.round(performance.now()-t0)}",sec*1000)
     def shot(s,name): 

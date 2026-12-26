@@ -13,9 +13,9 @@ HELP="""window.H={key:(c,d)=>dispatchEvent(new KeyboardEvent(d?'keydown':'keyup'
 t.ev(HELP)
 r=t.g.evaluate("""async()=>{const s=[...walk.sites.values()].find(s=>s.kind==='Beacon'),l=walk.limb,m=walk.me,o={};
  walk.place(s.x+1.9,s.y+.02,s.z+3.4);walk.settle(true);await H.run(20);const y0=m.y;const a=await H.up(0,45,s.y+30);o.tower={climbed:(a.best-y0).toFixed(2),...a};
- // step off a ten-metre top
+ // fall thirty metres
  walk.place(s.x,s.y+30,s.z+7);await H.run(30);o.falling=l.mode;await H.run(300,()=>l.mode==='dead');o.fell=l.mode;walk.rest.name='the beacon';return o}""")
-print(r)
+print(r); assert float(r['tower']['climbed'])>1.5 and r['fell']=='dead'
 t.g.evaluate("async()=>{for(let i=0;i<900&&(walk.limb.mode==='dead'||walk.away()||i<30);i++){walk.tick(.03);await new Promise(r=>setTimeout(r,20))}}"); print('after the fall:',t.ev("walk.limb.mode"),'|',t.ev("document.getElementById('text').textContent"))
 r=t.g.evaluate("""async()=>{ // a real face with firm ground at its foot: found by feeling for one near steep places
  const l=walk.limb,m=walk.me,G=walk.ground;const tried=[];let f=null;const x0=m.x,z0=m.z;
@@ -25,5 +25,5 @@ r=t.g.evaluate("""async()=>{ // a real face with firm ground at its foot: found 
  if(!f)return 'no face found in '+tried.length;walk.place(f.x,f.y+.05,f.z);await H.run(10);const y0=m.y;const a=await H.up(Math.atan2(f.nx,f.nz),50,y0+f.h);return {face:f.h,holds:f.n,gained:(a.best-y0).toFixed(1),...a}}""")
 print('cliff:',r)
 r=t.g.evaluate("""async()=>{ // down over an edge: stand on a block six metres high, crouch at its lip, take hold, lower yourself
- const l=walk.limb,m=walk.me,x=m.x,z=m.z,y=Gen.height(x,z),top=y+6;walk.ground.add6(new Float64Array([x-2,y-3,z-2,x+2,top,z+2,1]));walk.place(x,top+.01,z-1.75);m.yaw=0;m.pitch=-.4;H.key('KeyC',1);await H.run(30);walk.press.hands[1]=true;await H.run(40);walk.press.hands[0]=true;await H.run(40);const hung=l.mode;H.key('KeyC',0);H.key('KeyS',1);await H.run(60);H.key('KeyS',0);const below=(top-m.y).toFixed(2),grips=l.hands.filter(h=>h.state==='grip').length;walk.press.letGo=true;await H.run(120);return {hung,below,grips,landed:l.mode,fellTo:(m.y-Gen.height(m.x,m.z)).toFixed(2)}}""")
-print('over the edge:',r); print([e for e in t.err if 'GL Driver' not in e and 'deprecated' not in e and 'ERR_FAILED' not in e][:5])
+ const l=walk.limb,m=walk.me,x=m.x,z=m.z,y=Gen.height(x,z),top=y+6;walk.ground.addBoxes(new Float64Array([x-2,y-3,z-2,x+2,top,z+2,1]));walk.place(x,top+.01,z-1.75);m.yaw=0;m.pitch=-.4;H.key('KeyC',1);await H.run(30);walk.press.hands[1]=true;await H.run(40);walk.press.hands[0]=true;await H.run(40);const hung=l.mode;H.key('KeyC',0);H.key('KeyS',1);await H.run(60);H.key('KeyS',0);const below=(top-m.y).toFixed(2),grips=l.hands.filter(h=>h.state==='grip').length;walk.press.letGo=true;await H.run(120);return {hung,below,grips,landed:l.mode,fellTo:(m.y-Gen.height(m.x,m.z)).toFixed(2)}}""")
+print('over the edge:',r); assert r['hung']=='hang' and float(r['below'])>1; assert not t.errors(),t.errors()[:5]

@@ -81,7 +81,11 @@ export class HillClimber extends BlockClimber {
     scree.x *= kept;
     scree.z *= kept;
     if (Math.hypot(scree.x, scree.z) < 0.02) return;
-    (this as unknown as Inner).moveCollide(scree.x * seconds, 0, scree.z * seconds, true, this.moved);
+    this.pushed(scree.x * seconds, scree.z * seconds);
+  }
+
+  pushed(x: number, z: number) {
+    this.moveCollide(x, 0, z, true, this.moved);
   }
 
   /** The rig's own boxes first, then the hill. */
