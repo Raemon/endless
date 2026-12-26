@@ -110,7 +110,7 @@ function lampLight() { for (let i = 0; i < 6; i++) { const l = lit6[i], v = U.uL
 const sites = new Map(), opened = new Set(); let siteBusy = 0;
 function siteStream() {
   const ci = round(me.x / CELL), cj = round(me.z / CELL);
-  for (const [k, s] of sites) if (hypot(s.i - me.x / CELL, s.j - me.z / CELL) > (s.kind === 'Landmark' || s.kind === 'Town' ? 9 : 3.4)) { if (s.grp) killSite(s); sites.delete(k); }
+  for (const [k, s] of sites) if (hypot(s.i - me.x / CELL, s.j - me.z / CELL) > (s.kind === 'Landmark' || s.kind === 'Town' ? 9 : 3.8)) { if (s.grp) killSite(s); sites.delete(k); }
   for (let r = 0; r <= 8 && siteBusy < 2; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (max(abs(i), abs(j)) !== r || siteBusy > 1 || hypot(i, j) > 8) continue; const a = ci + i, b = cj + j, k = a + ',' + b; if (sites.has(k)) continue; if (r > 2 && known.get(k) === 0) continue; const kd = Gen.kind(a, b); known.set(k, kd === 1 || kd === 2 ? 1 : 0); if (!kd || (r > 2 && kd !== 1 && kd !== 2)) continue; loadSite(a, b, k); }
   if (known.size > 4000) known.clear();
 }

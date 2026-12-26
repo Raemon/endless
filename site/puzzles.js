@@ -1,5 +1,5 @@
 // Puzzles acted out. The generator proves each can be done (gen/src/puzzle.rs); these are the same rules, so change both together.
-function startLock(s) { s.turn_ = s.lock.set.map((v, i) => v / s.lock.m[i]); if (s.done) s.lock.set = s.lock.set.map(() => 0); }
+function startLock(s) { if (s.done) s.lock.set.fill(0); s.turn_ = s.lock.set.map((v, i) => v / s.lock.m[i]); }
 function turnDial(s, i) {
   if (s.done) return; const L = s.lock, j = L.jam[i]; if (j && L.set[j[0]] !== j[1]) { Snd.puff(240, .25, .08, 4); s.held = [i, time]; return; }
   L.set[i] = (L.set[i] + 1) % L.m[i]; s.turn_[i] += 1 / L.m[i]; for (const [k, d] of L.link[i]) { L.set[k] = (L.set[k] + d + L.m[k]) % L.m[k]; s.turn_[k] += d / L.m[k]; } Snd.puff(420, .2, .12, 3); setTimeout(() => Snd.puff(800, .12, .05, 5), 160);

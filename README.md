@@ -25,7 +25,7 @@ Then open http://localhost:8000. It needs WebGL 2. The address holds the world: 
 | W A S D, mouse | walk, look; on a wall, climb |
 | Shift, Space | run, jump; on a wall, hold Space and let go to leap |
 | Left and right click | take hold with that hand, or let go with it |
-| C or Ctrl | crouch; at the edge of a drop, crouch and click to lower yourself over it |
+| C | crouch; at the edge of a drop, crouch and click to lower yourself over it |
 | X | let go with both hands |
 | E | touch, take, talk |
 | Q, R | use what is in your hand, change to the next thing |
@@ -96,5 +96,5 @@ These check, among other things, that every puzzle can be solved and none can be
 The scripts in `tests/` play the game in headless Chrome and print what happened. They need Python with `playwright` and `pillow`, and a Chromium from `playwright install chromium`.
 
 ```sh
-cd tests && python3 smoke.py && python3 puzzles.py && python3 climb.py && python3 chains.py && python3 saving.py
+cd tests && python3 smoke.py && python3 puzzles.py && python3 indoors.py && python3 climb.py && python3 chains.py && python3 saving.py
 ```

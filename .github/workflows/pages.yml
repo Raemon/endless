@@ -25,7 +25,7 @@ jobs:
       # The page is built here, from source, so what is deployed never depends on what was committed
       - run: ./build.sh
       - run: pip install playwright pillow && playwright install --with-deps chromium
-      - run: python3 smoke.py && python3 puzzles.py
+      - run: python3 smoke.py && python3 puzzles.py && python3 indoors.py
         working-directory: tests
       - uses: actions/upload-pages-artifact@v3
         with:

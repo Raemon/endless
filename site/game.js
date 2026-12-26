@@ -48,7 +48,7 @@ function useHand(down) {
   if (id === 3) { if (c.mode === 'loco' && (c.onGround || me.ride)) { c.vel.y = 17.5; c.vel.x += -sin(me.yaw) * 9; c.vel.z += -cos(me.yaw) * 9; c.onGround = c.jumping = false; me.ride = null; me.sit = 0; Snd.puff(300, .2, .4, 1, 1500); Snd.note(7, .1); } else cool = 0; }
   if (id === 4) stalk();
   if (id === 6) { Snd.note(9, .26, 0, 1); Snd.note(12, .12, 0, 1, .3); wave(me.x, me.z, .5); let n = 0; for (const s of sites.values()) if (!s.wait && !s.done && secret(s) && hypot(s.x - me.x, s.z - me.z) < 420) { n++; const [x, z] = secretAt(s); pillar(x, z, 9); Snd.note(5 + n * 2, .06, clamp((x - me.x) / 100, -1, 1), 1, .5 + n * .22); } if (!n) caption('Nothing answers.', 3); }
-  if (id === 7) fly();
+  if (id === 7) { if (bird || c.onGround) fly(); else cool = 0; }
 }
 const secret = s => ['Vault', 'Sky', 'Table', 'Mill', 'Relic'].includes(s.kind); const secretAt = s => s.kind === 'Table' ? [s.x + s.treasure[0], s.z + s.treasure[2]] : [s.x, s.z];
 function pillar(x, z, life, c = 0xffe6a0) { const g = new THREE.CylinderGeometry(.7, .7, 90, 10, 1, true); g.translate(0, 45, 0); const m = new THREE.Mesh(g, beamMat(c, 0)); tempAdd(m, x, surf(x, z), z, life, t => { m.material.uniforms.o.value = .55 * min(1, t.t * 2) * smooth(life, life - 2, t.t); }); }
@@ -114,15 +114,16 @@ const body = new Climb.Walk(underfoot, (x, z) => has(1) ? -999 : Gen.water(x, z)
 Object.defineProperties(me, { yaw: { get: () => body.view.yaw, set: v => { body.view.yaw = v; } }, pitch: { get: () => body.view.pitch, set: v => { body.view.pitch = clamp(v, -1.5, 1.5); } } });
 const place = (x, y, z) => { me.x = was.x = x; me.y = y; me.z = was.z = z; me.vx = me.vy = me.vz = 0; body.put(x, y, z); };
 const rest = { x: 0, z: 0, name: '' }; const restAt = (x, z, name) => { if (rest.name === name && hypot(rest.x - x, rest.z - z) < 40) return false; Object.assign(rest, { x, z, name }); return true; };
-let dying = 0;
+let dying = 0; const safe = { x: 0, y: 0, z: 0 }; // where they last stood: what is saved, so nobody comes back in mid-air
 function stride() {
   if (limb.mode === 'dead') { if (!dying) fallen(); }
   if (me.x !== was.x || me.z !== was.z) { body.carry(me.x - was.x, me.z - was.z); } // carried, on something's back
   let fx = (key.KeyD || key.ArrowRight ? 1 : 0) - (key.KeyA || key.ArrowLeft ? 1 : 0) + stick.x, fz = (key.KeyW || key.ArrowUp ? 1 : 0) - (key.KeyS || key.ArrowDown ? 1 : 0) - stick.y; const l = hypot(fx, fz); if (l > 1) { fx /= l; fz /= l; } if ((l > .15 || press.jump) && me.sit) me.sit = 0;
-  const run = !!(key.ShiftLeft || key.ShiftRight) || hypot(stick.x, stick.y) > .93, crouch = !!(key.ControlLeft || key.KeyC || key.crouch);
+  const run = !!(key.ShiftLeft || key.ShiftRight) || hypot(stick.x, stick.y) > .93, crouch = !!(key.KeyC || key.crouch);
   Climb.TUNE.runSpeed = has(2) ? 15 : 6.2; const glide = has(0) && !limb.onGround && limb.mode === 'loco' && key.Space && limb.vel.y < 0; if (glide) { limb.vel.y = max(limb.vel.y, -2.3); const k = 1 - exp(-dt * 1.4); limb.vel.x = mix(limb.vel.x, -sin(me.yaw) * 13, k); limb.vel.z = mix(limb.vel.z, -cos(me.yaw) * 13, k); }
   body.advance({ forward: fz, right: fx, run, jump: !!key.Space, crouch, pressed: { ...press, hands: [...press.hands] } }, dt, cam.aspect); press.jump = press.crouch = press.letGo = false; press.hands = [false, false];
   const p = limb.pos; if (limb.mode === 'loco' && !limb.crouched) for (let i = 0; i < trunks.length; i += 5) { const dx = p.x - trunks[i]; if (dx > 4 || dx < -4) continue; const dz = p.z - trunks[i + 1], r = trunks[i + 2] + .3, d = hypot(dx, dz); if (d < r && d > .001 && p.y < trunks[i + 3] - .3 && p.y + 1.6 > trunks[i + 4]) body.push(dx * (r / d - 1), dz * (r / d - 1)); }
+  if (limb.onGround || limb.mode === 'swim') Object.assign(safe, { x: p.x, y: p.y, z: p.z });
   me.ground = limb.onGround; me.x = was.x = p.x; me.y = p.y; me.z = was.z = p.z; me.vx = limb.vel.x; me.vy = limb.vel.y; me.vz = limb.vel.z; me.water = limb.mode === 'swim'; me.lake = Gen.water(me.x, me.z); me.wade = !has(1) && me.lake > me.y + .05;
   if (me.wade && me.lake > me.y + .3 && W.here) { const q = min(1, (me.lake - me.y) * 1.1) * 2.6; body.push(W.here.fx * q * dt, W.here.fz * q * dt); me.x = was.x = p.x; me.z = was.z = p.z; }
   let ride = null; if (limb.onGround) for (const b of beasts) if (abs(b.surf - me.y) < .15 && hypot(b.x - me.x, b.z - me.z) < b.r) ride = b; if (ride && ride !== me.was) caption('It has not noticed, or does not mind.', 4); me.ride = me.was = ride;
@@ -185,7 +186,7 @@ function act() {
     case 'deliver': if (job === h.job) deliver(h); break;
     case 'push': { const b = h.b, a = atan2(b.x - me.x, b.z - me.z); b.go = true; b.t = 0; b.vx = sin(a) * 1.7; b.vz = cos(a) * 1.7; Snd.puff(120, .3, .5, 1); break; }
     case 'gate': { const w = s.works; w.set[h.d] ^= 1; Snd.puff(240, .3, .25, 4); setTimeout(() => Snd.puff(500, .22, .9, .6), 220); s.since = time; break; }
-    case 'talk': { s.line = ((s.line ?? -1) + 1) % h.d.length; caption(h.d[s.line], 9); h.label = 'Go on'; for (let i = 0; i < 5; i++) Snd.note(-3 + floor(random() * 4), .05, 0, 3, i * .11); break; }
+    case 'talk': { h.line = ((h.line ?? -1) + 1) % h.d.length; caption(h.d[h.line], 9); h.label = 'Go on'; for (let i = 0; i < 5; i++) Snd.note(-3 + floor(random() * 4), .05, 0, 3, i * .11); break; }
     case 'dig': if (!s.done) { Snd.puff(300, .25, .5); solve(s, h.x, h.z, 'Just where the table said.'); h.off = true; } break;
   }
 }
@@ -235,7 +236,7 @@ function tick(d) {
   cam.position.set(cx, cy, czz); cam.rotation.set(C.rotation.x + quake * st * sin(time * 47) * .008, yaw, C.rotation.z + quake * st * sin(time * 39) * .008); body.body.visible = playing && me.low < .2;
   Film.uC.under.value = (() => { const q = Gen.water(cx + org.x, czz + org.z); return q > cy ? 1 : 0; })(); if (held) { held.visible = !bird && limb.mode === 'loco'; if (pulse && inHand() === 5) held.rotation.z += dt * 4; } grips();
   cam.updateMatrixWorld(); if (playing) { places(); look(); }
-  if (playing && (saveT -= dt) < 0) { saveT = 4; save(); }
+  if (playing && !dying && !travelling && limb.mode !== 'dead' && (saveT -= dt) < 0) { saveT = 4; save(); }
 }
 function frame(now) { requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (document.hidden || !moodNow) return; tick(min(.05, max(.001, raw))); draw();
   if (playing && raw < .5) { frames++; slow += raw; if (frames === 90) { const f = slow / 90; frames = 0; slow = 0; if (f > .027) lower(); } } }
@@ -261,7 +262,7 @@ const lock = () => { if (touch) return; try { cv.requestPointerLock()?.catch?.((
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === cv; });
 addEventListener('mousemove', e => { if (playing && locked) turnBy(e.movementX, e.movementY, .0021); });
 const reachOut = i => { const h = limb.hands[i]; if (hot && $('act').textContent && h.state === 'free' && limb.mode !== 'hang' && !limb.findGrip(h, true, true)) act(); else press.hands[i] = true; }, reachAny = () => { const [a, b] = limb.hands; reachOut(b.state === 'free' ? 1 : a.state === 'free' ? 0 : (a.hold?.y ?? 0) < (b.hold?.y ?? 0) ? 0 : 1); }, sit = () => { me.sit = me.sit ? 0 : .01; if (me.sit) caption('You sit. The day gets on with it.', 3); };
-addEventListener('keydown', e => { if (!playing || e.metaKey || e.altKey) return; if (e.ctrlKey && ['KeyS', 'KeyD', 'KeyA', 'KeyE', 'KeyF'].includes(e.code)) e.preventDefault(); if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); if (e.repeat) return; key[e.code] = true; if (e.code === 'Space') press.jump = true; if (e.code === 'KeyC' || e.code === 'ControlLeft') press.crouch = true; if (e.code === 'KeyX') press.letGo = true; if (e.code === 'KeyV') body.view.toggle(); if (e.code === 'KeyE') act(); if (e.code === 'KeyQ') useHand(true); if (e.code === 'KeyR') nextItem(); if (e.code === 'KeyZ') sit(); if (e.code === 'KeyM') caption(Snd.mute() ? 'Quiet.' : 'Sound on.', 2); });
+addEventListener('keydown', e => { if (!playing || e.metaKey || e.altKey || e.ctrlKey) return; if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault(); if (e.repeat) return; key[e.code] = true; if (e.code === 'Space') press.jump = true; if (e.code === 'KeyC') press.crouch = true; if (e.code === 'KeyX') press.letGo = true; if (e.code === 'KeyV') body.view.toggle(); if (e.code === 'KeyE') act(); if (e.code === 'KeyQ') useHand(true); if (e.code === 'KeyR') nextItem(); if (e.code === 'KeyZ') sit(); if (e.code === 'KeyM') caption(Snd.mute() ? 'Quiet.' : 'Sound on.', 2); });
 addEventListener('keyup', e => { key[e.code] = false; if (e.code === 'KeyQ') useHand(false); }); addEventListener('wheel', e => { if (playing && Math.abs(e.deltaY) > 20) body.view.zoomBy(Math.sign(e.deltaY)); }, { passive: true }); addEventListener('blur', () => { for (const k in key) key[k] = false; pulse = false; });
 const fingers = new Map();
 cv.addEventListener('pointerdown', e => { if (!playing) return; if (e.pointerType === 'mouse') { if (locked) reachOut(e.button === 2 ? 1 : 0); else { lock(); drag = [e.clientX, e.clientY]; dragged = 0; } return; } cv.setPointerCapture(e.pointerId); const L = e.clientX < innerWidth * .45 && ![...fingers.values()].some(f => f.L); fingers.set(e.pointerId, { L, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: time }); if (L) Object.assign($('stick').style, { display: 'block', left: e.clientX + 'px', top: e.clientY + 'px' }); });
