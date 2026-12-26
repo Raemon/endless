@@ -16,6 +16,8 @@ type Change = { state: number; x0: number; z0: number; x1: number; z1: number };
 const HILL = { solid: true, thin: false, noLedge: true, kind: "hill" } as RigBox;
 /** A ledge this near the ground has no room for a hand under it. */
 const BURIED = 0.12;
+/** Anything asked about smaller than this is a fingertip, and fingers feel what a body passes through. */
+const FINGERTIP = 0.003;
 const RAY_STEP = 0.6;
 const MOST_RAY_STEPS = 30;
 /** Boxes further from a change than this keep the ledges they had. */
@@ -90,6 +92,7 @@ export class Ground extends PA.World {
   }
 
   override blocked(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): RigBox | null {
+    if (x1 - x0 < FINGERTIP) return this.query(x0, y0, z0, x1, y1, z1)[0] ?? null;
     const met = super.blocked(x0, y0, z0, x1, y1, z1);
     return met ?? (this.floor((x0 + x1) / 2, (z0 + z1) / 2, y1) > y0 + 0.02 ? HILL : null);
   }

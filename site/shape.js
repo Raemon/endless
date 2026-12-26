@@ -20,7 +20,7 @@ const shaping = () => {
     for (const l of map.values()) for (const i of l) { const fx = nor[i * 3] / fn[i], fy = nor[i * 3 + 1] / fn[i], fz = nor[i * 3 + 2] / fn[i]; let x = 0, y = 0, z = 0; for (const j of l) { const d = (nor[j * 3] * fx + nor[j * 3 + 1] * fy + nor[j * 3 + 2] * fz) / fn[j], s = d < 0 ? -1 : 1; if (d * s > crease) { x += nor[j * 3] * s; y += nor[j * 3 + 1] * s; z += nor[j * 3 + 2] * s; } } const q = Math.hypot(x, y, z) || 1; out[i * 3] = x / q; out[i * 3 + 1] = y / q; out[i * 3 + 2] = z / q; }
     return { pos, nor: out, col, glow, ball: ball(pos, 3) };
   };
-  /** One plant, twenty numbers to a vertex as grow::Green says, packed small, with its bounds and the mean colour of its leaves. */
+  /** One plant, twenty numbers to a vertex as shoot::Green says, packed small, with its bounds and the mean colour of its leaves. */
   const REACH = 128, plant = (v, idx) => {
     const n = v.length / 20, pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), uv = new Int16Array(n * 2), leaf = new Uint8Array(n * 4), other = new Uint8Array(n * 4), limb = new Int16Array(n * 4), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], mean = [0, 0, 0]; let m = 0;
     const byte = x => Math.round(Math.min(1, Math.max(0, x)) * 255), hue = x => byte(Math.sqrt(Math.max(0, x)));

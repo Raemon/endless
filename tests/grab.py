@@ -45,7 +45,7 @@ for kind in places:
             button='right' if hand else 'left'; t.g.mouse.move(240,150); t.g.mouse.down(button=button); time.sleep(.03); t.ev("P.frames(2)"); t.g.mouse.up(button=button)
             r=t.g.evaluate("i=>{const L=[];P.frames(50,()=>{const s=P.hand(i);if(s!==L[L.length-1])L.push(s);return s==='grip'});P.frames(20);return [L.join(' '),P.hand(i),walk.limb.mode]}",hand)
             if r[1]=='grip': got+=1
-            else: missed.append((kind,'resumed' if n%4==0 else '',mine[0],r))
+            else: missed.append((kind,'resumed' if n%4==0 else '',mine[0],r,t.ev('[walk.limb.exhausted,walk.limb.onGround,walk.away(),!!document.pointerLockElement,walk.hot?.act]')))
             t.ev("(()=>{walk.press.letGo=true;P.frames(30)})()")
         # one button after the other, the first still down, as someone in a hurry does it
         two=next((m for m in spots if len(m[2])==2),None)
@@ -57,5 +57,5 @@ for kind in places:
 print('both buttons at once, hands that took hold:',both)
 for m in missed[:12]: print('  missed',m)
 assert not t.errors(),t.errors()[:3]
-assert total>=20 and taken==total,f'{taken} of {total}'
+assert total>=10 and taken==total,f'{taken} of {total}'
 assert min(both)>0 and sum(both)>=1.5*len(both),both

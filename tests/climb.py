@@ -1,6 +1,6 @@
 """Climbs by hand, comes back down by hand, and falls: on the first tower, and on the nearest cliff."""
 from browser import *
-t=T(int(sys.argv[1]) if len(sys.argv)>1 else 7,320,200,laws='.c90'); t.go(); t.step(20,.02)
+t=S(int(sys.argv[1]) if len(sys.argv)>1 else 7,320,200,laws='.c90'); t.go(); t.step(20,.02)
 HELP="""window.H={key:(c,d)=>dispatchEvent(new KeyboardEvent(d?'keydown':'keyup',{code:c})),
  run:async(n,f)=>{for(let i=0;i<n;i++){if(f&&f(i))return i;walk.tick(1/60);if(i%40===0)await new Promise(r=>setTimeout(r,1))}return n},
  // up a face as a person would: look about above for a hold higher than the one you have, move one hand to it, pull, repeat
@@ -24,6 +24,7 @@ r=t.g.evaluate("""async()=>{ // a real face with firm ground at its foot: found 
   for(let i=-22;i<=22&&!f;i+=1.5)for(let j=-22;j<=22&&!f;j+=1.5){const px=x+i,pz=z+j,q=Gen.spot(px,pz),y=walk.body.climber.hills.floor(px,pz,0);if(q.slope>.55||q.h<q.level+.5||!l.fits(px,y+.03,pz,1.75))continue;for(const [nx,nz] of [[1,0],[-1,0],[0,1],[0,-1]]){let h=0;while(h<12&&G.raycast(px,y+h+.3,pz,-nx*(1.4+h*.25),0,-nz*(1.4+h*.25))<=1)h+=.5;const n=G.ledgesNear(px-nx*.8,pz-nz*.8,1,[],y+.8,y+h).length;if(h>=4.5&&h<11.5&&n>=8){f={x:px,y,z:pz,nx,nz,h,n};break}}}break}
  if(!f)return 'no face found in '+tried.length;walk.place(f.x,f.y+.05,f.z);await H.run(10);const y0=m.y;const a=await H.up(Math.atan2(f.nx,f.nz),50,y0+f.h);return {face:f.h,holds:f.n,gained:(a.best-y0).toFixed(1),...a}}""")
 print('cliff:',r)
+t.goto(*t.ev('(()=>{const s=[...walk.sites.values()].find(s=>s.kind==="Beacon")||walk.rest;return [s.x+14,s.z]})()'),load=4) # open ground, not the foot of a cliff
 r=t.g.evaluate("""async()=>{ // down over an edge: stand on a block six metres high, crouch at its lip, take hold, lower yourself
  const l=walk.limb,m=walk.me,x=m.x,z=m.z,y=Gen.height(x,z),top=y+6;walk.ground.addBoxes(new Float64Array([x-2,y-3,z-2,x+2,top,z+2,1]));walk.place(x,top+.01,z-1.75);m.yaw=0;m.pitch=-.4;H.key('KeyC',1);await H.run(30);walk.press.hands[1]=true;await H.run(40);walk.press.hands[0]=true;await H.run(40);const hung=l.mode;H.key('KeyC',0);H.key('KeyS',1);await H.run(60);H.key('KeyS',0);const below=(top-m.y).toFixed(2),grips=l.hands.filter(h=>h.state==='grip').length;walk.press.letGo=true;await H.run(120);return {hung,below,grips,landed:l.mode,fellTo:(m.y-Gen.height(m.x,m.z)).toFixed(2)}}""")
 print('over the edge:',r); assert r['hung']=='hang' and float(r['below'])>1; assert not t.errors(),t.errors()[:5]

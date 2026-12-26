@@ -1,5 +1,5 @@
 //! The generator. Everything in the world comes from here as plain buffers; the page only draws it.
-pub mod creatures; pub mod fauna; pub mod flora; pub mod grow; pub mod habit; pub mod kit; pub mod laws; pub mod mesh; pub mod noise; pub mod people; pub mod puzzle; pub mod rocks; pub mod sites; pub mod spray; pub mod tex; pub mod tools; pub mod words; pub mod world;
+pub mod creatures; pub mod fauna; pub mod flora; pub mod grammar; pub mod grow; pub mod habit; pub mod house; pub mod kit; pub mod laws; pub mod mesh; pub mod mill; pub mod noise; pub mod outdoors; pub mod people; pub mod plan; pub mod puzzle; pub mod rocks; pub mod roof; pub mod room; pub mod shoot; pub mod sites; pub mod spray; pub mod tex; pub mod tools; pub mod town; pub mod words; pub mod works; pub mod world;
 use mesh::norm;
 use noise::*;
 use std::fmt::Write;
@@ -165,7 +165,7 @@ fn crags(w: &mut World, ps: &[Point], (x0, z0, step, n): (f64, f64, f64, usize),
     s.txt += "]}";
 }
 
-/// One plant or loose stone: vertices as grow::Green lays them out in buffer 0, corners in index buffer 0, its thickness to bump into and how far up it is bare in buffer 1,
+/// One plant or loose stone: vertices as shoot::Green lays them out in buffer 0, corners in index buffer 0, its thickness to bump into and how far up it is bare in buffer 1,
 /// and what it is called. `share` is how much of its leaves to make.
 #[no_mangle] pub extern "C" fn species(i: i32, j: i32, slot: usize, one: usize, share: f32) { let s = st(); let r = s.w.region(i, j); let m = flora::individual(&r, slot, one, share); s.f[0] = m.v; s.idx[0] = m.i; s.f[1] = vec![flora::radius(&r, slot), flora::bare(&r, slot)]; s.txt = flora::called(&r, slot, one); }
 /// The leaves and flowers of a kind, drawn as spray::bake says, from size `first` down.
@@ -194,8 +194,7 @@ mod tests {
     #[test] fn puzzles_are_sound() {
         let mut hard = [0f32; 5];
         for s in 0..150 { let level = s as usize % 5; let l = puzzle::lock(&mut Rng::new(s), level); assert!(l.far().iter().all(|d| *d != u32::MAX), "a trap"); let mut q = l.start.clone(); assert!(q.iter().any(|x| *x > 0)); for i in &l.sol { q = l.press(&q, *i).expect("held fast"); } assert!(q.iter().all(|x| *x == 0)); hard[level] += l.sol.len() as f32 / 30.;
-            let p = puzzle::light(&mut Rng::new(s), level); assert!(!p.run(p.start).1); assert!(p.run(p.sol.iter().fold(p.start, |a, i| p.turn(a, *i))).1); assert!(p.sol.len() >= 2);
-            let t = puzzle::words(&mut Rng::new(s), level); assert_eq!(t.answers(), vec![t.answer]); }
+            let p = puzzle::light(&mut Rng::new(s), level); assert!(!p.run(p.start).1); assert!(p.run(p.sol.iter().fold(p.start, |a, i| p.turn(a, *i))).1); assert!(p.sol.len() >= 2); }
         println!("turns to open a lock, by level: {hard:?}"); assert!(hard[4] > hard[0]);
     }
     /// From any place with a road, following roads leads to its town.

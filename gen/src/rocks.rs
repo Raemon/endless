@@ -1,7 +1,7 @@
 //! Loose stones. A block comes off the hill bounded by its joints, breaks along them again and again, and then weather knocks its edges off:
 //! once and it is a fresh boulder, three times and it is a cobble. The kind of country says which way it splits and how long it has lain.
 use crate::flora;
-use crate::grow::{any, Green};
+use crate::shoot::{any, Green};
 use crate::habit::Habit;
 use crate::mesh::*;
 use crate::noise::*;
@@ -75,7 +75,7 @@ mod tests {
     use super::*;
     #[test] fn stones_are_solid_and_all_different() {
         let mut w = crate::world::World::new(5); let mut seen = std::collections::HashSet::new(); let (mut most, mut sum) = (0, 0);
-        for i in 0..12 { for j in 0..6 { let r = w.region(i, j); for one in 0..6 { let m = boulder(&r, one); assert!(m.v.iter().all(|x| x.is_finite()) && m.tris() > 20); most = most.max(m.tris()); sum += m.tris(); let wide = m.v.chunks(crate::grow::SIZE).map(|p| p[0].hypot(p[2])).fold(0., f32::max); assert!(wide > 0.5 && wide < 2.6, "{wide}"); assert!(seen.insert(m.v.iter().take(200).map(|x| (x * 500.) as i32).collect::<Vec<_>>())); } let c = cobble(&r, 3); assert!(c.v.chunks(7).all(|p| (0.6..1.3).contains(&len([p[0], p[1], p[2]])))); } }
+        for i in 0..12 { for j in 0..6 { let r = w.region(i, j); for one in 0..6 { let m = boulder(&r, one); assert!(m.v.iter().all(|x| x.is_finite()) && m.tris() > 20); most = most.max(m.tris()); sum += m.tris(); let wide = m.v.chunks(crate::shoot::SIZE).map(|p| p[0].hypot(p[2])).fold(0., f32::max); assert!(wide > 0.5 && wide < 2.6, "{wide}"); assert!(seen.insert(m.v.iter().take(200).map(|x| (x * 500.) as i32).collect::<Vec<_>>())); } let c = cobble(&r, 3); assert!(c.v.chunks(7).all(|p| (0.6..1.3).contains(&len([p[0], p[1], p[2]])))); } }
         println!("{} stones, {} triangles on average, {most} at most", seen.len(), sum / seen.len()); assert!(most < 1400);
     }
 }

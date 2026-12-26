@@ -1,8 +1,10 @@
+import { easeToward } from "@/lib/math";
 import { Figure } from "../climber/figure";
 import { Gestures } from "../climber/gestures";
 import { PA, isOnFoot, type RigEvent, type RigHold, type RigInput } from "../climber/pa";
 import { Viewpoint } from "../climber/viewpoint";
 import { HillClimber } from "./climber";
+import { GentleFeel } from "./feel";
 import { Ground, type Floor } from "./ground";
 
 /** What the player asks for this frame: which way they push, what they hold down, and what they have just pressed. */
@@ -16,6 +18,14 @@ type Intent = {
 };
 
 const TICK = 1 / 120;
+/** A frame longer than this is caught up with only this far. */
+const LONGEST_FRAME = 0.12;
+
+/** How fast the head goes down over steep ground, in its share a second: slower than the hands, which take each step as it comes. */
+const BEND_RATE = 2;
+
+/** What the page needs to reach of a viewpoint that funwalking keeps to itself. */
+type Lens = { feel: GentleFeel; widen: { x: number }; setLens(aspect: number, effort: number): void };
 
 /** Funwalking's walk (`climbingWalk.ts`), standing on this game's hills and speaking its metres. */
 class Walk {
@@ -29,6 +39,9 @@ class Walk {
     mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, letGo: false, run: false,
     grab: [false, false], grabPressed: [false, false], yaw: 0, pitch: 0,
   };
+  /** How much wider the view is than when standing still, as they run, leap or fall: what to multiply its half-tangent by. */
+  widening = 1;
+  private bent = 0;
   private owed = 0;
   private time = 0;
 
@@ -36,8 +49,24 @@ class Walk {
     this.ground = new Ground(floor);
     this.climber = new HillClimber(this.ground);
     this.view = new Viewpoint(this.ground, { yaw: 0, pitch: 0 });
+    this.ownTheLens();
     this.gestures = new Gestures(this.climber, this.view, (hand, point) => this.figure.hands.tap(hand, point));
   }
+
+  /** The page has its own camera and field of view. The rig still looks through its own to bring a free hand into sight. */
+  private ownTheLens() {
+    const { camera } = this.view;
+    const lens = this.view as unknown as Lens;
+    lens.feel = new GentleFeel();
+    lens.setLens = (aspect, effort) => {
+      this.widening = Math.tan(Math.PI / 4 + ((lens.widen.x + effort) * Math.PI) / 360);
+      Object.assign(camera, { aspect, fov: this.lens });
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+    };
+  }
+  /** The page's field of view as it is drawn, in degrees up and down. */
+  lens = 58;
 
   /** Everything of the body that is drawn, to hang in the page's scene. */
   get body() {
@@ -71,14 +100,19 @@ class Walk {
     this.ground.water = level > -900 ? { y: level } : null;
     if (!isStill) {
       climber.followWorld();
-      this.owed = Math.min(this.owed + seconds, 0.1);
+      this.owed = Math.min(this.owed + seconds, LONGEST_FRAME);
       this.ask(intent, gestures.press(intent.pressed.hands));
       for (; this.owed >= TICK; this.owed -= TICK) this.tick();
       for (const type of gestures.follow()) this.events.push({ type });
     }
     this.time += seconds;
     const share = this.owed / TICK;
-    view.follow(climber, this.figure.body, { seconds, share, time: this.time, sideways: intent.right, aspect });
+    const { body } = this.figure;
+    const { scramble } = body;
+    this.bent = easeToward(this.bent, scramble, BEND_RATE, seconds);
+    body.scramble = this.bent;
+    view.follow(climber, body, { seconds, share, time: this.time, sideways: intent.right, aspect });
+    body.scramble = scramble;
     this.pose(seconds);
   }
 

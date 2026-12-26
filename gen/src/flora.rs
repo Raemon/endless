@@ -1,6 +1,6 @@
 //! What grows where. Each region chooses its plants from stocks that suit its warmth and rain; world, region, species and plant each bend the
-//! numbers further, and the stranger the country the further they leave what any stock allows. `grow.rs` grows the result, `spray.rs` draws its leaves.
-use crate::grow::*;
+//! numbers further, and the stranger the country the further they leave what any stock allows. `shoot.rs` grows the result, `spray.rs` draws its leaves.
+use crate::shoot::*;
 use crate::habit::Habit;
 use crate::mesh::*;
 use crate::noise::*;

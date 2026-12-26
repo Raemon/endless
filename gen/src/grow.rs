@@ -1,171 +1,254 @@
-//! Growing. One rule: a shoot goes on for a while, bending as weight and light tell it, and bears shoots of the next order along its sides.
-//! A `Plan` is the numbers that rule is given; `flora.rs` decides them. Also the mesh all this ends up in.
-use crate::habit::numbers;
-use crate::mesh::*;
-use crate::noise::*;
-use crate::spray;
-use std::f32::consts::{PI, TAU};
+//! Turns rules into pieces: a rule is given a space, cuts it up, and hands the parts to other rules, down to single blocks.
+use crate::grammar::{Grammar, Habit, Num, Part, Tags, Term, Use, Vocabulary};
+use crate::kit::*;
+use crate::mesh::{mul, V3};
+use crate::people::{Style, PAINTS};
+use crate::room::Ground;
+use std::collections::HashMap;
+use std::f32::consts::PI;
 
-numbers! { /// The shape of a kind of plant. Lengths are shares of its height, angles are from the line of the parent.
-Plan {
-    tall, girth, taper, flare, swell, bend, wind, coil, turns, stems, splay, roots, // the stem: how it thins, swells, leans, wanders, winds, how many there are
-    clear, lead, limbs, whorl, turn, open, close, reach, low, high, rise, sag, kink, // limbs: from where to where, how many, how set, and the outline they fill
-    boughs, bough_open, bough, flat, twigs, // shoots off the limbs, and off those
-    cards, card, spread, hang, sweep, // sprays at the ends, or with `sweep` as long as the limb and all along it
-} }
+pub const VOCABULARY: Vocabulary = Vocabulary {
+    uses: &[
+        // cutting a space up
+        ("across", Use::Split), ("up", Use::Split), ("deep", Use::Split), ("bays", Use::Op(1)), ("rows", Use::Op(1)), ("ranks", Use::Op(1)), ("sides", Use::Op(0)), ("flanks", Use::Op(0)), ("ends", Use::Op(1)), ("corners", Use::Op(1)),
+        // moving and shrinking it
+        ("out", Use::Op(1)), ("in", Use::Op(1)), ("trim", Use::Op(1)), ("grow", Use::Op(1)), ("wide", Use::Op(1)), ("high", Use::Op(1)), ("top", Use::Op(1)), ("thin", Use::Op(1)), ("turned", Use::Op(0)), ("leftward", Use::Op(0)), ("rightward", Use::Op(0)), ("mirrored", Use::Op(0)), ("askew", Use::Op(1)), ("tone", Use::Op(1)), ("maybe", Use::Op(1)), ("clear", Use::Op(0)), ("soft", Use::Op(0)), ("grip", Use::Op(0)),
+        // finding room: width, height, depth
+        ("by_wall", Use::Op(3)), ("in_corner", Use::Op(3)), ("in_middle", Use::Op(3)), ("anywhere", Use::Op(3)),
+        // drawing
+        ("block", Use::Word(0)), ("drum", Use::Word(0)), ("brace", Use::Word(2)), ("arch", Use::Word(2)), ("ring", Use::Word(2)), ("flight", Use::Word(0)), ("roof", Use::Word(0)),
+        // an opening in a wall, and what covers the wall but not its openings
+        ("hole", Use::Word(0)), ("stain", Use::Word(0)),
+        // the parts of a roof
+        ("leg", Use::Word(2)), ("lift", Use::Word(1)), ("eave", Use::Word(1)), ("hip", Use::Word(1)), ("tiles", Use::Word(1)), ("steps", Use::Word(0)), ("shed", Use::Word(0)), ("dome", Use::Word(0)), ("terrace", Use::Word(0)), ("gable_steps", Use::Word(1)), ("dormers", Use::Word(1)),
+        // the parts of a building's plan
+        ("body", Use::Word(0)), ("open_body", Use::Word(0)), ("court", Use::Word(0)), ("yard", Use::Word(0)), ("room", Use::Word(0)),
+        // the parts of a town's plan
+        ("street", Use::Word(0)), ("lane", Use::Word(0)), ("square", Use::Word(0)), ("plot", Use::Word(0)), ("green", Use::Word(0)), ("quay", Use::Word(0)),
+        // things the page brings to life
+        ("someone", Use::Word(0)), ("smoke", Use::Word(0)), ("bag", Use::Word(0)), ("prize", Use::Word(0)),
+    ],
+    paints: &PAINTS,
+    tags: &[
+        "first", "last", "middle", "odd", // set by bays, rows and ranks
+        "dry", "wooded", "cold", "wet", "stony", "rich", "poor", "old", "lived", "empty", // the place and its fate
+        "harbour", "milling", "mining", "salt", "caravan", "timber", "wool", "grain", "glass", "hot", // the trade
+        "boom", "fire", "flood", "siege", "plague", "rule", "quake", // what the town has been through
+        "burnt", "robbed", "stained", "bricked", "raised", "heirs", // and what it did to this building
+        "ground", "upper", "attic", "front", "back", "side", "party", // where on a building
+        "main", "joined", "small", "indoors", "shore", "byre", "farm",
+    ],
+};
 
-/// What a shoot ends in.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Tip { Spray, Frond, Cap, Lantern, Clump, Nothing }
-
-/// Twenty numbers to a vertex: place, normal, picture (u below 0 is a solid: -1 stone, else round and along bark), leaf colour and flutter, flower or
-/// bark-dust colour and glow (for a solid, kind of bark, or glow from 0.5), then the limb it belongs to: where that joins, and which it is, 0 for none.
-pub struct Green { pub v: Vec<f32>, pub i: Vec<u32>, pub c: V3, pub d: V3, pub k: f32, pub mid: V3, pub squash: f32, pub limb: (V3, f32), /** what share of the leaves to make, and how many have been asked for */ pub share: f32, pub cards: u32 }
-impl Default for Green { fn default() -> Self { Green { v: vec![], i: vec![], c: [1.; 3], d: [0.12, 0.16, 0.05], k: 0., mid: [0., 1., 0.], squash: 1., limb: ([0.; 3], 0.), share: 1., cards: 0 } } }
-pub const SIZE: usize = 20;
-impl Green {
-    pub fn count(&self) -> u32 { (self.v.len() / SIZE) as u32 }
-    pub fn put(&mut self, p: V3, n: V3, u: f32, v: f32, sway: f32) { let (c, d, (q, id)) = (self.c, self.d, self.limb); self.v.extend_from_slice(&[p[0], p[1], p[2], n[0], n[1], n[2], u, v, c[0], c[1], c[2], sway, d[0], d[1], d[2], self.k, q[0], q[1], q[2], id]); }
-    /// Normals fan out from the middle of the crown, so many cards read as one soft mass.
-    fn soft(&self, p: V3) -> V3 { let d = sub(p, self.mid); norm([d[0], d[1] * self.squash + 0.15, d[2]]) }
-    /// A picture on a strip along a line of points, `side` half its width. Where only a share are made, those are larger, so a crown is as full and of the same shape.
-    pub fn strip(&mut self, line: &[V3], side: &[V3], rect: [f32; 4], flip: bool, sway: f32) {
-        self.cards += 1; if (self.cards as f32 * 0.618_034).fract() >= self.share { return; } let wide = self.share.powf(-0.42); let line: Vec<V3> = line.iter().map(|p| lerp(line[0], *p, wide)).collect();
-        let rect = spray::card(rect); let (o, n) = (self.count(), line.len()); let (u0, u1) = if flip { (rect[2], rect[0]) } else { (rect[0], rect[2]) }; let c = self.c;
-        for k in 0..n { let t = k as f32 / (n - 1) as f32; let v = mix(rect[1], rect[3], t); self.c = mul(c, mix(0.82, 1.08, t)); for (e, u) in [(-1., u0), (1., u1)] { let p = add(line[k], mul(side[k], e * wide)); let q = self.soft(p); self.put(p, q, u, v, sway * mix(0.6, 1.2, t)); } }
-        self.c = c; for k in 0..n as u32 - 1 { let a = o + k * 2; self.i.extend_from_slice(&[a, a + 1, a + 3, a, a + 3, a + 2]); }
+/// A box to build in. It faces a quarter turn: 0 toward +z, 1 +x, 2 -z, 3 -x. `o` is its lower corner on the left of someone looking at its back wall.
+#[derive(Clone, Copy, Debug)]
+pub struct Space { pub o: V3, pub q: usize, pub w: f32, pub h: f32, pub d: f32 }
+const RIGHT: [[f32; 2]; 4] = [[1., 0.], [0., -1.], [-1., 0.], [0., 1.]];
+const OUT: [[f32; 2]; 4] = [[0., 1.], [1., 0.], [0., -1.], [-1., 0.]];
+impl Space {
+    /// Over a rectangle on the ground.
+    pub fn over([x0, z0, x1, z1]: [f32; 4], y: f32, h: f32, q: usize) -> Space {
+        let (w, d) = if q % 2 == 0 { (x1 - x0, z1 - z0) } else { (z1 - z0, x1 - x0) };
+        let o = match q { 0 => [x0, y, z0], 1 => [x0, y, z1], 2 => [x1, y, z1], _ => [x1, y, z0] };
+        Space { o, q, w, h, d }
     }
-    /// A round limb through points. The bark goes round a whole number of times, and along by the metre.
-    pub fn tube(&mut self, pts: &[V3], rad: &[f32], n: usize, sway: f32) {
-        let n = if self.share < 0.6 { if rad[0] < 0.035 { return; } (n * 2 / 3).max(3) } else { n };
-        let o = self.count(); let mut d = norm(sub(pts[1], pts[0])); let mut u = norm(cross(d, if d[0].abs() < 0.8 { [1., 0., 0.] } else { [0., 0., 1.] })); let big = rad.iter().copied().fold(0., f32::max); let round = (big * TAU / 0.9).round().clamp(1., 14.); let mut along = 0.;
-        for k in 0..pts.len() {
-            if k > 0 { along += len(sub(pts[k], pts[k - 1])); } d = norm(sub(pts[(k + 1).min(pts.len() - 1)], pts[k.saturating_sub(1)])); u = norm(sub(u, mul(d, u[0] * d[0] + u[1] * d[1] + u[2] * d[2]))); let w = cross(d, u);
-            for j in 0..=n { let (s, c) = (j as f32 / n as f32 * TAU).sin_cos(); let q = add(mul(u, c), mul(w, s)); self.put(add(pts[k], mul(q, rad[k])), q, -(0.04 + 0.05 * round * j as f32 / n as f32), along / 32., sway * 0.03 * pts[k][1].max(0.)); }
-        }
-        let m = n as u32 + 1; for k in 0..pts.len() as u32 - 1 { for j in 0..n as u32 { let a = o + k * m + j; self.i.extend_from_slice(&[a, a + 1, a + m + 1, a, a + m + 1, a + m]); } }
+    pub fn right(&self) -> [f32; 2] { RIGHT[self.q] }
+    pub fn facing(&self) -> [f32; 2] { OUT[self.q] }
+    pub fn at(&self, x: f32, y: f32, z: f32) -> V3 { let (r, f) = (RIGHT[self.q], OUT[self.q]); [self.o[0] + r[0] * x + f[0] * z, self.o[1] + y, self.o[2] + r[1] * x + f[1] * z] }
+    /// A part of it: from where, and how big.
+    pub fn part(&self, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32) -> Space { Space { o: self.at(x, y, z), q: self.q, w, h, d } }
+    /// Its plan: least x and z, most x and z.
+    pub fn rect(&self) -> [f32; 4] { let (a, b) = (self.o, self.at(self.w, 0., self.d)); [a[0].min(b[0]), a[2].min(b[2]), a[0].max(b[0]), a[2].max(b[2])] }
+    /// One of its four sides, as a flat space facing out: 0 the front, 1 the right, 2 the back, 3 the left.
+    pub fn side(&self, k: usize) -> Space {
+        let (o, w) = match k { 0 => (self.at(0., 0., self.d), self.w), 1 => (self.at(self.w, 0., self.d), self.d), 2 => (self.at(self.w, 0., 0.), self.w), _ => (self.at(0., 0., 0.), self.d) };
+        Space { o, q: (self.q + k) % 4, w, h: self.h, d: 0. }
     }
-    /// A solid turned about a line up from `at`: pairs of radius and height.
-    pub fn turned(&mut self, at: V3, up: V3, prof: &[(f32, f32)], n: usize, sway: f32) {
-        let n = if self.share < 0.6 { (n * 2 / 3).max(5) } else { n };
-        let o = self.count(); let u = norm(cross(up, if up[0].abs() < 0.8 { [1., 0., 0.] } else { [0., 0., 1.] })); let w = cross(up, u); let last = prof.len() - 1;
-        for k in 0..=last { let (a, b) = (prof[k.saturating_sub(1)], prof[(k + 1).min(last)]); let (dr, dy) = (b.0 - a.0, b.1 - a.1); let l = dr.hypot(dy).max(1e-5);
-            for j in 0..=n { let (s, c) = (j as f32 / n as f32 * TAU).sin_cos(); let q = add(mul(u, c), mul(w, s)); let nn = norm(add(mul(q, dy / l), mul(up, -dr / l))); self.put(add(at, add(mul(q, prof[k].0), mul(up, prof[k].1))), nn, -(0.04 + 0.1 * j as f32 / n as f32), prof[k].1 / 32., sway); } }
-        let m = n as u32 + 1; for k in 0..last as u32 { for j in 0..n as u32 { let a = o + k * m + j; self.i.extend_from_slice(&[a, a + m + 1, a + 1, a, a + m, a + m + 1]); } }
-    }
-    pub fn tris(&self) -> usize { self.i.len() / 3 }
+    pub fn middle(&self) -> V3 { self.at(self.w / 2., 0., self.d / 2.) }
+    fn size(&self) -> [f32; 3] { [self.w, self.h, self.d] }
 }
 
-pub fn any(g: &mut Rng) -> V3 { let (z, a) = (g.r(-1., 1.), g.r(0., TAU)); let r = (1. - z * z).sqrt(); [r * a.cos(), z, r * a.sin()] }
-/// `d`, tipped by `open` towards the side `s`.
-fn tipped(d: V3, s: V3, open: f32) -> V3 { norm(add(mul(d, open.cos()), mul(s, open.sin()))) }
-fn level(d: V3) -> V3 { norm(add(cross(d, [0., 1., 0.]), [1e-4, 0., 0.])) }
+/// How the next piece will be made.
+#[derive(Clone, Copy)]
+pub struct Pen { pub tags: Tags, pub paint: usize, pub solid: usize, pub tone: f32, pub path: u16, pub spin: (f32, V3) }
 
-/// The colours of a kind, and what it carries.
-pub struct Dress { pub leaf: V3, pub leaf2: V3, pub bark: V3, pub flower: V3, pub barks: f32, pub tip: Tip, pub glow: f32, /** how much blossom, 0 to 1 */ pub blossom: f32 }
+/// A word that asks for something other than blocks, kept for whoever began the rule.
+pub struct Call { pub word: &'static str, pub args: [f32; 2], pub at: Space, pub pen: Pen }
 
-/// Fewer limbs, and fewer sprays on each, for a kind that would have too many to draw.
-fn within(mut p: Plan, tip: Tip) -> Plan {
-    let last = |p: &Plan| match tip { Tip::Frond => p.cards * 8., Tip::Cap => 132., Tip::Lantern => 62. + p.cards, _ if p.sweep >= 0.5 => p.cards * 4., _ => p.cards * 2.2 + 5. }; let cost = |p: &Plan| p.stems.max(1.) * (110. + p.limbs * (18. + if p.boughs >= 0.5 { (p.boughs + 1.) * (last(p) + 2.) } else { last(p) }));
-    for _ in 0..40 { if cost(&p) < 1600. { break; } p.limbs = (p.limbs * 0.93).max(p.limbs.min(3.)); if tip == Tip::Frond { p.cards = (p.cards * 0.97).max(5.); } p.cards = (p.cards * 0.95).max(p.cards.min(2.6)); p.boughs *= 0.97; if p.stems > 1. { p.stems = (p.stems * 0.95).max(2.); } } p
+/// How far up a building still stands, over its plan.
+#[derive(Clone, Copy)]
+pub struct Decay { pub ruin: f32, pub seed: u32, pub mid: [f32; 2], pub half: [f32; 2], pub turn: f32, pub tall: f32 }
+impl Decay {
+    pub const NONE: Decay = Decay { ruin: 0., seed: 0, mid: [0.; 2], half: [1.; 2], turn: 0., tall: 1. };
+    pub fn stands(&self, x: f32, z: f32) -> f32 {
+        if self.ruin <= 0. { return f32::MAX; }
+        let side = ((x - self.mid[0]) / self.half[0] * self.turn.cos() + (z - self.mid[1]) / self.half[1] * self.turn.sin()) * 0.5;
+        let k = 1.35 - self.ruin * 1.35 + 0.75 * side * self.ruin.sqrt() + 0.45 * crate::noise::noise(self.seed, x as f64 * 0.31 + 5., z as f64 * 0.31);
+        if k > 1.02 { f32::MAX } else { (self.tall * k).max(0.35) }
+    }
 }
 
-/// One plant, growing.
-pub struct Growth<'a> { p: Plan, dress: &'a Dress, g: Rng, m: Green, h: f32, heart: V3, ids: u32 }
-impl<'a> Growth<'a> {
-    /// `share` is how much of its leaves to make: the plant is the same whatever it is.
-    pub fn new(p: Plan, dress: &'a Dress, seed: u32, share: f32) -> Self { let share = match dress.tip { Tip::Clump => 1., Tip::Frond => if share < 0.6 { 0.58 } else { 1. }, _ => share }; let h = p.tall; let p = within(p, dress.tip); Growth { p, dress, g: Rng::new(seed), m: Green { share, ..Default::default() }, h, heart: [0., h * (p.clear + p.lead.min(1.)) / 2., 0.], ids: 0 } }
-    pub fn grow(mut self) -> Green {
-        let p = self.p; if self.dress.tip == Tip::Clump { self.clumps(); return self.m; }
-        let n = p.stems.round().max(1.) as usize; let turn = self.g.r(0., TAU);
-        for k in 0..n { let a = turn + k as f32 * 2.4; let out = if n > 1 { p.splay * self.g.r(0.6, 1.1) } else { 0. }; let foot = if n > 1 { mul([a.cos(), 0., a.sin()], self.h * p.girth * 1.2 * (k as f32).sqrt()) } else { [0.; 3] };
-            let share = if k == 0 { 1. } else { self.g.r(0.68, 1.) }; if n > 1 { self.limb(foot); } self.stem(foot, norm([a.cos() * out, 1., a.sin() * out]), share, n > 1); }
-        self.m
+/// The names of pieces, as `house/wing/roof`. A block carries the number of its name.
+#[derive(Default)]
+pub struct Names { pub list: Vec<String>, next: HashMap<(u16, &'static str), u16> }
+impl Names {
+    fn step(&mut self, from: u16, name: &'static str) -> u16 {
+        if let Some(&k) = self.next.get(&(from, name)) { return k; }
+        if self.list.is_empty() { self.list.push(String::new()); }
+        let was = &self.list[from as usize]; let plain = name.replace('_', " ");
+        let k = if was.rsplit('/').next() == Some(&plain) { from } else {
+            let full = if was.is_empty() { plain } else { format!("{was}/{plain}") };
+            match self.list.iter().position(|q| *q == full) { Some(k) => k as u16, None if self.list.len() < 4095 => { self.list.push(full); (self.list.len() - 1) as u16 } None => from }
+        };
+        self.next.insert((from, name), k); k
     }
-    fn limb(&mut self, at: V3) { self.ids += 1; self.m.limb = (at, 0.08 + 0.9 * (hash(self.ids, 3, 0, 5) & 1023) as f32 / 1023.); }
-    fn bark(&mut self) { self.m.c = self.dress.bark; self.m.d = self.dress.leaf; self.m.k = self.dress.barks; }
-    fn stem(&mut self, foot: V3, dir: V3, share: f32, many: bool) {
-        const N: usize = 11; let p = self.p; let h = self.h * share; let rad = self.h * p.girth * if many { 0.75 * share } else { 1. }; let lead = p.lead.min(1.); let face = self.g.r(0., TAU);
-        let (mut q, mut d) = (foot, dir); let mut pts = vec![]; let step = h * lead / N as f32;
-        for k in 0..=N { let t = k as f32 / N as f32; let a = face + t * p.turns * TAU; let c = p.coil * h * (1. - 0.5 * t) * t.sqrt(); pts.push([q[0] + a.cos() * c, q[1] - if k == 0 { 0.7f32.min(h * 0.12) } else { 0. }, q[2] + a.sin() * c]);
-            let w = any(&mut self.g); d = norm(add(d, add([face.cos() * p.bend / N as f32, 0.02, face.sin() * p.bend / N as f32], mul(w, p.wind * 0.35)))); q = add(q, mul(d, step)); }
-        let thick = |t: f32| rad * (mix(1., p.taper, t.powf(0.85)) * (1. + p.swell * (PI * (t * 0.94 + 0.03)).sin().max(0.).powf(1.4)) + p.flare * (1. - t).powi(9));
-        let r: Vec<f32> = (0..=N).map(|k| thick(k as f32 / N as f32)).collect(); self.bark(); self.m.tube(&pts, &r, if rad > 0.12 { 9 } else if rad > 0.04 { 6 } else { 4 }, 0.15);
-        let at = |t: f32| { let u = (t * N as f32).clamp(0., N as f32 - 0.001); let k = u as usize; (lerp(pts[k], pts[k + 1], u - k as f32), norm(sub(pts[k + 1], pts[k])), thick(t)) };
-        if !many { self.buttresses(foot, face, rad); } if self.dress.barks > 0.35 || (p.taper > 0.5 && self.dress.tip != Tip::Frond) { self.blunt(pts[N], d, r[N]); }
-        self.crown(&at, h, many); let (e, d, _) = at(1.);
-        if self.dress.tip == Tip::Frond || p.limbs < 0.5 { self.tip(e, d, 1., !many); } else if lead > 0.85 { if !many { self.m.limb = ([0.; 3], 0.); } self.tips(&[lerp(at(0.9).0, e, 0.3), e], d, 1.); }
+}
+
+pub struct Maker { pub g: &'static Grammar, pub habit: Habit, pub look: Style, pub k: Kit, pub calls: Vec<Call>, /** spaces that must stay open: least and most corners */ pub keep: Vec<[V3; 2]>, pub ground: Option<Ground>, pub decay: Decay, pub names: Names, /** the rules being followed */ stack: Vec<usize> }
+
+const DEEPEST: usize = 48;
+
+impl Maker {
+    pub fn new(seed: u32, habit: Habit, look: Style) -> Maker { Maker { g: crate::grammar::world(), habit, look, k: Kit::new(seed), calls: vec![], keep: vec![], ground: None, decay: Decay::NONE, names: Names::default(), stack: vec![] } }
+    pub fn pen(&self) -> Pen { Pen { tags: self.habit.tags, paint: 0, solid: BODY, tone: 1., path: 0, spin: (0., [0.; 3]) } }
+    pub fn named(&mut self, mut pen: Pen, name: &'static str) -> Pen { pen.path = self.names.step(pen.path, name); pen }
+    pub fn tagged(&self, mut pen: Pen, tags: &[&str]) -> Pen { for t in tags { pen.tags |= self.g.tag(t); } pen }
+    pub fn number(&mut self, rule: &str, pen: Pen) -> f32 { self.habit.number(rule, pen.tags, &mut self.k.g) }
+    pub fn word(&mut self, rule: &str, pen: Pen) -> &'static str { self.habit.word(rule, pen.tags, &mut self.k.g) }
+    /// Takes the calls made since `from`.
+    pub fn take(&mut self, from: usize) -> Vec<Call> { self.calls.split_off(from) }
+
+    /// Follows a rule in a space.
+    pub fn grow(&mut self, rule: &str, at: Space, pen: Pen) { self.follow(self.g.rule(rule), at, pen); }
+    /// Follows a rule for what it asks for, not what it draws.
+    pub fn asks(&mut self, rule: &str, at: Space, pen: Pen) -> Vec<Call> { let n = self.calls.len(); self.grow(rule, at, pen); self.take(n) }
+
+    fn follow(&mut self, rule: usize, at: Space, mut pen: Pen) {
+        if self.stack.len() > DEEPEST { return; }
+        pen.path = self.names.step(pen.path, self.g.name(rule));
+        let nested = self.stack.iter().filter(|r| **r == rule).count() as u32;
+        let terms = self.habit.terms(rule, pen.tags | self.habit.tags, at.size(), nested, &mut self.k.g);
+        self.stack.push(rule); self.all(terms, at, pen); self.stack.pop();
     }
-    /// A rounded end.
-    fn blunt(&mut self, at: V3, d: V3, r: f32) { self.m.turned(at, d, &[(r, 0.), (r * 0.86, r * 0.5), (r * 0.5, r * 0.86), (0., r)], 7, 0.1); }
-    fn buttresses(&mut self, foot: V3, face: f32, rad: f32) {
-        for k in 0..self.p.roots.round() as usize { let a = face + k as f32 / self.p.roots * TAU + self.g.r(-0.2, 0.2); let s = rad * self.g.r(2.6, 4.2); let y = self.h * self.g.r(0.05, 0.12) + rad; self.limb([0.; 3]); let q = |r: f32, y: f32| [foot[0] + a.cos() * r, foot[1] + y, foot[2] + a.sin() * r]; self.m.tube(&[q(rad * 0.4, y), q(s * 0.5, y * 0.45), q(s, -0.5)], &[rad * 0.24, rad * 0.32, rad * 0.2], 5, 0.); }
-        self.m.limb = ([0.; 3], 0.);
+    fn all(&mut self, terms: &'static [Term], at: Space, mut pen: Pen) {
+        for t in terms { match t { Term::Paint(p) => pen.paint = *p, Term::Tag(t) => { pen.tags |= t; } _ => self.one(t, at, pen) } }
     }
-    /// The limbs, each as long as the outline has room for at its height.
-    fn crown(&mut self, at: &dyn Fn(f32) -> (V3, V3, f32), h: f32, many: bool) {
-        let p = self.p; let n = p.limbs.round() as usize; let w = p.whorl.round().max(1.) as usize; if n == 0 { return; } let phase = self.g.r(0., TAU);
-        let outline = |s: f32| (s + 0.05).powf(p.low) * (1.05 - s).powf(p.high); let most = (0..=20).map(|k| outline(k as f32 / 20.)).fold(0., f32::max); let nodes = n.div_ceil(w);
-        for i in 0..n { let node = i / w; let s = (node as f32 + if w > 1 { 0.5 } else { self.g.r(0.2, 0.8) }) / nodes as f32; let t = p.clear + (1. - p.clear) * s; let (q, d, r) = at(t.min(1.)); let a = phase + node as f32 * p.turn + (i % w) as f32 / w as f32 * TAU + self.g.r(-0.22, 0.22);
-            let l = h * p.reach * outline(s) / most * self.g.r(0.8, 1.14); if l < 0.04 { continue; } if !many { self.limb(q); }
-            let u = norm(cross(d, [0.31, 0.1, 0.95])); let v = cross(d, u); let side = add(mul(u, a.cos()), mul(v, a.sin())); let open = mix(p.open, p.close, s) + self.g.r(-0.1, 0.1);
-            self.shoot(q, tipped(d, side, open), l, (r * 0.72).min(l * 0.045 + 0.012), 1, a); }
-    }
-    /// The rule itself.
-    fn shoot(&mut self, from: V3, dir: V3, l: f32, rad: f32, order: usize, seed: f32) {
-        let p = self.p; let n = match order { 1 => if p.boughs < 0.5 { 2 } else if rad > 0.1 { 5 } else { 3 }, _ => if l > 2.4 { 2 } else { 1 } }; let (mut q, mut d) = (from, dir); let mut pts = vec![from]; let ease = 1. / order as f32;
-        for k in 0..n { let t = k as f32 / n as f32; let w = any(&mut self.g); d = norm(add(d, add([0., (p.rise * (0.4 + t) - p.sag * (1. - 0.3 * t)) * ease * 1.4 / n as f32, 0.], mul(w, p.kink * 0.9 / n as f32)))); q = add(q, mul(d, l / n as f32)); pts.push(q); }
-        let plump = self.dress.barks > 0.35; let rad = if plump { rad * 2.2 } else { rad }; let r: Vec<f32> = (0..=n).map(|k| rad * mix(1., if plump { 0.8 } else { 0.22 }, k as f32 / n as f32)).collect();
-        if rad > if p.sweep >= 0.5 { 0.03 } else { 0.006 } && !(order > 1 && self.m.share < 0.6) { self.bark(); self.m.tube(&pts, &r, if rad > 0.09 { 6 } else if rad > 0.045 { 4 } else { 3 }, 0.25); if plump { self.blunt(pts[n], d, r[n]); } }
-        let last = if p.twigs >= 0.5 { 3 } else if p.boughs >= 0.5 { 2 } else { 1 };
-        let at = |t: f32| { let u = (t * n as f32).clamp(0., n as f32 - 0.001); let k = u as usize; (lerp(pts[k], pts[k + 1], u - k as f32), norm(sub(pts[k + 1], pts[k]))) };
-        if order >= last { let (_, d) = at(1.); self.tips(&pts, d, seed); return; }
-        let many = if order == 1 { p.boughs } else { p.twigs }.round() as usize; let start = if order == 1 { 0.28 } else { 0.2 };
-        for i in 0..many { let t = start + (1. - start) * (i as f32 + 0.6) / many as f32; let (q, d) = at(t); let a = seed * 7. + i as f32 * 2.4;
-            let s = l * p.bough * (1.12 - 0.62 * t) * self.g.r(0.78, 1.18); let open = p.bough_open * self.g.r(0.8, 1.15); self.shoot(q, tipped(d, self.side(d, i, a), open), s, rad * mix(0.55, 0.3, t), order + 1, a); }
-        let (q, d) = at(1.); self.shoot(q, d, l * p.bough * 0.55, rad * 0.22, last, seed + 1.);
-    }
-    /// Which way the `i`th side shoot goes: by turns left and right in a flat spray, or round and round.
-    fn side(&self, d: V3, i: usize, a: f32) -> V3 { let l = level(d); let up = cross(l, d); let f = self.p.flat; norm(add(mul(l, if i % 2 == 0 { f } else { -f }), mul(add(mul(l, a.cos()), mul(up, a.sin())), 1. - f))) }
-    /// Whatever grows along the last shoots.
-    fn tips(&mut self, pts: &[V3], end: V3, seed: f32) {
-        let p = self.p; let e = pts[pts.len() - 1]; if self.dress.tip != Tip::Spray { self.tip(e, end, seed, false); return; }
-        if p.sweep >= 0.5 { self.swept(pts, end); return; }
-        let n = p.cards.round().max(1.) as usize; let size = p.card * self.h;
-        for i in 0..n { let t = if n == 1 { 1. } else { mix(0.22, 1., i as f32 / (n - 1) as f32) }; let u = t * (pts.len() - 1) as f32; let k = (u as usize).min(pts.len() - 2); let q = lerp(pts[k], pts[k + 1], u - k as f32); let d = norm(sub(pts[k + 1], pts[k]));
-            let d = tipped(d, self.side(d, i, seed * 3. + i as f32 * 2.4), if i == n - 1 { 0.1 } else { p.spread }); let z = size * self.g.r(0.76, 1.22); self.spray(q, norm(add(d, [0., -p.hang, 0.])), z, p.flat); }
-        if self.g.yes(self.dress.blossom) { let d = norm(add(end, mul(any(&mut self.g), 0.5))); let z = size * 0.26; let s = mul(norm(cross(d, any(&mut self.g))), z * 0.75); self.m.c = self.dress.leaf2; self.m.d = mul(self.dress.flower, self.g.r(0.85, 1.15)); self.m.k = 0.; self.m.strip(&[e, add(e, mul(d, z * 1.5))], &[s, s], spray::HEAD, false, 0.5); }
-    }
-    /// Sprays as long as the limb itself, lying along it and rolled about it, so that a limb is clothed from end to end.
-    fn swept(&mut self, pts: &[V3], end: V3) {
-        let p = self.p; let n = p.cards.round().max(1.) as usize; let (from, last) = (pts[0], pts[pts.len() - 1]); let l = len(sub(last, from)); let flat = level(end); let up = cross(flat, end);
-        for i in 0..n { let a = if n == 1 { 0. } else { (i as f32 / (n - 1) as f32 - 0.5) * p.spread * 2. } + self.g.r(-0.2, 0.2); let size = l * self.g.r(1.05, 1.3); let side = norm(add(mul(flat, a.cos()), mul(up, a.sin()))); let mid = lerp(from, last, 0.5);
-            let tip = add(last, add(mul(end, size - l), [0., -p.hang * l * 0.25, 0.])); let line = [lerp(from, mid, 0.05), add(pts[pts.len() / 2], mul(end, (size - l) * 0.4)), tip]; self.tint(lerp(mid, last, 0.5)); let w = mul(side, size * 0.3125); let flip = self.g.yes(0.5); self.m.strip(&line, &[w; 3], spray::SPRAY, flip, 0.3); }
-    }
-    fn tint(&mut self, q: V3) { let (a, b) = (self.dress.leaf, self.dress.leaf2); let out = (len(sub(q, self.heart)) / (self.h * 0.5)).min(1.); let k = self.g.f(); self.m.c = mul(lerp(a, b, k * k), 0.62 + 0.5 * out); self.m.d = self.dress.flower; self.m.k = self.dress.glow; self.m.mid = lerp(self.heart, q, 0.45); self.m.squash = 1.1; }
-    fn spray(&mut self, q: V3, d: V3, size: f32, flat: f32) {
-        self.tint(q); let s = norm(cross(d, any(&mut self.g))); let s = norm(add(mul(s, 1.02 - flat), mul(level(d), flat))); let small = self.g.yes(0.3); let (r, l) = if small { (spray::SPRIG, size * 0.72) } else { (spray::SPRAY, size) };
-        let flip = self.g.yes(0.5); let sway = 0.25 + 0.35 * q[1] / self.h.max(1.); let w = mul(s, l * (r[2] - r[0]) / (r[3] - r[1]) / 2.); self.m.strip(&[sub(q, mul(d, l * 0.04)), add(q, mul(d, l))], &[w, w], r, flip, sway);
-    }
-    /// The bigger things a shoot can end in. `own` when each frond may be moved by itself.
-    fn tip(&mut self, q: V3, d: V3, seed: f32, own: bool) {
-        let p = self.p; let size = p.card * self.h; let n = p.cards.round().max(1.) as usize;
-        match self.dress.tip {
-            Tip::Frond => for i in 0..n { const K: usize = 4; let a = seed + i as f32 * 2.39996; let t = i as f32 / n as f32; let u = norm(cross(d, [0.31, 0.1, 0.95])); let v = cross(d, u); let side = add(mul(u, a.cos()), mul(v, a.sin())); if own { self.limb(q); } let l = size * self.g.r(0.8, 1.1) * mix(1.05, 0.8, t);
-                let mut dir = tipped(d, side, mix(p.spread, 0.25, t * t)); let mut e = q; let mut line = vec![q]; for k in 0..K { e = add(e, mul(dir, l / K as f32)); line.push(e); dir = norm(add(dir, [0., -p.hang * (0.5 + 0.5 * k as f32) * 1.6 / K as f32, 0.])); }
-                let across = norm(cross(side, d)); self.tint(line[2]); self.m.mid = add(q, [0., -l * 0.7, 0.]); self.m.c = mul(self.m.c, mix(0.9, 1.15, t)); self.m.strip(&line, &[mul(across, l * 0.24); K + 1], spray::SPRAY, i % 2 == 0, 0.4); },
-            Tip::Cap => { let w = size * self.g.r(0.6, 0.96); let dome = w * (0.25 + 0.5 * p.hang.clamp(0., 1.)); self.tint(q); self.m.c = lerp(self.dress.leaf, self.dress.leaf2, self.g.f()); self.m.k = 0.502 + self.dress.glow * 0.3; let up = norm(add(mul(d, 0.4), [0., 1., 0.]));
-                self.m.turned(sub(q, mul(up, w * 0.1)), up, &[(w * 0.08, -w * 0.12), (w * 0.62, -w * 0.05), (w, -dome * 0.35), (w * 0.93, dome * 0.1), (w * 0.6, dome * 0.55), (w * 0.25, dome * 0.78), (0., dome * 0.82)], 11, 0.25); }
-            Tip::Lantern => { let z = size * self.g.r(0.18, 0.32); let long = z * self.g.r(1.2, 2.6); self.tint(q); self.m.c = lerp(self.dress.flower, self.dress.leaf2, 0.3 * self.g.f()); self.m.k = 0.5 + self.dress.glow * 0.4; self.m.turned(sub(q, [0., long, 0.]), [0., 1., 0.], &[(0., 0.), (z * 0.55, long * 0.2), (z, long * 0.45), (z * 0.6, long * 0.85), (z * 0.12, long)], 7, 0.35);
-                for _ in 0..(n / 2).max(1) { let e = norm(add(d, any(&mut self.g))); let z = size * self.g.r(0.6, 1.); self.spray(q, e, z, p.flat); } }
-            _ => if self.g.yes(0.6) { let e = norm(add(d, mul(any(&mut self.g), 0.3))); self.spray(q, e, size, 0.); }
+    fn num(&mut self, n: &Num, at: Space, pen: Pen, whole: f32) -> f32 { self.habit.amount(n, pen.tags | self.habit.tags, at.size(), whole, &mut self.k.g) }
+    fn one(&mut self, t: &'static Term, at: Space, pen: Pen) {
+        match t {
+            Term::Rule(r) => self.follow(*r, at, pen),
+            Term::Either(r) => { let terms = self.habit.terms(*r, pen.tags | self.habit.tags, at.size(), 0, &mut self.k.g); self.all(terms, at, pen) }
+            Term::Nothing => {}
+            Term::Paint(_) | Term::Tag(_) => self.all(std::slice::from_ref(t), at, pen),
+            Term::Group(v) => self.all(v, at, pen),
+            Term::Split(word, parts) => self.split(word, parts, at, pen),
+            Term::Op(word, args, inner) => self.op(word, args, inner, at, pen),
+            Term::Word(word, args) => { let mut a = [0.; 2]; for (i, n) in args.iter().enumerate() { a[i] = self.num(n, at, pen, 1.); } self.word_(word, a, at, pen); }
         }
     }
-    /// A plant that is a few pictures of itself, standing in each other.
-    fn clumps(&mut self) {
-        let n = self.p.cards.round().max(2.) as usize;
-        for i in 0..n { let a = i as f32 * 2.4; let out = (i as f32 / n as f32).sqrt(); let (r, lean) = (self.h * self.p.reach * out, self.p.spread * out); let q = [a.cos() * r, -0.03, a.sin() * r]; self.limb(q); let l = self.h * self.g.r(0.72, 1.12); let t = self.g.r(0., TAU);
-            let d = norm([a.cos() * lean, 1., a.sin() * lean]); let k = self.g.f(); self.m.c = lerp(self.dress.leaf, self.dress.leaf2, k); self.m.d = mul(self.dress.flower, self.g.r(0.85, 1.15)); self.m.k = self.dress.glow; self.m.mid = [q[0], -self.h * 2.5, q[2]]; self.m.squash = 1.;
-            let s = mul([t.cos(), 0., t.sin()], l * 0.3125); let end = add(add(q, mul(d, l)), mul([a.cos(), 0., a.sin()], lean * l * 0.2)); let flip = self.g.yes(0.5); self.m.strip(&[q, add(q, mul(d, l * 0.5)), end], &[s; 3], spray::SPRAY, flip, 0.75); }
+    fn split(&mut self, word: &str, parts: &'static [Part], at: Space, pen: Pen) {
+        let whole = match word { "across" => at.w, "up" => at.h, _ => at.d };
+        let mut sizes: Vec<f32> = vec![]; let (mut fixed, mut shares) = (0., 0.);
+        for p in parts { let v = self.num(&p.size, at, pen, whole).max(0.); sizes.push(v); if p.share { shares += v } else { fixed += v } }
+        let squeeze = if fixed > whole { whole / fixed } else { 1. }; let left = (whole - fixed).max(0.);
+        let mut from = 0.;
+        for (p, v) in parts.iter().zip(sizes) {
+            let size = if p.share { if shares > 0. { left * v / shares } else { 0. } } else { v * squeeze };
+            if size > 0.001 || whole == 0. { self.all(&p.body, slice(at, word, from, size), pen); }
+            from += size;
+        }
+    }
+    fn repeat(&mut self, word: &str, size: f32, inner: &'static Term, at: Space, pen: Pen) {
+        let (way, whole) = match word { "bays" => ("across", at.w), "rows" => ("up", at.h), _ => ("deep", at.d) };
+        let n = ((whole / size.max(0.02)).round() as usize).clamp(1, 80); let each = whole / n as f32;
+        for i in 0..n {
+            let mut p = pen; let set = |on: bool, t: &str, p: &mut Pen| { let b = self.g.tag(t); if on { p.tags |= b } else { p.tags &= !b } };
+            set(i == 0, "first", &mut p); set(i + 1 == n, "last", &mut p); set(i == n / 2, "middle", &mut p); set(i % 2 == 1, "odd", &mut p);
+            self.one(inner, slice(at, way, i as f32 * each, each), p);
+        }
+    }
+    fn op(&mut self, word: &str, args: &'static [Num], inner: &'static Term, at: Space, mut pen: Pen) {
+        let whole = match word { "high" | "top" | "rows" => at.h, "out" | "in" | "thin" | "ranks" => at.d, _ => at.w };
+        let mut a = [0f32; 3]; for (i, n) in args.iter().enumerate() { a[i] = self.num(n, at, pen, if args.len() == 3 { [at.w, at.h, at.d][i] } else { whole }); }
+        let x = a[0]; let Space { w, h, d, .. } = at;
+        let to = match word {
+            "bays" | "rows" | "ranks" => return self.repeat(word, x, inner, at, pen),
+            "sides" => { for k in 0..4 { self.one(inner, at.side(k), pen); } return; }
+            "flanks" => { for k in [3, 0, 1] { self.one(inner, at.side(k), pen); } return; }
+            "ends" => { for s in [at.part(0., 0., 0., x, h, d), at.part(w - x, 0., 0., x, h, d)] { self.one(inner, s, pen); } return; }
+            "corners" => { for (u, v) in [(0., 0.), (w - x, 0.), (0., d - x), (w - x, d - x)] { self.one(inner, at.part(u, 0., v, x, h, x), pen); } return; }
+            "maybe" => { if self.k.g.yes(x) { self.one(inner, at, pen); } return; }
+            "clear" => { if self.is_clear(at) { self.keep_clear(at); self.one(inner, at, pen); } return; }
+            "soft" => { pen.solid = AIR; at }
+            "grip" => { pen.solid = HAND; at }
+            "tone" => { pen.tone *= x; at }
+            "askew" => { pen.spin = (x, at.middle()); at }
+            "turned" => Space { o: at.at(w, 0., d), q: (at.q + 2) % 4, ..at },
+            "leftward" => Space::over(at.rect(), at.o[1], h, (at.q + 3) % 4),
+            "rightward" => Space::over(at.rect(), at.o[1], h, (at.q + 1) % 4),
+            "mirrored" => { self.one(inner, at, pen); self.one(inner, Space { o: at.at(w, 0., d), q: (at.q + 2) % 4, ..at }, pen); return; }
+            "out" => at.part(0., 0., d, w, h, x),
+            "in" => at.part(0., 0., d - x, w, h, x),
+            "thin" => at.part(0., 0., (d - x) / 2., w, h, x),
+            "trim" => at.part(x, x, 0., (w - 2. * x).max(0.), (h - 2. * x).max(0.), d),
+            "grow" => at.part(-x, 0., -x, w + 2. * x, h, d + 2. * x),
+            "wide" => at.part((w - x) / 2., 0., 0., x, h, d),
+            "high" => at.part(0., 0., 0., w, x, d),
+            "top" => at.part(0., h - x, 0., w, x, d),
+            _ => { let Some(g) = &mut self.ground else { return }; match g.find(word, a, &mut self.k.g) { Some(s) => s, None => return } }
+        };
+        self.one(inner, to, pen);
+    }
+
+    fn is_clear(&self, at: Space) -> bool { let b = bounds(at); !self.keep.iter().any(|k| (0..3).all(|i| b[0][i] < k[1][i] - 0.01 && b[1][i] > k[0][i] + 0.01)) }
+    pub fn keep_clear(&mut self, at: Space) { self.keep.push(bounds(at)); }
+
+    fn word_(&mut self, word: &'static str, args: [f32; 2], at: Space, pen: Pen) {
+        let r = at.w.min(at.d) / 2.; let m = at.middle();
+        match word {
+            "block" => self.block(at, pen),
+            "drum" => for i in 0..3 { let p = Pen { solid: if i == 0 { pen.solid } else { AIR }, ..pen }; let k = self.k.g.r(0.96, 1.04); if self.brush(at, p) { let c = self.k.c; self.k.c = mul(c, k); self.k.stand(m[0], at.o[1], m[2], r * 0.866, at.h, r * 0.866).turn(0, i as f32 * PI / 6.); } },
+            "brace" => { let r = args[1]; let (a, b) = (at.at(r, r, at.d / 2.), at.at(at.w - r, at.h - r, at.d / 2.)); let (a, b) = if args[0] < 0. { ([b[0], a[1], b[2]], [a[0], b[1], a[2]]) } else { (a, b) }; if self.brush(at, pen) { self.k.beam(a, b, r); } }
+            "arch" => self.spandrels(args, at, pen),
+            "ring" => self.voussoirs(args, at, pen),
+            "flight" => { let n = (at.h / 0.3).ceil().max(1.) as usize; for i in 0..n { let t = i as f32 / n as f32; self.block(at.part(0., 0., 0., at.w, at.h * (t + 1. / n as f32), at.d * (1. - t)), pen); } }
+            "roof" => crate::roof::small(self, at, pen),
+            _ => self.calls.push(Call { word, args, at, pen }),
+        }
+    }
+    /// Gets the kit ready to draw something in a space. False if time has taken it.
+    pub fn brush(&mut self, at: Space, pen: Pen) -> bool {
+        let m = at.middle(); if self.decay.ruin > 0. && at.o[1] + at.h * 0.6 > self.decay.stands(m[0], m[2]) { return false; }
+        let (mat, c, glow, how) = self.look.paint(pen.paint, pen.tags & self.g.tag("lived") != 0);
+        let shade = pen.tone * self.k.g.r(0.94, 1.06);
+        self.k.of(mat, mul(c, shade)).lit(glow).how(if how == BODY || pen.solid == AIR { pen.solid } else { how }); self.k.name = pen.path as usize; true
+    }
+    pub fn block(&mut self, at: Space, pen: Pen) {
+        if at.w < 0.004 || at.h < 0.004 || at.d.abs() < 0.004 || !self.brush(at, pen) { return; }
+        let (a, b) = (at.o, at.at(at.w, at.h, at.d));
+        self.k.span(a, b);
+        if at.w.min(at.h).min(at.d) < 0.03 || at.w.max(at.h).max(at.d) < 0.12 { let l = self.k.b.last_mut().unwrap(); if l.solid == BODY { l.solid = if l.h.iter().all(|h| *h < 0.06) { AIR } else { HAND }; } }
+        if pen.spin.0 != 0. { let (a, c) = pen.spin; let l = self.k.b.last_mut().unwrap(); let (x, z) = (l.p[0] - c[0], l.p[2] - c[2]); l.p[0] = c[0] + x * a.cos() + z * a.sin(); l.p[2] = c[2] - x * a.sin() + z * a.cos(); l.ang = a; }
+    }
+    /// Fills what an arch leaves of the space it stands in. The curve is a half width for each height: (1 - t^p)^(1/q).
+    fn spandrels(&mut self, [p, q]: [f32; 2], at: Space, pen: Pen) {
+        let n = if at.w > 1.4 { 5 } else { 3 }; let h = at.h / n as f32;
+        for i in 0..n { let open = curve((i as f32 + 0.5) / n as f32, p, q) * at.w / 2.; let w = at.w / 2. - open; for x in [0., at.w - w] { self.block(at.part(x, i as f32 * h, 0., w, h, at.d), pen); } }
+    }
+    /// The stones set round an arch.
+    fn voussoirs(&mut self, [p, q]: [f32; 2], at: Space, pen: Pen) {
+        let n = 5; let turn = if at.q % 2 == 0 { 2 } else { 1 }; let way = if at.q < 2 { 1. } else { -1. };
+        let spot = |k: f32| { let a = PI * k; let t = a.sin().max(0.); (at.w / 2. - a.cos().signum() * curve(t, p, q) * (at.w / 2. + 0.05), t * at.h) };
+        for i in 0..n {
+            let ((x0, y0), (x1, y1)) = (spot(i as f32 / n as f32), spot((i + 1) as f32 / n as f32)); let len = (x1 - x0).hypot(y1 - y0); let ang = (y1 - y0).atan2(x1 - x0);
+            if len < 0.03 || !self.brush(at, pen) { continue; }
+            let c = at.at((x0 + x1) / 2., (y0 + y1) / 2., at.d / 2.); let thick = if i == n / 2 { 0.14 } else { 0.1 };
+            let h = if turn == 2 { [len / 2. + 0.02, thick, at.d / 2.] } else { [at.d / 2., thick, len / 2. + 0.02] };
+            self.k.how(if i == n / 2 { HAND } else { AIR }).span([c[0] - h[0], c[1] - h[1], c[2] - h[2]], [c[0] + h[0], c[1] + h[1], c[2] + h[2]]).turn(turn, ang * way);
+        }
     }
 }
+/// Half as wide as an arch is at a height, both from 0 to 1.
+fn curve(t: f32, p: f32, q: f32) -> f32 { (1. - t.powf(p)).max(0.).powf(1. / q) }
+fn slice(at: Space, way: &str, from: f32, size: f32) -> Space { match way { "across" => at.part(from, 0., 0., size, at.h, at.d), "up" => at.part(0., from, 0., at.w, size, at.d), _ => at.part(0., 0., from, at.w, at.h, size) } }
+fn bounds(at: Space) -> [V3; 2] { let (a, b) = (at.o, at.at(at.w, at.h, at.d)); [[a[0].min(b[0]), a[1], a[2].min(b[2])], [a[0].max(b[0]), b[1], a[2].max(b[2])]] }

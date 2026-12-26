@@ -3,7 +3,8 @@ from browser import *
 t=S(7,320,200); t.go()
 HERE='h.all.length&&Math.hypot(h.x-walk.me.x,h.z-walk.me.z)<400' # those left behind by goto are about to be dropped
 def herd(): # wait for grazers
-    for k in range(40):
+    for k in range(200):
+        if t.ev('walk.away()'): t.g.wait_for_timeout(200); continue # on the way back from a fall
         t.step(40,.05); t.g.wait_for_timeout(60)
         if t.ev(f"walk.herds.some(h=>!h.f.role&&{HERE})"): return True
 state="JSON.stringify(walk.herds.map(h=>[h.f.role?'hunter':'grazer',h.mode,h.fright&&h.fright.why]))"
