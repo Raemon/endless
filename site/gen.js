@@ -34,7 +34,7 @@ const Gen = (() => {
       gift: id => (g.gift(id), { mesh: shape.creased(floats(0)) }),
       /** The spot itself, or with `tries`, somewhere near it that is dry, not steep, and out of the woods if that can be had. And how high it is. */
       landing: (x, z, tries) => {
-        for (let i = 60 - tries; i < 60; i++, x += 23, z += 11) { g.spot(x, z); const [h, level, , , , , woods, slope] = floats(1); if (h > level + 1 && h > 1.5 && slope < .6 && (i > 30 || woods < .55)) break; }
+        for (let i = 60 - tries; i < 60; i++, x += 23, z += 11) { g.spot(x, z); const [h, level, , , , , woods, slope] = floats(1); if (h > level + 1 && h > 1.5 && slope < .6 && !g.buried(x, z) && (i > 30 || woods < .55)) break; }
         return { x, z, y: g.height(x, z) };
       },
     };

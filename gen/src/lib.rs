@@ -44,6 +44,8 @@ fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // 
 fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> { let m = n + 3; (0..m * m).map(|k| w.point(x0 + ((k / m) as f64 - 1.) * step, z0 + ((k % m) as f64 - 1.) * step, step as f32 * 1.6)).collect() }
 /// A cube of rock surface, `size` metres across. Floats: 0 places, with heights the world's own, 1 which way they face, 2 boxes for the climber (only the cubes crags::NEAR across). Bytes as in `chunk`.
 #[no_mangle] pub extern "C" fn rock(cx: i32, cy: i32, cz: i32, size: f64) { let s = st(); let r = s.crag(cx, cz, size); let k = r.skin(&mut s.w, cy as f32 * size as f32); s.f[0] = k.pos; s.f[1] = k.nor; s.f[2] = k.boxes; s.b = k.mat; s.idx[0] = k.idx; }
+/// Whether rock stands over a spot, so that nobody is set down inside it.
+#[no_mangle] pub extern "C" fn buried(x: f64, z: f64) -> bool { let (i, j) = ((x / crags::NEAR).floor(), (z / crags::NEAR).floor()); st().crag(i as i32, j as i32, crags::NEAR).spot((x - i * crags::NEAR) as f32, (z - j * crags::NEAR) as f32).cover > 0. }
 /// Between what heights there is any rock over a square of the map, in buffer 0; the first is the higher if there is none.
 #[no_mangle] pub extern "C" fn rocky(cx: i32, cz: i32, size: f64) { let s = st(); s.f[0] = s.crag(cx, cz, size).span.to_vec(); }
 

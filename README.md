@@ -49,10 +49,11 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `kit.rs` | the pieces everything is built from: walls, openings, roofs, stairs, furniture |
 | `sites.rs` | each kind of place, built from its story with those pieces |
 | `puzzle.rs` | makes puzzles, solves them, and keeps the ones worth solving |
+| `crags.rs` | rock faces: the function they are made from, its surface, and what there is to hold |
 | `flora.rs`, `fauna.rs`, `creatures.rs` | plants, animals, people |
 | `words.rs` | names, notes, tales, errands |
 | `tex.rs`, `mesh.rs`, `noise.rs` | close-up materials, mesh building, noise |
-| `lib.rs` | the functions the page calls, the cliffs, and the tests |
+| `lib.rs` | the functions the page calls, and most of the tests |
 
 | Page (`site/`) | |
 | --- | --- |
@@ -61,6 +62,7 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `shape.js` | runs in the workers too: makes what the generator builds ready to draw and stand on |
 | `look.js` | materials, sky, water, grass, post-processing |
 | `land.js` | streaming terrain, plants, blocks and sites; what is solid |
+| `rock.js` | streaming rock faces, finer the closer they are |
 | `life.js` | weather, animals, birds, fire, rolling stones |
 | `sound.js` | all sound, synthesised live |
 | `game.js` | walking, carrying, looking, errands, time of day |
@@ -86,13 +88,21 @@ To look at the land from above without the browser (seed, x, z, metres across, p
 cd gen && cargo run --release --example map -- 7 0 0 5000 1000 map.ppm
 ```
 
+To look at a steep place without the browser (seed, relief, cliffs, kind of country, output, views):
+
+```sh
+cd gen && cargo build --release --examples && target/release/examples/rock_view 7 .8 .9 1 rock.ppm far,foot,side
+```
+
+`cliffs` lists such places, `rock_time` says how long their rock takes to make, and `tests/looks_rock.py` photographs them in the real page.
+
 ## Test it
 
 ```sh
 cd gen && cargo test --release
 ```
 
-These check, among other things, that every puzzle can be solved and none can be got stuck in, that roads lead to towns, that rivers never rise downstream, lakes lie flat, and the ground has no tears in it.
+These check, among other things, that every puzzle can be solved and none can be got stuck in, that roads lead to towns, that cliffs can be climbed from foot to top, that rivers never rise downstream, lakes lie flat, and the ground has no tears in it.
 
 The scripts in `tests/` play the game in headless Chrome and print what happened. They need Python with `playwright` and `pillow`, and a Chromium from `playwright install chromium`.
 

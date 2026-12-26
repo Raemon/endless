@@ -17,13 +17,15 @@ r=t.g.evaluate("""async()=>{const s=[...walk.sites.values()].find(s=>s.kind==='B
  walk.place(s.x,s.y+30,s.z+7);await H.run(30);o.falling=l.mode;await H.run(300,()=>l.mode==='dead');o.fell=l.mode;walk.rest.name='the beacon';return o}""")
 print(r); assert float(r['tower']['climbed'])>1.5 and r['fell']=='dead'
 t.g.evaluate("async()=>{for(let i=0;i<900&&(walk.limb.mode==='dead'||walk.away()||i<30);i++){walk.tick(.03);await new Promise(r=>setTimeout(r,20))}}"); print('after the fall:',t.ev("walk.limb.mode"),'|',t.ev("document.getElementById('text').textContent"))
-r=t.g.evaluate("""async()=>{ // a real face with firm ground at its foot: found by feeling for one near steep places
- const l=walk.limb,m=walk.me,G=walk.ground;const tried=[];let f=null;const x0=m.x,z0=m.z;
- for(let a=0;a<6.28&&!f&&tried.length<7;a+=.4)for(let d=40;d<1600;d+=8){const x=x0+Math.cos(a)*d,z=z0+Math.sin(a)*d,q=Gen.spot(x,z);if(!(q.slope>1.6&&q.h>q.level+6)||tried.some(p=>Math.hypot(p[0]-x,p[1]-z)<60))continue;tried.push([x,z]);
-  await walk.travel(x,z);for(let i=0;i<30;i++){walk.tick(.01);await new Promise(r=>setTimeout(r,15))}for(let i=0;i<90;i++){walk.place(x,Gen.height(x,z)+3,z);walk.tick(.004);walk.stream(true);await new Promise(r=>setTimeout(r,20))}walk.settle(true);
-  for(let i=-12;i<=12&&!f;i+=1)for(let j=-12;j<=12&&!f;j+=1){const px=x+i,pz=z+j,q=Gen.spot(px,pz),y=walk.body.climber.hills.floor(px,pz,0);if(q.slope>.55||q.h<q.level+.5||!l.fits(px,y+.03,pz,1.75))continue;for(const [nx,nz] of [[1,0],[-1,0],[0,1],[0,-1]]){let h=0;while(h<12&&G.raycast(px,y+h+.3,pz,-nx*(1.4+h*.25),0,-nz*(1.4+h*.25))<=1)h+=.5;const n=G.ledgesNear(px-nx*.8,pz-nz*.8,1,[],y+.8,y+h).length;if(h>=4.5&&h<11.5&&n>=8){f={x:px,y,z:pz,nx,nz,h,n};break}}}break}
- if(!f)return 'no face found in '+tried.length;walk.place(f.x,f.y+.05,f.z);await H.run(10);const y0=m.y;const a=await H.up(Math.atan2(f.nx,f.nz),50,y0+f.h);return {face:f.h,holds:f.n,gained:(a.best-y0).toFixed(1),...a}}""")
-print('cliff:',r)
+r=t.g.evaluate("""async()=>{ // real faces with firm ground at their feet, in steep places well apart: found by feeling for them
+ const l=walk.limb,m=walk.me,G=walk.ground,tried=[],out=[];const x0=m.x,z0=m.z;
+ for(let d=40;d<2400&&out.length<3&&tried.length<12;d+=8)for(let a=0;a<6.28&&out.length<3&&tried.length<12;a+=.4){const x=x0+Math.cos(a)*d,z=z0+Math.sin(a)*d,q=Gen.spot(x,z);if(!(q.slope>1.6&&q.h>q.level+6)||tried.some(p=>Math.hypot(p[0]-x,p[1]-z)<150))continue;tried.push([x,z]);let f=null;
+  await walk.travel(x,z);for(let i=0,k=0;i<300&&k<6;i++){walk.place(x,Gen.height(x,z)+3,z);walk.tick(.004);walk.stream(true);k=walk.rocks.ready()?k+1:0;await new Promise(r=>setTimeout(r,15))}walk.settle(true);
+  for(let i=-12;i<=12&&!f;i+=1)for(let j=-12;j<=12&&!f;j+=1){const px=x+i,pz=z+j,q=Gen.spot(px,pz),y=walk.body.climber.hills.floor(px,pz,0);if(q.slope>.55||q.h<q.level+.5||!l.fits(px,y+.03,pz,1.75))continue;for(const [nx,nz] of [[1,0],[-1,0],[0,1],[0,-1]]){let h=0;while(h<12&&G.raycast(px,y+h+.3,pz,-nx*(1.4+h*.25),0,-nz*(1.4+h*.25))<=1)h+=.5;const n=G.ledgesNear(px-nx*.8,pz-nz*.8,1,[],y+.8,y+h).length;if(h>=4&&h<11.5&&n>=8){f={x:px,y,z:pz,nx,nz,h,n};break}}}
+  if(!f)continue;walk.place(f.x,f.y+.05,f.z);await H.run(10);const y0=m.y;const u=await H.up(Math.atan2(f.nx,f.nz),45,y0+f.h);out.push({face:f.h,holds:f.n,gained:+(u.best-y0).toFixed(1),...u})}
+ return out}""")
+for f in r: print('cliff:',f)
+assert r and max(f['gained']/f['face'] for f in r)>.75,'no cliff could be climbed'
 r=t.g.evaluate("""async()=>{ // down over an edge: stand on a block six metres high, crouch at its lip, take hold, lower yourself
  const l=walk.limb,m=walk.me,x=m.x,z=m.z,y=Gen.height(x,z),top=y+6;walk.ground.addBoxes(new Float64Array([x-2,y-3,z-2,x+2,top,z+2,1]));walk.place(x,top+.01,z-1.75);m.yaw=0;m.pitch=-.4;H.key('KeyC',1);await H.run(30);walk.press.hands[1]=true;await H.run(40);walk.press.hands[0]=true;await H.run(40);const hung=l.mode;H.key('KeyC',0);H.key('KeyS',1);await H.run(60);H.key('KeyS',0);const below=(top-m.y).toFixed(2),grips=l.hands.filter(h=>h.state==='grip').length;walk.press.letGo=true;await H.run(120);return {hung,below,grips,landed:l.mode,fellTo:(m.y-Gen.height(m.x,m.z)).toFixed(2)}}""")
 print('over the edge:',r); assert r['hung']=='hang' and float(r['below'])>1; assert not t.errors(),t.errors()[:5]
