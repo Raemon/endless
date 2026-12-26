@@ -112,6 +112,7 @@ function move(b) {
   if (gallop > .5 && floor(b.gait * 2) !== floor(was * 2) && d < 120) Snd.puff(k > 4 ? 60 : 110, (k > 4 ? .3 : .06) * (1 - d / 120), k > 4 ? .35 : .09, .9); if (k > 4 && b.sp > .3 && floor(b.gait * 2) !== floor(was * 2) && d < 60) { Snd.puff(52, .3 * (1 - d / 60), .4, .8); quake = max(quake, .12 * (1 - d / 40)); }
 }
 /** What it is doing, and why, if the reason is in sight. */
+const WAY = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
 function doing(b) {
   const h = b.h, f = b.f, q = h.fright, n = cap(f.name), why = q && { you: 'you', hunter: 'something in the grass', thunder: 'the thunder', fire: 'the smoke', stone: 'whatever just came down the hill', bell: 'the bell' }[q.why];
   if (b.dead) return n + ', dead.'; const m = h.mode; return n + (f.role ? { rest: ', lying up.', alert: ', listening.', move: ', going somewhere quietly.', stalk: `, low to the ground. It is watching the ${h.prey?.f.name.split(' ').slice(1).join(' ')}s.`, chase: ', running.', eat: ', eating.', flee: '. It would rather not meet you.' } : { graze: ', grazing.', move: ', drifting to fresh grass with the others.', water: `. The herd is walking ${WAY[((round(atan2(h.goal?.z - h.z, h.goal?.x - h.x) / (PI / 4)) % 8) + 8) % 8]}, in a line. Thirsty, probably.`, drink: ', drinking.', rest: W.rain > .5 ? ', waiting for the rain to finish.' : ', resting.', alert: `. Every head is up. They have noticed ${why}.`, flee: `, running from ${why}.` })[m];
