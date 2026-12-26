@@ -136,3 +136,15 @@ fn peoples_differ_more_than_their_towns_do() {
 fn the_same_seed_builds_the_same_town() {
     for seed in [1, 7] { let once = |far: bool| { let mut w = World::new(seed); if far { let _ = w.height(9000., -4000.); let _ = w.domain(30, 30); } let at = (-12..12).flat_map(|i| (-12..12).map(move |j| (i, j))).find(|p| w.kind(p.0, p.1) == Kind::Town).unwrap(); let (mut v, mut b) = (vec![], vec![]); let t = gen::sites::build(&mut w, at.0, at.1, &mut v, &mut b); (t, v, b) }; let (a, b) = (once(false), once(true)); assert!(a.0 == b.0 && a.1 == b.1 && a.2 == b.2); }
 }
+
+/// Pieces of a roof that touch nothing else. A few are let off: a merlon left on a broken parapet.
+#[test]
+fn nothing_hangs_in_the_air() {
+    let (mut towns, mut loose) = (0, vec![]);
+    for seed in [1, 2, 7, 8] { let mut w = World::new(seed); for i in -7..7 { for j in -7..7 { if w.kind(i, j) != Kind::Town { continue; } towns += 1;
+        let (mut v, mut b) = (vec![], vec![]); let t = gen::sites::build(&mut w, i, j, &mut v, &mut b); let k = t.find("\"pieces\":[").unwrap() + 10; let names: Vec<&str> = t[k..k + t[k..].find(']').unwrap()].split(',').collect(); let q: Vec<&[f32]> = b.chunks(12).collect();
+        let reach: Vec<_> = q.iter().map(|q| { let (s, c) = (q[3].sin().abs(), q[3].cos().abs()); let (x, y, z) = (q[4], q[5], q[6]); let h = match q[7] as u32 % 128 / 32 { 0 => [x * c + z * s, y, z * c + x * s], 1 => [x, y * c + z * s, z * c + y * s], _ => [x * c + y * s, y * c + x * s, z] }; [0, 1, 2].map(|k| (q[k] - h[k] - 0.02, q[k] + h[k] + 0.02)) }).collect();
+        for (n, a) in reach.iter().enumerate() { let name = names[q[n][7] as usize / 2048]; if name.contains("roof") && a[1].1 > 3. && !reach.iter().enumerate().any(|(m, o)| m != n && (0..3).all(|k| a[k].0 < o[k].1 && a[k].1 > o[k].0)) { loose.push(format!("world {seed}, town {i},{j}: {name} at {:.1?}", &q[n][..3])); } }
+    } } }
+    println!("{} loose pieces in {towns} towns", loose.len()); for l in loose.iter().take(20) { println!("  {l}"); } assert!(loose.len() < towns);
+}
