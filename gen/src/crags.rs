@@ -66,7 +66,9 @@ pub struct Hold { pub p: V3, pub w: f32, pub d: f32, pub tall: f32, pub n: [f32;
 pub struct Rock { seed: u32, x0: f64, z0: f64, pub size: f64, step: f32, m: usize, h: Vec<f32>, cover: Vec<f32>, kind: Vec<u8>, habits: Vec<(Habit, f64)>, ps: Vec<Point>, spots: Vec<Spot>, slow: RefCell<Slow>, cell: f32, /** the least thing worth working out */ fine: f32, /** between what heights there is any; none if the first is the higher */ pub span: [f32; 2] }
 /// What is set into the faces of one tile, and which of it is near each metre square of the map.
 #[derive(Default)]
-pub struct Holds { pub all: Vec<Hold>, near: Vec<Vec<u16>> }
+pub struct Holds { pub all: Vec<Hold>, near: Vec<Vec<u16>>, rubble: Vec<Stone>, about: Vec<Vec<u16>> }
+/// A stone lying on a ledge: its middle, how big, and the planes it is broken along.
+pub struct Stone { p: V3, r: f32, planes: [(V3, f32); 9] }
 /// The three noises that change too slowly to be worth working out at every point, for the cube being made: known every two metres and blended between.
 #[derive(Default)]
 struct Slow { low: f32, tall: usize, v: Vec<[f32; 3]> }
@@ -142,6 +144,12 @@ impl Rock {
         std::array::from_fn(|q| (0..4).map(|c| mix(at[c].0[q], at[c].1[q], t) * w[c]).sum())
     }
 
+    /// How near a point is to one of the hairline joints that cross a face, 0 to 1: two upright sets, one to either side of the way the great joints run, and the beds between them. They come and go.
+    fn crack(&self, s: &Spot, x: f32, y: f32, z: f32) -> f32 {
+        if s.cover <= 0. { return 0.; } let k = &self.habits[s.kind].0; let (wx, wy, wz) = (self.x0 + x as f64, y as f64, self.z0 + z as f64); let n = noise3(self.seed ^ 67, wx / 3.1, wy / 3.1, wz / 3.1); let much = smooth(-0.35, 0.25, noise3(self.seed ^ 68, wx / 7., wy / 7., wz / 7.)); let wide = self.cell * 0.9;
+        let near = |t: f64, apart: f32, salt: u32| { let (_, lo, hi) = cut(t / apart as f64, self.seed, salt); smooth(wide, wide * 0.2, lo.min(hi) * apart) }; let lean = 0.35 * wy; (near(s.turn[0] + 0.25 * n as f64 + lean * 0.4, k.long * 0.4, 112).max(near(s.turn[1] - 0.25 * n as f64 - lean, k.deep * 0.6, 113)).max(0.8 * near(wy + (s.lift + 0.3 * n) as f64, k.thin * 2.2, 114))) * much
+    }
+
     /// Metres out from the rock, roughly: below 0 is inside it. Without the holds that have been set into it.
     pub fn bare(&self, s: &Spot, x: f32, y: f32, z: f32) -> f32 {
         let cos = 1. / (1. + s.steep * s.steep).sqrt(); if s.cover <= 0. { return (y - s.h) * cos + 1.2; }
@@ -179,21 +187,22 @@ impl Rock {
         let out = out * crest; let out = 0.2 + (out + (out * out + 0.3).sqrt()) / 2.; d -= mix(-1.3, out, smooth(0., 0.55, s.cover)); d
     }
     fn solid(&self, holds: &Holds, s: &Spot, x: f32, y: f32, z: f32) -> f32 {
-        let d = self.bare(s, x, y, z); if holds.all.is_empty() || d.abs() > 0.4 { return d; }
-        holds.near[self.bin(x, z)].iter().fold(d, |e, k| e.min(holds.all[*k as usize].shape(d, x, y, z)))
+        let d = self.bare(s, x, y, z); if (holds.all.is_empty() && holds.rubble.is_empty()) || !(-0.4..0.9).contains(&d) { return d; } let bin = self.bin(x, z); let d = holds.about[bin].iter().fold(d, |e, k| e.min(holds.rubble[*k as usize].out(x, y, z))); if d > 0.4 { return d; }
+        holds.near[bin].iter().fold(d, |e, k| e.min(holds.all[*k as usize].shape(d, x, y, z)))
     }
     fn bins(&self) -> usize { self.size as usize + 2 }
     fn bin(&self, x: f32, z: f32) -> usize { let n = self.bins(); let q = |v: f32| (v.floor() as i32 + 1).clamp(0, n as i32 - 1) as usize; q(x) * n + q(z) }
 
     /// Sets flakes, seams and knobs into the faces of a small tile: thick along the lines a climb would follow, fewer beside them, none where the rock is blank.
     fn holds(&self, base: f32) -> Holds {
-        const GAP: f32 = 0.8; let (s, n) = (self.seed, (self.size as f32 / GAP) as i32); let mut v = vec![]; let [ox, oz] = [self.x0, self.z0].map(|q| (q / GAP as f64).round() as i64 as i32);
+        const GAP: f32 = 0.8; let (s, n) = (self.seed, (self.size as f32 / GAP) as i32); let (mut v, mut rubble) = (vec![], vec![]); let [ox, oz] = [self.x0, self.z0].map(|q| (q / GAP as f64).round() as i64 as i32);
         // the corners of a rough grid, to see which of its cells the surface passes through
         let (low, tall, wide) = ((base / GAP).round() as i32 - 2, n + 5, (n + 3) as usize); let felt: Vec<f32> = (0..wide * wide).flat_map(|k| { let (x, z) = (((k / wide) as f32 - 1.) * GAP, ((k % wide) as f32 - 1.) * GAP); let sp = self.spot(x, z); (0..tall).map(move |y| { let y = (low + y) as f32 * GAP; if y > sp.h + sp.high() { 9. } else { self.bare(&sp, x, y, z) } }).collect::<Vec<_>>() }).collect();
         for a in -1..=n { for b in -1..=n {
             let (x, z) = ((a as f32 + 0.5) * GAP, (b as f32 + 0.5) * GAP); let sp = self.spot(x, z); if sp.cover < 0.15 { continue; } let (wx, wz) = (self.x0 + x as f64, self.z0 + z as f64);
             for y in low + 1..low + tall { let corner = |c: i32| felt[(((a + 1 + (c & 1)) as usize) * wide + (b + 1 + (c >> 1 & 1)) as usize) * tall as usize + (y - low - (c >> 2)) as usize]; let inside = (0..8).filter(|c| corner(*c) < 0.).count(); if inside == 0 || inside == 8 { continue; }
                 let mut g = Rng::new(hash(s ^ y as u32, ox.wrapping_add(a), oz.wrapping_add(b), 107)); let bare = noise3(s ^ 63, wx / 17., (y as f32 * GAP) as f64 / 13., wz / 17.);
+                { let mut g = Rng::new(hash(s ^ y as u32, ox.wrapping_add(a), oz.wrapping_add(b), 111)); self.litter((x, z, (y as f32 - 0.5) * GAP), &mut g, &mut rubble); }
                 // Some upright planes run through the hill both ways, a few strides apart, and where one comes out at a face there is always the next thing to hold: every face is crossed by some of them, from foot to top.
                 let k = &self.habits[sp.kind].0; let line = (0..2).any(|q| { let wide = [k.long, k.deep * 1.5][q].max(5.); let (_, lo, hi) = cut((sp.turn[q] + 2. * bare as f64) / wide as f64, s, 108 + q as u32); lo.min(hi) * wide < 0.7 });
                 let some = if line { 1. } else { mix(0.5, 0.02, smooth(0.12, 0.34, bare)) }; let any = |g: &mut Rng, part: i32| { let o = [(a as f32 + g.f()) * GAP, (y as f32 - ((part % 2) as f32 + g.f()) / 2.) * GAP, (b as f32 + g.f()) * GAP]; self.hold(o, g, !line) };
@@ -203,8 +212,18 @@ impl Rock {
                     for _ in 0..if line || start { 6 } else { 1 } { let Some(q) = any(&mut g, part) else { continue }; let feel = |x: f32, y: f32, z: f32| { let d = self.bare(&self.spot(x, z), x, y, z); d.min(q.shape(d, x, y, z)) }; if !line || lip(&feel, [q.p[0], q.p[1] - 0.01, q.p[2]], q.n).is_some() { v.push(q); break; } } }
             }
         } }
-        let n = self.bins(); let mut near = vec![vec![]; n * n]; for (k, q) in v.iter().enumerate() { let r = q.w + 0.25; for a in (q.p[0] - r).floor() as i32..=(q.p[0] + r).floor() as i32 { for b in (q.p[2] - r).floor() as i32..=(q.p[2] + r).floor() as i32 { if a >= -1 && b >= -1 && a < n as i32 - 1 && b < n as i32 - 1 { near[((a + 1) as usize) * n + (b + 1) as usize].push(k as u16); } } } }
-        Holds { all: v, near }
+        let mut near = vec![vec![]; self.bins().pow(2)]; for (k, q) in v.iter().enumerate() { self.file(&mut near, k, q.p, q.w + 0.25); } let mut about = vec![vec![]; self.bins().pow(2)]; for (k, q) in rubble.iter().enumerate() { self.file(&mut about, k, q.p, q.r * 1.5 + 0.1); }
+        Holds { all: v, near, rubble, about }
+    }
+    /// Notes against every metre square of the map something is near.
+    fn file(&self, bins: &mut [Vec<u16>], k: usize, p: V3, r: f32) { let n = self.bins(); for a in (p[0] - r).floor() as i32..=(p[0] + r).floor() as i32 { for b in (p[2] - r).floor() as i32..=(p[2] + r).floor() as i32 { if a >= -1 && b >= -1 && a < n as i32 - 1 && b < n as i32 - 1 { bins[((a + 1) as usize) * n + (b + 1) as usize].push(k as u16); } } } }
+    /// What has come down and lodged on a ledge: grit mostly, stones here and there, seldom a block, thickest in patches.
+    fn litter(&self, (a, b, y): (f32, f32, f32), g: &mut Rng, out: &mut Vec<Stone>) {
+        let much = smooth(-0.15, 0.45, noise(self.seed ^ 70, (self.x0 + a as f64) / 6., (self.z0 + b as f64) / 6.)); for _ in 0..4 { if g.f() > 0.75 * much { continue; }
+            let mut p = [a + g.r(-0.4, 0.4), y + g.r(-0.4, 0.4), b + g.r(-0.4, 0.4)]; let s = self.spot(p[0], p[2]); let mut d = self.bare(&s, p[0], p[1], p[2]); let mut rise = 0.; for _ in 0..5 { rise = (self.bare(&s, p[0], p[1] + 0.05, p[2]) - d) / 0.05; if rise < 0.15 { break; } p[1] -= (d / rise).clamp(-0.5, 0.5); d = self.bare(&s, p[0], p[1], p[2]); if d.abs() < 0.02 { break; } } if rise < 0.15 || d.abs() > 0.05 { continue; }
+            let side = |x: f32, z: f32| (self.bare(&self.spot(p[0] + x, p[2] + z), p[0] + x, p[1], p[2] + z) - d) / 0.1; if side(0.1, 0.).hypot(side(0., 0.1)) > 0.6 * rise { continue; } // it would have rolled on
+            let r = 0.06 + 0.13 * g.f() + 0.36 * g.f().powi(6); let squat = g.r(0.55, 0.9); p[1] += r * squat * 0.45; let mut at = 0f32; let planes = std::array::from_fn(|k| { let up = 1. - 2. * (k as f32 + 0.5) / 9.; at += 2.4 + g.r(-0.4, 0.4); let w = (1. - up * up).sqrt(); let n = [w * at.cos(), up / squat, w * at.sin()]; let l = crate::mesh::len(n); (mul(n, 1. / l), r * g.r(0.75, 1.1) / l) }); out.push(Stone { p, r, planes });
+        }
     }
 }
 
@@ -222,6 +241,7 @@ impl Rock {
     }
 }
 
+impl Stone { fn out(&self, x: f32, y: f32, z: f32) -> f32 { let q = [x - self.p[0], y - self.p[1], z - self.p[2]]; self.planes.iter().map(|(n, d)| n[0] * q[0] + n[1] * q[1] + n[2] * q[2] - d).fold(f32::MIN, f32::max) } }
 impl Hold {
     /// How far out of this hold a point is, where the face behind it is `d` away.
     fn shape(&self, d: f32, x: f32, y: f32, z: f32) -> f32 {
@@ -277,7 +297,13 @@ impl Rock {
         let bytes: Vec<[u8; 16]> = { let mut v = vec![[0u8; 16]; self.m * self.m]; for (k, o) in v.iter_mut().enumerate() { let (x, z) = (self.x0 + ((k / self.m) as f64 - RIM as f64) * self.step as f64, self.z0 + ((k % self.m) as f64 - RIM as f64) * self.step as f64); *o = w.surface(x, z, &self.ps[k], 0.86).bytes(); } v };
         for (k, dark) in shade.iter().enumerate() { let (x, y, z) = (out.pos[k * 3], out.pos[k * 3 + 1], out.pos[k * 3 + 2]); let (i, j, u, v) = self.lattice(x, z); let q = i * self.m + j; let near = &self.ps[q]; let c = [bytes[q], bytes[q + 1], bytes[q + self.m], bytes[q + self.m + 1]]; let f = [(1. - u) * (1. - v), (1. - u) * v, u * (1. - v), u * v];
             let mut o: [f32; 16] = std::array::from_fn(|t| (0..4).map(|p| c[p][t] as f32 * f[p]).sum()); let (wx, wz) = (self.x0 + x as f64, self.z0 + z as f64); let (c, _) = w.stone(&near.g, wx, wz, y); let tone = 1. + 0.3 * noise(self.seed ^ 65, (wx + wz) / 9., y as f64 / 6.); for t in 0..3 { o[4 + t] = (c[t] * tone).clamp(0., 1.).sqrt() * 255.; }
-            if !holds.all.is_empty() && self.bare(&self.spot(x, z), x, y, z) > 0.02 { for t in 0..3 { o[t] = o[4 + t]; o[12 + t] = o[4 + t]; } o[8] = 0.; } // nothing grows on a hold
+            // Nothing grows on a hold or on loose stones. How far above or below a lip each point is goes to the page, which draws the edge itself: pale where hands have been, dark beneath.
+            if !holds.all.is_empty() || !holds.rubble.is_empty() { let bin = self.bin(x, z); let sp = self.spot(x, z); let d = self.bare(&sp, x, y, z); if d > 0.02 { for t in 0..3 { o[t] = o[4 + t]; o[12 + t] = o[4 + t]; } o[8] = 0.; }
+                let mut worn = 0f32; for k in &holds.near[bin] { let q = &holds.all[*k as usize]; let (dx, dz, up) = (x - q.p[0], z - q.p[2], y - q.p[1]); let (along, away) = if q.n[0] != 0. { (dz.abs(), dx * q.n[0]) } else { (dx.abs(), dz * q.n[1]) }; let on = smooth(q.w * 1.35, q.w * 0.8, along) * smooth(0.45, 0.25, away.abs());
+                    let used = 0.45 + 0.55 * (q.p[0] * 7.3 + q.p[1] * 5.1 + q.p[2] * 3.7).rem_euclid(1.);
+                    let v = on * used * (up / 0.08).clamp(-1., 1.) * if up > 0. { smooth(0.24, 0.08, up) } else { smooth(-0.42, -0.08, up) }; if v.abs() > worn.abs() { worn = v; } }
+                o[15] += 127. * worn * if self.size < NEAR { 1. } else { 0.6 }; }
+            if self.fine < 1. { let k = 1. - 0.3 * self.crack(&self.spot(x, z), x, y, z); for t in 4..7 { o[t] *= k; } }
             let ao = dark.sqrt(); for t in [0, 1, 2, 4, 5, 6, 12, 13, 14] { o[t] *= mix(0.62, 1.04, ao); } out.mat.extend(o.map(|v| v.min(255.) as u8)); }
         // a face across every edge the surface crosses
         let at = |g: &Grid, a: usize, y: usize, b: usize| g.v[Grid::key(a, y, b)]; let quads: Vec<[u32; 4]> = cells.iter().flat_map(|&(a, y, b)| { let v = at(&g, a, y, b); let id = &id; let q = |a: usize, y: usize, b: usize| id[Grid::key(a, y, b)]; let mut f = vec![];

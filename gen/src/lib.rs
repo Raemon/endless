@@ -90,14 +90,19 @@ fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> {
     // Plants. Every level of detail uses the same lattice of chances, so a wood keeps its shape as you walk up to it.
     let ground = |x: f64, z: f64| -> (f32, f32) { let (u, v) = ((x / step).clamp(0., n as f64 - 0.001), (z / step).clamp(0., n as f64 - 0.001)); let (a, b) = (u as usize, v as usize); let (u, v) = ((u - a as f64) as f32, (v - b as f64) as f32); let h = |a, b| ps[at(a, b)].h; let y = if u + v < 1. { h(a, b) + u * (h(a + 1, b) - h(a, b)) + v * (h(a, b + 1) - h(a, b)) } else { h(a + 1, b + 1) + (1. - u) * (h(a, b + 1) - h(a + 1, b + 1)) + (1. - v) * (h(a + 1, b) - h(a + 1, b + 1)) }; (y, slopes[a * (n + 1) + b]) };
     let keep = [1., 1., 0.42, 0.11, 0.028, 0., 0., 0.][lod.min(7) as usize]; let big = [1., 1., 1.12, 1.35, 1.6, 1., 1., 1.][lod.min(7) as usize];
-    for (gap, kind) in [(5.0f64, 0u32), (2.4, 1)] {
-        if keep == 0. || (kind == 1 && lod > 0) { continue; }
+    // what falls off a face lies at its foot: how steep the hill is above a spot, from a rough look at the land for some way around
+    let wide = 17usize; let far: Vec<f32> = if lod == 0 { (0..wide * wide).map(|k| s.w.point(x0 + ((k / wide) as f64 - 2.) * 8., z0 + ((k % wide) as f64 - 2.) * 8., 12.).h).collect() } else { vec![] };
+    let high = |x: f64, z: f64| { let (u, v) = ((x / 8. + 2.).clamp(0., wide as f64 - 1.01), (z / 8. + 2.).clamp(0., wide as f64 - 1.01)); let k = u as usize * wide + v as usize; let (u, v) = (u.fract() as f32, v.fract() as f32); mix(mix(far[k], far[k + 1], v), mix(far[k + wide], far[k + wide + 1], v), u) };
+    let scree = |x: f64, z: f64, ny: f32| { let h = high(x, z); let (gx, gz) = (high(x + 3., z) - high(x - 3., z), high(x, z + 3.) - high(x, z - 3.)); let l = gx.hypot(gz); if l < 0.6 { return 0.; } let (ux, uz) = ((gx / l) as f64, (gz / l) as f64); let (a, b) = (high(x + ux * 7., z + uz * 7.), high(x + ux * 14., z + uz * 14.)); smooth(0.9, 1.5, (a - h) / 7.).max(0.7 * smooth(0.9, 1.5, (b - a) / 7.)) * smooth(0.72, 0.8, ny) };
+    for (gap, kind) in [(5.0f64, 0u32), (2.4, 1), (1.6, 2)] {
+        if keep == 0. || (kind > 0 && lod > 0) { continue; }
         let k = ((96. / gap) as i32) << lod; let gap = size / k as f64; let (i0, j0) = (cx.wrapping_mul(k), cz.wrapping_mul(k));
         for a in 0..k { for b in 0..k {
             let mut g = Rng::new(hash(s.w.seed ^ 5, i0.wrapping_add(a), j0.wrapping_add(b), 71 + kind));
             if g.f() > keep { continue; }
             let (x, z) = ((a as f64 + g.f() as f64) * gap, (b as f64 + g.f() as f64) * gap); let (wx, wz) = (x0 + x, z0 + z);
             let (y, ny) = ground(x, z); let pick = g.f(); let roll = g.f();
+            let fallen = if kind == 2 { scree(x, z, ny) * smooth(-0.35, 0.3, noise(s.w.seed ^ 72, wx / 9., wz / 9.)) } else { 0. }; if kind == 2 && roll > 0.8 * fallen { continue; }
             let p = s.w.point(wx, wz, if lod > 0 { 40. } else { 6. });
             if p.edge < if kind == 0 { 3. } else { 0.5 } { continue; }
             let woods = s.w.woods(wx, wz, &p, ny); let mut t = g.f(); let mut r = &p.g.w[0].0; for (q, w) in &p.g.w { r = q; t -= w; if t <= 0. { break; } }
@@ -106,6 +111,7 @@ fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> {
             if kind == 0 { // thickets and glades, and each kind mostly among its own
                 let open = noise(s.w.seed ^ 67, wx / 27., wz / 27.) + 0.6 * noise(s.w.seed ^ 68, wx / 74., wz / 74.); if roll > woods * 0.95 * smooth(-0.42, 0.22, open) { continue; }
                 let pick = pick * 0.5 + 0.5 * smooth(-0.6, 0.6, noise(s.w.seed ^ 69, wx / 58., wz / 58.)); slot = if pick < 0.53 { 0 } else if pick < 0.76 { 1 } else { 2 }; }
+            else if kind == 2 { if above < 0.2 { continue; } slot = 5; }
             else {
                 let bed = noise(s.w.seed ^ 63, wx / 26., wz / 26.);
                 let shrub = 0.05 * ff + 0.16 * woods * smooth(0.95, 0.5, woods) + if form == 9 { 0.3 * smooth(-0.2, 0.3, bed) } else { 0. } + if form == 7 { 0.5 * smooth(1.2, 0.1, above.abs()) } else { 0. } + if m < 0.28 { 0.05 } else { 0. };
@@ -118,7 +124,8 @@ fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> {
             if slot != 4 && p.edge < 60. && s.w.path(wx, wz) < 2.6 { continue; }
             // a stand is of an age: seedlings here, old wood with gaps there
             let age = (0.5 + 0.55 * noise(s.w.seed ^ 65, wx / 75., wz / 75.) + 0.8 * (g.f() - 0.5)).clamp(0., 1.); let wind = smooth(0.3, 0.9, noise(s.w.seed ^ 66, wx / 420., wz / 420.) + 0.4 * smooth(60., 260., p.h) + 0.3 * smooth(40., 5., p.h.max(0.)) * smooth(0.6, 0.2, woods));
-            let mut sc = match slot { 0..=2 => mix(0.42, 1.24, age.sqrt()) * g.r(0.84, 1.12) * mix(0.6, 1., smooth(0.14, 0.3, p.temp)) * big, 3 => g.r(0.7, 1.35), 4 => g.r(0.7, 1.3), _ => { let q = g.f(); 0.18 + 0.5 * q + 2.4 * q.powi(9) } };
+            let mut sc = match slot { 0..=2 => mix(0.42, 1.24, age.sqrt()) * g.r(0.84, 1.12) * mix(0.6, 1., smooth(0.14, 0.3, p.temp)) * big, 3 => g.r(0.7, 1.35), 4 => g.r(0.7, 1.3), _ if kind == 2 => { let q = g.f(); 0.09 + 0.3 * q * q + 2.1 * q.powi(14) } // mostly small, seldom a boulder
+                _ => { let q = g.f(); 0.18 + 0.5 * q + 2.4 * q.powi(9) } };
             let mut lift = 0.; if slot == 5 { lift = -0.22 * sc; if feature == 2 && sc > 0.55 && g.yes(0.6) { sc *= 1.8; lift = g.r(2., 16.); } } // hanging stones
             s.f[3].extend_from_slice(&[x as f32, y + lift, z as f32, g.r(0., 6.283), sc, slot as f32, cell.0 as f32, cell.1 as f32, age, wind]);
         } }
