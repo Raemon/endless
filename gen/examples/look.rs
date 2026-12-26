@@ -1,7 +1,8 @@
 //! Pictures of places without a browser: quick, plain light, no textures. A row for each view, a column for each place.
+//! The kind `Houses` is a street of each people of a world instead.
 //! cargo run --release --example look -- out.ppm kind[,kind] worlds each [cut]     e.g.  look towns.ppm Town 1,2,3 2     cut: leave out what is above that many metres
 use gen::world::*;
-use gen::{noise::hash, sites};
+use gen::{grow::Maker, house::{self, Job, State}, noise::hash, sites};
 
 type V = [f32; 3];
 fn sub(a: V, b: V) -> V { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
@@ -28,10 +29,18 @@ impl Shot {
     }
 }
 
+/// Two rows of houses by one people, the first at the front.
+fn street(world: &mut World, people: usize) -> Vec<f32> {
+    let d = (0..400).map(|k| (k % 20 - 10, k / 20 - 10)).map(|(i, j)| world.domain(i * 5, j * 5)).find(|d| d.story.people == people).unwrap(); let f = &d.story.founders; let mut m = Maker::new(1, f.habit.clone(), f.look.clone());
+    for k in 0..10 { let (c, r) = ((k % 5) as f32 * 13.5 - 27., (k / 5) as f32 * -17. + 4.); let rule = if k == 7 { "hall" } else { "house" }; let state = State { lived: true, burnt: k == 3, raised: k == 8, ..Default::default() }; house::build(&mut m, &Job { plot: [c - 5., r - 6., c + 5., r + 6.], face: 0, rule, tags: &["home"], low: f, high: f, state, party: [false; 4], seed: hash(9, k, people as i32, 1) }); }
+    let mut v = vec![]; sites::pack(&mut m.k.b, &mut v); v
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect(); let cut: f32 = a.get(5).map_or(1e9, |c| c.parse().unwrap()); let each: usize = a[4].parse().unwrap(); let (w, h) = (640, 400); let mut shots: Vec<Vec<Shot>> = vec![];
     for seed in a[3].split(',') { for kind in a[2].split(',') {
         let mut world = World::new(seed.parse().unwrap()); let mut n = 0;
+        if kind == "Houses" { for p in 0..gen::people::PEOPLES { let b = street(&mut world, p); let views: [(V, V, f32); 2] = [([-16., 15., 42.], [0., 1., -2.], 0.85), ([14., 1.8, 19.], [-6., 4., 4.], 0.7)]; shots.push(views.iter().map(|(e, t, z)| { let mut s = Shot::new(w, h, *e, *t, *z); s.block(&[0., -0.51, 0., 0., 60., 0.5, 60., 0., 0.2, 0.22, 0.12, 0.]); for q in b.chunks(12) { s.block(q); } s }).collect()); } continue; }
         'find: for r in 0i32..40 { for i in -r..=r { for j in -r..=r { if i.abs().max(j.abs()) != r || format!("{:?}", world.kind(i, j)) != kind { continue; }
             let (mut v, mut b) = (vec![], vec![]); let json = sites::build(&mut world, i, j, &mut v, &mut b); println!("{seed} {kind} {i},{j}: {} blocks {}", b.len() / 12, &json[json.find("\"name\"").unwrap()..].chars().take(40).collect::<String>());
             let rad = world.site(i, j).r; let turn = hash(3, i, j, 1) as f32 / 1e9; let eyes: Vec<(V, V, f32)> = if a.len() > 5 { vec![([0.01, rad * 1.5, 0.], [0., 0., 0.], 0.75)] } else { vec![([turn.cos() * rad * 1.35, rad * 0.85, turn.sin() * rad * 1.35], [0., 1., 0.], 0.75), ([turn.cos() * rad * 0.52, 1.7, turn.sin() * rad * 0.52], [0., 3.5, 0.], 0.5), ([-turn.cos() * rad * 0.95, 6., -turn.sin() * rad * 0.95], [0., 3., 0.], 0.8)] };

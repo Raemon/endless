@@ -30,7 +30,7 @@ pub fn build(m: &mut Maker, job: &Job) -> Built {
     let plan = Plan::new(m, job.rule, job.plot, job.face, job.party, pen);
     let top = *plan.y.last().unwrap(); let [x0, z0, x1, z1] = job.plot;
     m.decay = Decay { ruin: s.ruin, seed: m.k.g.u(), mid: [(x0 + x1) / 2., (z0 + z1) / 2.], half: [(x1 - x0) / 2., (z1 - z0) / 2.], turn: m.k.g.r(0., TAU), tall: top };
-    let mut h = House { plan, job, pen, out: Built { top, ..Default::default() }, looks: [low, high], habits, hearth: None };
+    let mut h = House { plan, job, pen, out: Built { top, ..Default::default() }, looks: [low, high], habits, hearth: None, windows: vec![] };
     h.hearth = h.find_hearth(m); m.keep.clear(); let calls = m.calls.len();
     h.roofs(m); for f in 0..h.plan.y.len() - 1 { h.storey(m, f); } for d in h.plan.doors.clone() { h.steps(m, &d); } h.dress(m); h.floors(m); h.climbs(m); h.stack(m); h.yards(m); h.furnish(m);
     if s.ruin > 0.05 { let d = m.decay; let (mat, c) = (m.look.wall, m.look.wallc); m.k.name = pen.path as usize; m.k.fallen(d.mid[0] - d.turn.cos() * d.half[0], d.mid[1] - d.turn.sin() * d.half[1], d.half[0].max(d.half[1]) * 0.8, (s.ruin * 22.) as usize, if mat == PLASTER { RUBBLE } else { mat }, c); }
@@ -47,7 +47,7 @@ fn looks(job: &Job) -> (Style, Style) {
     (low, high)
 }
 
-struct House<'a> { plan: Plan, job: &'a Job<'a>, pen: Pen, out: Built, looks: [Style; 2], habits: [crate::grammar::Habit; 2], hearth: Option<Hearth> }
+struct House<'a> { plan: Plan, job: &'a Job<'a>, pen: Pen, out: Built, looks: [Style; 2], habits: [crate::grammar::Habit; 2], hearth: Option<Hearth>, /** on which floor, where, and how high above it the sill is */ windows: Vec<(usize, Rect, f32)> }
 
 fn hole(u0: f32, u1: f32, y0: f32, y1: f32, blocked: bool) -> Hole { Hole { u0, u1, y0, y1, blocked } }
 
@@ -87,7 +87,7 @@ impl House<'_> {
             let at = self.face(b, q, s.lo, s.hi, y0, y1); let side = (q + 4 - self.job.face) % 4; let place = [["front", "side", "back", "side"][side], if f == 0 { "ground" } else { "upper" }];
             let mut p = m.tagged(pen, &place); if f + 1 == self.plan.bodies[b].floors { p = m.tagged(p, &["attic"]); } if self.is_party(b, q) { p = m.tagged(p, &["party"]); }
             p.solid = HAND; let n = m.calls.len(); m.grow("storey_face", at, p); let r = at.right(); let k = if z { r[1] } else { r[0] };
-            for c in m.take(n) { if c.word != "hole" { m.calls.push(c); continue; } let a = if z { c.at.o[2] } else { c.at.o[0] }; let e = a + k * c.at.w; let (a, e) = (a.min(e).max(lo + 0.08), a.max(e).min(hi - 0.08)); if e - a > 0.1 { holes.push(hole(a, e, c.at.o[1].max(y0 + 0.02), (c.at.o[1] + c.at.h).min(y1 - 0.12), bricked && f == 0)); } }
+            for c in m.take(n) { if c.word != "hole" { m.calls.push(c); continue; } let a = if z { c.at.o[2] } else { c.at.o[0] }; let e = a + k * c.at.w; let (a, e) = (a.min(e).max(lo + 0.08), a.max(e).min(hi - 0.08)); if e - a > 0.1 { self.windows.push((f, strip(q, line(&self.plan.bodies[b].r, q), a - 0.1, e + 0.1, -t - 0.2, 0.), c.at.o[1] - y0 - 0.05)); holes.push(hole(a, e, c.at.o[1].max(y0 + 0.02), (c.at.o[1] + c.at.h).min(y1 - 0.12), bricked && f == 0)); } }
         }
         m.keep.truncate(kept); let decay = m.decay; let p = m.named(pen, "wall"); m.k.name = p.path as usize; m.k.room = if s.to.is_some() { 1 } else { 0 };
         let mut look = m.look.clone(); if s.to.is_some() || self.is_party(b, q) { look.proud = 0.; } m.k.wall(z, v, lo, hi, y0, y1, t, &look, &holes, out, &|x, z| decay.stands(x, z)); m.k.room = 0;
@@ -156,7 +156,7 @@ impl House<'_> {
                 let mut parts = vec![slab]; if f < floors || lookout { for s in &self.plan.stairs { if s.f + 1 == f { for h in &s.holes { if meets(h, &r, 0.) { parts = cut(parts, &[h[0] - 0.02, h[1] - 0.02, h[2] + 0.02, h[3] + 0.02]); } } } } }
                 let last = f == floors; let thick = if last && terrace { 0.28 } else { 0.1 }; let top = if last { y[f] - if terrace { -0.004 } else { 0.03 } } else { y[f] + 0.004 };
                 m.k.room = if last && terrace { 0 } else { 1 }; let p = m.named(pen, if last { "ceiling" } else { "floor" });
-                for a in parts { for a in if ruin > 0. { shards(a, 1.6) } else { vec![a] } { let c = [(a[0] + a[2]) / 2., (a[1] + a[3]) / 2.]; if ruin > 0. && m.decay.stands(c[0], c[1]) < y[f] + 0.4 { continue; } m.block(Space::over(a, top - thick, thick, 0), Pen { paint: paint(if last && terrace { "wall" } else { "wood" }), ..p }); } }
+                for a in parts { for a in if ruin > 0. { shards(a, 1.6) } else { vec![a] } { let c = [(a[0] + a[2]) / 2., (a[1] + a[3]) / 2.]; if ruin > 0. && m.decay.stands(c[0], c[1]) < y[f] + 0.4 { continue; } m.block(Space::over(a, top - thick, thick, 0), Pen { paint: paint(if last && terrace { "wall" } else { "wood" }), tone: 1.2, ..p }); } }
                 m.k.room = 1; if ruin <= 0.3 { for c in 0..cells.len() { let i = self.plan.inner(b, c, f - 1); let s = Space::over(i, top - thick - 0.2, 0.2, if i[2] - i[0] > i[3] - i[1] { 0 } else { 1 }); let kept = m.keep.len(); if !last || lookout { for s in &self.plan.stairs { if s.f + 1 == f { for h in &s.holes { m.keep_clear(Space::over(*h, top - 1., 1., 0)); } } } } m.grow("ceiling", s, pen); m.keep.truncate(kept); } }
                 m.k.room = 0;
             }
@@ -165,7 +165,7 @@ impl House<'_> {
     fn climbs(&mut self, m: &mut Maker) {
         m.k.room = 1; self.hands(m, 0);
         for s in &self.plan.stairs {
-            let (y, p) = (self.plan.y[s.f], m.named(self.pen, "stairs")); let rise = self.plan.y[s.f + 1] - y; let c = m.k.g.r(0.85, 1.05);
+            let (y, p) = (self.plan.y[s.f], m.named(self.pen, "stairs")); let rise = self.plan.y[s.f + 1] - y; let c = m.k.g.r(1.1, 1.35);
             for (r, top) in &s.treads { if *top > rise - 0.01 { continue; } let low = (top - 0.45).max(-0.02); m.block(Space::over(*r, y + low, top - low, 0), Pen { paint: paint("wood"), tone: c, ..p }); }
             // a rail along the open side of the well
             let room = match self.plan.places[s.to] { Place::Room { body, cell, f } => self.plan.inner(body, cell, f), _ => continue };
@@ -262,13 +262,11 @@ impl House<'_> {
             Place::Yard(k) => (self.plan.yards[k].r, 0, self.plan.yards[k].pen, vec![], "yard_things"), Place::Porch(k) => (self.plan.bodies[k].r, 0, self.plan.bodies[k].pen, vec![], "porch_things"), Place::Outside => return None };
         let mut g = self.plan.ground(i)?;
         if let (Some(h), Place::Room { body, cell, .. }) = (&self.hearth, place) { if h.body == body && h.cell == cell { g.take(strip(h.q, h.line, h.u - 0.7, h.u + 0.7, -0.5, 0.)); if f == 0 { g.open.push(strip(h.q, h.line, h.u - 0.5, h.u + 0.5, -0.9, 0.)); } } }
-        if let Place::Room { .. } = place { for q in 0..4 { let (a, b) = run(&r, q); g.sills.push((strip(q, line(&r, q), a, b, -0.3, 0.1), if self.is_blind(i, q) { 9. } else { 0.95 })); } }
+        if let Place::Room { .. } = place { g.sills = self.windows.iter().filter(|w| w.0 == f).map(|w| (w.1, w.2)).collect(); }
         if self.job.state.ruin > 0.6 { return Some(g); }
         let indoors = matches!(place, Place::Room { .. }); let pen = m.tagged(pen, &tags); m.k.room = indoors as usize; m.ground = Some(g);
         let high = self.plan.y.get(f + 1).map_or(2.6, |y| y - self.plan.y[f]) - 0.35; m.grow(rule, Space::over(r, self.plan.high(i), high, face), pen); m.k.room = 0; m.ground.take()
     }
-    /// Whether no window can be on a side of a room, so that tall things may stand there.
-    fn is_blind(&self, i: usize, q: usize) -> bool { let Place::Room { body, cell, f } = self.plan.places[i] else { return false }; let b = &self.plan.bodies[body]; let c = &b.cells[cell]; (line(c, q) - line(&b.r, q)).abs() > 0.02 || self.is_party(body, q) || { let (lo, hi) = run(c, q); !self.plan.side(body, f, q).iter().any(|s| s.to.is_none() && s.hi > lo && s.lo < hi) } }
 }
 
 fn paint(name: &str) -> usize { PAINTS.iter().position(|p| *p == name).unwrap() }

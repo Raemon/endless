@@ -14,6 +14,9 @@ pub struct Lot { pub r: Rect, pub face: usize, pub party: [bool; 4], pub pen: Pe
 #[derive(Default)]
 pub struct Layout { pub lots: Vec<Lot>, pub ways: Vec<(Rect, Pen, &'static str)>, pub greens: Vec<(Rect, Pen)> }
 
+/// Blocks in the houses of a town, and no more.
+const MOST: usize = 15000;
+
 /// A round town with square corners: the corners of its outline, in steps, as parts of its radius.
 const STEPS: [(f32, f32); 3] = [(0.92, 0.38), (0.7, 0.7), (0.38, 0.92)];
 fn within(x: f32, z: f32, rad: f32) -> bool { STEPS.iter().any(|s| x.abs() <= s.0 * rad + 0.01 && z.abs() <= s.1 * rad + 0.01) }
@@ -62,7 +65,9 @@ pub fn town(b: &mut B, w: &mut World, p: &mut Place) {
     let on_square = |lot: &Lot| l.ways.iter().any(|(r, _, k)| *k == "square" && meets(&strip(lot.face, line(&lot.r, lot.face), run(&lot.r, lot.face).0, run(&lot.r, lot.face).1, 0., 0.5), r, -0.05)); let area = |r: &Rect| (r[2] - r[0]) * (r[3] - r[1]);
     let hall = (0..l.lots.len()).filter(|i| on_square(&l.lots[*i])).max_by(|a, b| area(&l.lots[*a].r).total_cmp(&area(&l.lots[*b].r))).unwrap_or(0); if !l.lots.is_empty() { let h = l.lots.remove(hall); l.lots.insert(0, h); }
     for lot in l.lots.drain(want.min(l.lots.len())..) { l.greens.push((lot.r, lot.pen)); }
-    for (i, lot) in l.lots.iter().enumerate() { raise(b, p, i, lot); }
+    // enough is enough: past so many blocks, the plots at the edge stay gardens
+    let mut built = l.lots.len(); for (i, lot) in l.lots.iter().enumerate() { if b.m.k.b.len() > MOST { built = i; break; } raise(b, p, i, lot); }
+    for lot in l.lots.split_off(built) { l.greens.push((lot.r, lot.pen)); }
     b.as_folk(&st.founders); ground(b, p, &l, rad);
     if walled { rampart(b, w, p, &l, p.s.r - 1.5); }
     if let Some((q, d)) = shore { if st.trade == Trade::Harbour && p.lived { let s = Space::over(strip(q, if q < 2 { rad * 0.92 } else { -rad * 0.92 }, -1.6, 1.6, 0., d - rad * 0.92 + 16.), -0.1, 0.35, q); let pen = b.m.pen(); b.grow("pier", s, pen); } }

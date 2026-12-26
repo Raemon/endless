@@ -32,12 +32,12 @@ walling by people = 3* ?wooded ?!dry timbered | 1* ?!dry timbered | 3* ?wooded p
 covering by people = 3* ?!dry thatch | 3* ?!dry tile | 3* slate | 2* flags | 2* ?wooded shingle | 4* ?dry earth | 1* ?dry tile | 1* glazed | 1* copper
 clay_hue by people = 0.02..0.09
 stone_pale by people = 0.1..0.7
-wash_hue by people = 0.02..0.16 | 0.5..0.65 | 0.95..1.0
-wash_strong by people = 0.05..0.45
+wash_hue by people = 6* 0.04..0.16 | 1* 0.5..0.65 | 1* 0.97..1.0
+wash_strong by people = 0.05..0.36
 wash_light by people = 0.62..0.92
 wood_hue by people = 0.04..0.1
 wood_strong by people = 0.25..0.6
-wood_light by people = 0.22..0.55
+wood_light by people = 0.34..0.62
 paint_hue by people = 0.0..1.0
 second_hue by people = 0.0..1.0
 paint_strong by people = 0.45..0.75
@@ -104,7 +104,7 @@ beds: { anywhere 3.2 0.4 1.3 garden_bed anywhere 3.2 0.4 1.3 garden_bed }
 farmyard_things: { in_middle 3 3 3 well maybe 0.7 anywhere 4 1.4 2 cart anywhere 1.8 1 1.2 heap { ?lived anywhere 0.6 1.8 0.6 someone } } | { in_corner 3 3 3 well anywhere 2.6 2 2.6 haystack anywhere 1.8 1 1.2 heap }
 haystack: anywhere 2.4 2 2.4 @straw up { ~ block, ~ grow -0.25 block, ~ grow -0.6 block }
 woodpile: anywhere 2 1 0.8 logs
-logs: @wood rows 0.36 bays 0.4 tone 0.7..1.2 grow -0.01 block
+logs: @wood rows 0.42 bays 0.45 tone 0.7..1.2 grow -0.01 block
 washing: anywhere 3.4 1.8 0.3 { @wood { ends 0.08 thin 0.08 block top 0.04 thin 0.04 soft block } trim 0.2 thin 0.02 bays 0.6 maybe 0.7 top 40..90% trim 0.05 { @cloth block } }
 pier: { @wood top 0.1 ranks 0.45 tone 0.85..1.1 block ranks 3 mirrored across { 0.22 deep { 0.22 up { 3 -, ~ - } , ~ - }, ~ - } posts_below }
 posts_below: ranks 3 across { 0.2 thin 0.2 out 0 -, ~ - }
@@ -360,7 +360,7 @@ doorstep: 3 - | 3 ?home { by_wall 1.4 0.5 0.4 bench by_wall 0.4 0.7 0.4 pot } | 
 
 # ---------------------------------------------------------------- indoors
 
-paving by building: 3 @wood tone 0.7..1 block | 2 @stone tone 0.7 block | 1 @soil block | 1 @earthenware tone 0.8 block
+paving by building: 3 @wood tone 1.1..1.5 block | 2 @stone tone 0.9 block | 1 @soil block | 1 @earthenware tone 1.1 block
 ceiling: maybe 0.85 bays 1.4..1.9 across { ~ -, 0.14 clear @wood tone 0.75 grip block, ~ - }
 rail by people: @wood up { ~ bays 0.8 across { ~ -, 0.05 grip block, ~ - }, 0.06 grip block } | @frame up { ~ bays 0.4 across { ~ -, 0.045 soft block, ~ - }, 0.06 grip block }
 hearth:
@@ -368,7 +368,9 @@ hearth:
   | 2 { up { 1 { across { 0.22 @brick block, ~ { deep { 0.12 @soot block, ~ - } fire }, 0.22 @brick block } }, 0.3 @brick block, ~ @brick deep { 75% block, ~ - } } }
 fire: wide 0.4 deep { ~ -, 0.3 up { 0.12 @soot soft block, 0.1 @ember wide 70% block }, ~ - }
 
-furnish:
+furnish: { fittings { ?lived { sconce maybe 0.5 sconce } | - } }
+sconce: by_wall 0.3 1.95 0.24 up { ~ -, 0.05 across { ~ -, 0.1 @metal soft block, ~ - }, 0.32 wide 0.15 lantern }
+fittings:
     ?upper ?hall - | 5 ?upper bed_room | 1 ?upper ?rich study | 1 ?upper loom_room
   | ?main ?home living_room | ?main ?smithy forge | ?main ?bakery bake_room | ?main ?tavern tap_room | ?main ?store store_room | ?main ?weaver loom_room | ?main ?books study | ?main ?hall assembly | ?main ?byre stalls_for_beasts
   | 3 ?back ?!hall store_room | 2 ?back ?!hall bed_room | 2 ?back ?home kitchen | 1 ?back ?hall store_room
@@ -401,8 +403,8 @@ bed by building:
     { @wood up { 0.12 corners 0.09 block, 0.22 block, ~ - } up { 0.34 -, 0.14 trim 0.04 { @linen block }, ~ - } up { 0.38 -, 0.13 deep { 0.55 deep { 0.1 -, ~ up { 60% -, ~ trim 0.12 { @linen block } } }, ~ @cloth block } , ~ - } @wood deep { 0.06 block, ~ - } }
   | { @frame up { 0.3 block, 0.14 trim 0.04 { @linen block }, 0.1 deep { 0.5 -, ~ @cloth block }, ~ - } corners 0.08 { @frame block } }
 chest: @wood { up { 75% block, ~ grow 0.02 block } high 74% bays 40% across { ~ -, 0.06 grow 0.015 @metal soft block, ~ - } }
-shelf by building: @wood { ends 0.05 block rows 0.45 { high 0.04 grip block up { 0.04 -, ~ shelf_goods } } } | @wood { corners 0.06 block rows 0.5 { high 0.05 grip block up { 0.05 -, ~ shelf_goods } } }
-shelf_goods: ?full trim 0.05 bays 0.16..0.24 maybe 0.85 wide 85% high 55..90% book | ?!full trim 0.05 bays 0.2..0.3 maybe 0.7 wide 70% high 30..80% @earthenware tone 0.6..1.3 soft block | ?last -
+shelf by building: @wood { ends 0.05 block rows 0.5 { high 0.04 grip block up { 0.04 -, ~ shelf_goods } } } | @wood { corners 0.06 block rows 0.5 { high 0.05 grip block up { 0.05 -, ~ shelf_goods } } }
+shelf_goods: ?full trim 0.05 bays 0.16..0.24 maybe 0.85 wide 85% high 55..90% book | ?!full trim 0.05 bays 0.28..0.4 maybe 0.7 wide 70% high 30..80% @earthenware tone 0.6..1.3 soft block | ?last -
 book: @cloth tone 0.4..1.3 block | @second tone 0.4..1.2 soft block | @straw tone 0.5..1.1 block | @paint tone 0.4 soft block
 lantern: up { 0.03 @metal soft block, ~ trim 0.02 { @lamp block }, 0.05 @metal soft block }
 hanging: by_wall 0.9..1.3 1.6 0.05 up { 0.5 -, ~ { @second soft block trim 0.12 out 0.01 @paint soft motif } }

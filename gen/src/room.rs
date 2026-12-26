@@ -32,8 +32,11 @@ impl Ground {
     fn spot(&self, k: usize) -> Spot { [self.r[0] + (k % self.nx) as f32 * self.step + self.step / 2., self.r[1] + (k / self.nx) as f32 * self.step + self.step / 2.] }
     fn cell(&self, p: Spot) -> usize { let f = |v: f32, n: usize| (v / self.step).clamp(0., n as f32 - 0.5) as usize; f(p[1] - self.r[1], self.nz) * self.nx + f(p[0] - self.r[0], self.nx) }
     /// Stands something here.
-    pub fn take(&mut self, r: Rect) { self.taken.push(r); for k in self.under(&r) { self.shut[k] = true; } }
-    fn under(&self, r: &Rect) -> Vec<usize> { (0..self.nx * self.nz).filter(|k| { let p = self.spot(*k); p[0] > r[0] - BODY && p[0] < r[2] + BODY && p[1] > r[1] - BODY && p[1] < r[3] + BODY }).collect() }
+    pub fn take(&mut self, r: Rect) {
+        let cells = |lo: f32, hi: f32, from: f32, n: usize| { let f = |v: f32| ((v - from) / self.step).clamp(0., n as f32) as usize; f(lo - BODY)..(f(hi + BODY) + 1).min(n) };
+        let (xs, zs) = (cells(r[0], r[2], self.r[0], self.nx), cells(r[1], r[3], self.r[1], self.nz)); self.taken.push(r);
+        for z in zs { for x in xs.clone() { let k = z * self.nx + x; let p = self.spot(k); if p[0] > r[0] - BODY && p[0] < r[2] + BODY && p[1] > r[1] - BODY && p[1] < r[3] + BODY { self.shut[k] = true; } } }
+    }
     /// The nearest open cell.
     fn near(&self, p: Spot) -> Option<usize> { let c = self.cell(p); if !self.shut[c] { return Some(c); } (0..self.shut.len()).filter(|k| !self.shut[*k]).map(|k| { let q = self.spot(k); ((q[0] - p[0]).hypot(q[1] - p[1]), k) }).filter(|q| q.0 < 0.75).min_by(|a, b| a.0.total_cmp(&b.0)).map(|q| q.1) }
     fn flood(&self, from: usize) -> Vec<u32> {

@@ -62,7 +62,7 @@ impl Kit {
             // another place in the same patch, if an opening is in the way of the first
             let spot = (0..4).find_map(|_| { let row = (mix(lo, hi, (py + self.g.f()) / ny) / ch).floor(); let k = (mix(u0, u1, (pu + self.g.f()) / nu) / cw).floor(); let (a, b) = ((k + 0.5 * (row.rem_euclid(2.))) * cw, (k + 1. + 0.5 * (row.rem_euclid(2.))) * cw); let (a, b) = (a.max(u0), b.min(u1)); let y = row * ch;
                 let bad = b - a < 0.12 || holes.iter().any(|h| b > h.u0 - 0.05 && a < h.u1 + 0.05 && y + ch > h.y0 - 0.1 && y < h.y1 + 0.35) || y + ch > wear(at((a + b) / 2., 0., 0.)[0], at((a + b) / 2., 0., 0.)[2]).min(y1); (!bad).then_some((a, b, y)) });
-            let Some((a, b, y)) = spot else { continue };
+            let Some((a, b, y)) = spot else { continue }; let (a, b) = if self.mat == PLASTER { let w = (b - a).min(self.g.r(0.3, 0.5)); let a = a + self.g.f() * (b - a - w); (a, a + w) } else { (a, b) }; // what shows through plaster is the end of a stone or a beam
             let o = if self.g.yes(0.6) { self.g.r(0.095, 0.15) } else { self.g.r(0.045, 0.09) }; let c = self.c; self.c = mul(c, self.g.r(0.86, 1.12)); if self.mat == PLASTER { self.mat = if s.frame { WOOD } else { RUBBLE }; } self.how(HAND).span(at(a + 0.012, y + 0.01, out * (t - 0.05)), at(b - 0.012, y + ch - 0.01, out * (t + o))); self.of(s.wall, c); }
     }
     #[allow(clippy::too_many_arguments)]
