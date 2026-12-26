@@ -78,7 +78,7 @@ function scalesLook(q) {
 /** As puzzle::sun and Shade::done. */
 const shadeTip = (q, d) => { const a = d / .66 * PI, y = .9 * sin(a); return [-cos(a) / y * q.high, -.45 / y * q.high]; };
 const shadeOn = (q, d) => { if (!(d >= .02 && d < .64)) return false; const t = shadeTip(q, d); return hypot(t[0] - q.spot[0], t[1] - q.spot[1]) < q.wide; };
-function shadeLook(q, s) { const d = (day % 1 + 1) % 1, m = q.n.sunmark[0]; m.rotation.y += dt * (q.done ? .5 : .05); if (!q.done && playing && hypot(me.x - s.x - q.foot[0], me.z - s.z - q.foot[1]) < 30 && shadeOn(q, d)) solve(q); }
+function shadeLook(q, s) { const d = wrapTo(day, 1), m = q.n.sunmark[0]; m.rotation.y += dt * (q.done ? .5 : .05); if (!q.done && playing && hypot(me.x - s.x - q.foot[0], me.z - s.z - q.foot[1]) < 30 && shadeOn(q, d)) solve(q); }
 
 const lockWork = { start: startLock, press: turnLock };
 /** What each kind of working does when a place is set up, when a hand is laid on it, and in every frame near it; what the hand does, in a word; and which of its parts the hand is on, as `PART` in label.js names them. */
@@ -89,7 +89,7 @@ const WORK = {
   push: { press: q => { Snd.puff(150, .3, .6, 1); solve(q); }, verb: 'push', part: 'slab' }, latch: { press: q => { Snd.puff(700, .2, .1, 4); solve(q, true); }, verb: 'lift', part: 'latch' },
   cairn: { press: q => { Snd.puff(300, .3, .5, 1); solve(q, true); }, verb: 'move', part: 'cairn' }, slab: { press: q => { Snd.puff(150, .3, .7, 1); solve(q, true); }, verb: 'push', part: 'lid' }, earth: { press: q => { Snd.puff(300, .25, .5); solve(q, true); }, verb: 'dig', part: 'heap' },
 };
-const verbWork = (q, i) => { const w = WORK[q.how]; return !w.verb || !w.always && settled(q) || q.how === 'scales' && settled(q) ? '' : q.how === 'scales' && q.set[i] ? 'lower' : w.verb; };
+const verbWork = (q, i) => { const w = WORK[q.how]; return !w.verb || !w.always && settled(q) ? '' : q.how === 'scales' && q.set[i] ? 'lower' : w.verb; };
 function workOn(s, k, i) { const q = s.secrets[k], w = WORK[q.how]; if (w.always || !settled(q)) w.press(q, i, s); }
 
 /** Sets up the secrets of a place that has just come. The first goes by the place's own key, so that old saves still know it. */

@@ -1,6 +1,6 @@
 // The time of day, the mood of the country, and the light they make.
 const pal = Array.from({ length: 13 }, () => new Color(.5, .5, .5)), feeling = every(.4); let moodNow = null;
-let day = .12; const angle = () => { const t = ((day % 1) + 1) % 1; return t < .66 ? t / .66 * PI : PI + (t - .66) / .34 * PI; }, sunY = () => U.uSun.value.y;
+let day = .12; const angle = () => { const t = wrapTo(day, 1); return t < .66 ? t / .66 * PI : PI + (t - .66) / .34 * PI; }, sunY = () => U.uSun.value.y;
 function readMood(now) { if (now) feeling.now(); if (!feeling()) return; const m = Gen.now.mood(me.x, me.z), first = !moodNow; m.pal.forEach((c, i) => { const p = pal[i], k = now || first ? 1 : .1; p.r = mix(p.r, c[0], k); p.g = mix(p.g, c[1], k); p.b = mix(p.b, c[2], k); }); if (!moodNow || moodNow.id !== m.id) { if (m.w > .6 || first || now) { moodNow = m; Snd.region(m.seed); } } else { moodNow.t = m.t; moodNow.m = m.m; } }
 const rgb = (r, g, b) => new Color(r, g, b), zen = rgb(), hor = rgb(), lit_ = rgb(), ca = rgb(), low = rgb(1, .4, .13), rose = rgb(.95, .42, .3); let shadeT = 0, lampDir = new Vector3(0, 1, 0);
 function light_() {

@@ -167,7 +167,7 @@ const MAP_V = /* glsl */`uniform sampler2D uPatchA,uPatchB; uniform vec4 uPatch;
 vec4 cellOf(vec2 p,out vec2 f){ vec2 q=(p-uPatch.xy)/uPatch.z; vec2 i=floor(q); f=q-i; return vec4(i,i+1.); }
 vec4 tri(sampler2D t,vec4 c,vec2 f){ ivec2 a=ivec2(c.xy); vec4 u=texelFetch(t,a+ivec2(1,0),0),v=texelFetch(t,a+ivec2(0,1),0);
   if(f.x+f.y<1.){ vec4 o=texelFetch(t,a,0); return o+f.x*(u-o)+f.y*(v-o); } vec4 o=texelFetch(t,a+1,0); return o+(1.-f.x)*(v-o)+(1.-f.y)*(u-o); }`;
-/** One ring of grass; `mow` in land.js says how much and how far. */
+/** One ring of grass; `mow` in stage.js says how much and how far. */
 function makeGrass(tall, wide) {
   const g = new THREE.InstancedBufferGeometry(), y = [0, .3, .62], w = [1, .86, .56], p = []; y.forEach((v, i) => p.push(-w[i], v, 0, w[i], v, 0)); p.push(0, 1, 0);
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Array(7).fill([0, 1, 0]).flat(), 3)); g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]);

@@ -7,7 +7,7 @@ use crate::people::*;
 #[derive(Clone, Copy)]
 pub struct Block { pub p: V3, pub h: V3, pub mat: usize, pub c: V3, pub glow: f32, pub axis: usize, pub ang: f32, pub solid: usize, /** which faces the sky cannot reach: 0 none, 1 all, 2 those toward +, 3 those toward - of its thin side; and 4 times the number of its name */ pub room: usize }
 impl Block { /** the number of its name */ pub fn name(&self) -> usize { self.room / 4 }
-    /// What it covers on the map; for one that is turned, a square as wide as its longer side, `loose` of it.
+    /// What it covers on the map; one that is turned is taken for a square, `loose` times as wide as its longer side.
     pub fn foot(&self, loose: f32) -> [f32; 4] { let h = if self.ang != 0. && self.axis == 0 { [self.h[0].max(self.h[2]) * loose; 2] } else { [self.h[0], self.h[2]] }; [self.p[0] - h[0], self.p[2] - h[1], self.p[0] + h[0], self.p[2] + h[1]] }
 }
 /// Solid all through; only to hands and feet, so it never catches a body; solid with nothing to hold; not solid.

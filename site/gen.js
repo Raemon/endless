@@ -29,7 +29,7 @@ const Gen = (() => {
       kinds: (i, j) => (g.kinds(i, j), { kinds: raw() }),
       site: (i, j) => {
         g.site(i, j); const json = JSON.parse(text()), mesh = floats(0), blocks = floats(1);
-        for (const h of json.hots) if (h.act === 'errand') { g.errand(h.i ?? i, h.j ?? j, h.sd ?? json.seed, h.turn || 0); h.e = JSON.parse(text()); }
+        for (const h of json.hots) if (h.act === 'errand') h.e = run.errand(h.i ?? i, h.j ?? j, h.sd ?? json.seed, h.turn || 0).errand;
         return { json, parts: json.parts.map(p => shape.creased(mesh.subarray(p.o * VERTEX.n, (p.o + p.c) * VERTEX.n))), blocks: shape.squares(blocks, 24, [json.x, json.y, json.z]), panes: shape.panes(blocks) };
       },
       errand: (i, j, seed, turn) => (g.errand(i, j, seed, turn), { errand: JSON.parse(text()) }),
@@ -61,7 +61,7 @@ const Gen = (() => {
       const url = URL.createObjectURL(new Blob([body], { type: 'text/javascript' }));
       crew = Array.from({ length: Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)) }, () => { const w = new Worker(url); w.load = 0; w.onmessage = e => { w.load--; waiting.get(e.data.id)?.(e.data.r); waiting.delete(e.data.id); }; return w; });
       await Promise.race([Promise.all(crew.map(w => send(w, 'init', [seed, laws], bytes))), new Promise((_, no) => { crew.forEach(w => { w.onerror = no; }); setTimeout(no, 12000); })]);
-    } catch { crew = []; waiting.clear(); }
+    } catch { crew.forEach(w => w.terminate()); crew = []; waiting.clear(); }
   };
   const send = (w, op, args, b) => new Promise(ok => { const id = next++; w.load++; waiting.set(id, ok); w.postMessage({ id, op, args, bytes: b }); });
   api.ask = (op, ...args) => crew.length ? send(crew.reduce((a, b) => b.load < a.load ? b : a), op, args) : new Promise(ok => setTimeout(() => ok(local[op](...args))));

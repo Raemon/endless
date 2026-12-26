@@ -1,4 +1,4 @@
-//! Every number and list that the page has to know as well. build.sh writes them into site/generator.js as `SHARED`, so there is one copy of each, here or where it is named.
+//! The numbers and lists that the page has to know as well. build.sh writes them into site/generator.js as `SHARED`, so there is one copy of each, here or where it is named.
 use crate::{crags, flora, laws, people, sites, tex, tools, world};
 
 /// What each number of a record is, in order. The page gets the place of each by its name, and `n`, how many there are.

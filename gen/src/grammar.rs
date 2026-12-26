@@ -269,7 +269,7 @@ struct Leaning { seed: u32, weights: Rc<Vec<f32>>, ranges: Rc<Vec<(f32, f32)>> }
 
 impl Custom {
     pub fn new(g: &'static Grammar) -> Custom { Custom { g, levels: vec![], tags: 0 } }
-    /// Of a people in one place: `who` is their number among the peoples of the world.
+    /// Of a people in one place: `who` is 1 and up for the peoples of the world, 99 for the Makers.
     pub fn of(world: u32, who: i32, place: u32) -> Custom { Custom::new(self::world()).bent(hash(world, 0, 7, 504)).bent(hash(world, who, 7, 504)).bent(place) }
     /// This leaning, bent once more by the next level down.
     pub fn bent(&self, seed: u32) -> Custom {

@@ -32,7 +32,7 @@ function tick(d) {
   seeOut(); if (held) { held.visible = !bird && limb.mode === 'loco'; if (pulse && inHand() === SLOW) held.rotation.z += dt * 4; } holdParcel(); grips();
   if (playing) { places(); look(); if (saving()) save(); }
 }
-/** Puts the eye where the climber's is, or behind the glider. */
+/** Puts the eye where the climber's is; or flies the glider, and puts it behind that. */
 function seeOut() {
   const st = calm ? 0 : 1, C = body.view.camera; let cx = C.position.x - org.x, cy = C.position.y - me.low, czz = C.position.z - org.z, yaw = C.rotation.y;
   if (bird) { const b = bird; b.t += dt; b.yaw = me.yaw; const gh = max(farH(b.x, b.z), waterH(b.x, b.z)); b.y = mix(b.y, max(gh + 26, me.y + 16), dt * .9); b.x += -sin(b.yaw) * 30 * dt; b.z += -cos(b.yaw) * 30 * dt; shift(b.m, b.x, b.z); b.m.position.y = b.y; b.m.rotation.y = b.yaw + PI; const k = b.t > 13 ? smooth(14.2, 13, b.t) : smooth(0, 1.6, b.t); cx = mix(cx, b.x - org.x + sin(b.yaw) * 3.4, k); czz = mix(czz, b.z - org.z + cos(b.yaw) * 3.4, k); cy = mix(cy, b.y + 1.1, k); if (b.t > 14.2 && b.t < 90 || b.t > 100.2) { drop(b.m); bird = null; } else if (b.t >= 99 && b.t < 99.2 && !b.back) { b.back = 1; b.t = 13; } }

@@ -63,8 +63,8 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `rocks.rs`, `tools.rs` | loose stones; the Makers' tools, and parcels |
 | `words.rs` | names, and where errands go |
 | `tex.rs`, `mesh.rs`, `noise.rs` | close-up materials, mesh building, noise and chance |
-| `shared.rs` | every number and list the page must know too |
-| `lib.rs` | the functions the page calls, and most of the tests |
+| `shared.rs` | numbers and lists the page must know too |
+| `lib.rs` | the functions the page calls, and tests of the land; `gen/tests/` has those of buildings and places |
 
 | Page (`site/`) | |
 | --- | --- |

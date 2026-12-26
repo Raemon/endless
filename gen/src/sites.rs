@@ -151,5 +151,5 @@ pub fn build_known(w: &mut World, i: i32, j: i32, out: &mut Vec<f32>, blocks: &m
 }
 
 /// Blocks as the page takes them, twelve floats each: middle xyz, turn; half sizes xyz, material and more as PACK says; colour, glow.
-/// The names are in the JSON as `pieces`. The biggest blocks come first, so that far away the rest can be left out. Unpacked by `kindOf` in site/shape.js and `block()` in site/look.js.
+/// The names are in the JSON as `pieces`. The biggest blocks come first, so that far away the rest can be left out. Unpacked by `unpack` in site/shape.js and `block()` in site/look.js.
 pub fn pack(v: &mut [Block], out: &mut Vec<f32>) { v.sort_by(|a, b| { let k = |q: &Block| { let mut h = q.h; h.sort_by(|x, y| y.total_cmp(x)); h[0] * h[1] }; k(b).total_cmp(&k(a)) }); for q in v.iter() { out.extend_from_slice(&[q.p[0], q.p[1], q.p[2], q.ang, q.h[0], q.h[1], q.h[2], (q.mat + PACK[0] * q.axis + PACK[1] * q.solid + PACK[2] * q.room) as f32, q.c[0], q.c[1], q.c[2], q.glow]); } }

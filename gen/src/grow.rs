@@ -57,7 +57,7 @@ impl Space {
         let o = match q { 0 => [x0, y, z0], 1 => [x0, y, z1], 2 => [x1, y, z1], _ => [x1, y, z0] };
         Space { o, q, w, h, d }
     }
-    /// A square on the ground about a spot, `r` to either side.
+    /// Over a square about a spot, `r` to either side, from height `y`.
     pub fn on(x: f32, z: f32, r: f32, y: f32, h: f32, q: usize) -> Space { Space::over([x - r, z - r, x + r, z + r], y, h, q) }
     /// How far round it is turned.
     pub fn angle(&self) -> f32 { self.q as f32 * PI / 2. }

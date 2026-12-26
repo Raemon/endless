@@ -109,7 +109,7 @@ fn live(world: u32, laws: &Laws, seed: u32, home: bool, trade: Trade, l: &Lie, r
 }
 
 pub const STONE: usize = 1; pub const BRICK: usize = 2; pub const PLASTER: usize = 3; pub const WOOD: usize = 4; pub const TILE: usize = 5; pub const THATCH: usize = 6; pub const METAL: usize = 7; pub const CLOTH: usize = 8; pub const GLASS: usize = 9; pub const SOIL: usize = 10; pub const RUBBLE: usize = 11; pub const MAKER: usize = 12; pub const CARVED: usize = 13;
-/// What each is called, by its number. There is no 0: it was the rock of the hills, which is no longer made of blocks.
+/// What each is called, by its number. There is no 0.
 pub const MATTER: [&str; 14] = ["", "stone", "brick", "plaster", "wood", "tile", "thatch", "metal", "cloth", "glass", "earth", "rubble", "maker stone", "cut stone"];
 
 /// A people as they build in one town.

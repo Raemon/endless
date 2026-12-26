@@ -60,7 +60,7 @@ M.leafShadow = new THREE.ShaderMaterial({ side: 2, uniforms: U, vertexShader: `$
 function leafGeom(q) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(q.pos, 3)); [['normal', q.nor, 4], ['uv', q.uv, 2], ['aC', q.leaf, 4], ['aD', q.other, 4], ['aP', q.limb, 4]].forEach(([n, a, c]) => g.setAttribute(n, new THREE.BufferAttribute(a, c, true))); g.setIndex(new THREE.BufferAttribute(q.idx, 1)); g.boundingBox = new THREE.Box3(new Vector3(...q.lo), new Vector3(...q.hi)); g.boundingSphere = ballOf(q.ball); g.userData.few = q.few; return g; }
 /** What share of a plant's leaves is made, by the setting for trees. Fewer are larger, so each plant keeps its shape. */
 const leafShare = () => Q.trees < 1 ? .3 : Q.trees < 1.25 ? .64 : 1;
-/** In all but the closest shadow map, half the leaves do; at the lowest setting, in none. */
+/** Only half the leaves throw shadows, but for the closest shadow map; at the lowest setting, in that one too. */
 const thinShadow = (im, few) => { im.onBeforeShadow = (r, o, c, eye, g) => { if (few && (Q.shadow < 1 || eye.right > span[0])) g.setDrawRange(0, few); }; im.onAfterShadow = (r, o, c, eye, g) => { g.setDrawRange(0, Infinity); }; };
 
 /* ---- Far trees are photographs of the near ones, turned to face you. Every picture is a layer of one album, so that trees of every kind can be drawn at once:
