@@ -10,11 +10,12 @@ function isReady() {
 }
 /** Sets them down where nothing is yet, and waits until there is something to stand on and see. */
 async function arrive(x, y, z) {
-  place(x, y, z); rebase(x, z); readMood(true); for (let i = 0; i < 700 && !isReady(); i++) { stream(true); Rocks.stream(true); patch(); siting.now(); siteStream(); await wait(25); } survey(); settle(true);
+  place(x, y, z); rebase(x, z); readMood(true); for (let i = 0; i < 700 && !isReady(); i++) { stream(true); Rocks.stream(true); patch(); siting.now(); siteStream(); await wait(25); } survey(); settle(true); layAgain();
 }
 /** To somewhere pleasant near a spot; or, coming back from a fall, to that very spot. */
+const fadeToSky = () => fade(true, '#' + U.uSkyH.value.clone().convertLinearToSRGB().getHexString());
 async function travel(x, z, back) {
-  if (travelling) return; travelling = true; if (!back) { fade(true, '#' + U.uSkyH.value.clone().convertLinearToSRGB().getHexString()); Snd.puff(300, .25, 1.2, 1, 2400); }
+  if (travelling) return; travelling = true; if (!back) { fadeToSky(); Snd.puff(300, .25, 1.2, 1, 2400); }
   const [q] = await Promise.all([Gen.ask('landing', x, z, back ? 0 : 60), wait(480)]); leave(); me.ride = null; me.sit = 0; await arrive(q.x, q.y + .1, q.z); fade(false); travelling = false; if (!back) Snd.chord(-3);
 }
 
@@ -27,8 +28,8 @@ function tick(d) {
   if (paused) { hold(); return; }
   dt = d; time += dt; U.uTime.value = time % 3600; catchUp();
   if (playing && !bird && !travelling) stride(); else if (!travelling) body.advance(IDLE, dt, cam.aspect, true); settle(); lampLight(); if (abs(me.x - org.x) > 1500 || abs(me.z - org.z) > 1500) rebase(me.x, me.z, true);
-  stream(); Rocks.stream(); patch(); siteStream(); gatherTrunks(); U.uMe.value.set(me.x - org.x, me.y, me.z - org.z); readMood(); cam.getWorldDirection(dir); light_(); weather(); if (playing) { animals(); stones(); errands(); } birds();
-  passing(); ripple(); quake = max(0, quake - dt * 1.2); me.low = mix(me.low || 0, me.sit ? .75 : 0, 1 - exp(-dt * 5)); if (me.sit) me.sit = min(1, me.sit + dt * .8);
+  stream(); Rocks.stream(); patch(); siteStream(); gatherTrunks(); U.uMe.value.set(me.x - org.x, me.y, me.z - org.z); readMood(); cam.getWorldDirection(dir); light_(); weather(); brood(); haunted(); if (playing) { animals(); stones(); errands(); } birds();
+  passing(); ripple(); seeFriends(); quake = max(0, quake - dt * 1.2); me.low = mix(me.low || 0, me.sit ? .75 : 0, 1 - exp(-dt * 5)); if (me.sit) me.sit = min(1, me.sit + dt * .8);
   seeOut(); if (held) { held.visible = !bird && limb.mode === 'loco'; if (pulse && inHand() === SLOW) held.rotation.z += dt * 4; } holdParcel(); grips();
   if (playing) { places(); look(); if (saving()) save(); }
 }
@@ -43,7 +44,7 @@ function seeOut() {
   cam.updateMatrixWorld();
 }
 /** While time stands still nothing moves, but what a change of settings calls for is fetched and lit. */
-function hold() { dt = 0; stream(true); patch(); siteStream(); settle(true); light_(); }
+function hold() { dt = 0; stream(true); patch(); siteStream(); settle(true); light_(); brood(); }
 let awake = 0; const isLoading = () => want.length || inflight || patchBusy || patchAt?.n !== PN; // a paused picture is drawn again only while something about it may be changing
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (document.hidden || !moodNow) return; if (paused) { if (isLoading() || due.size) awake = max(awake, now + 1500); if (now > awake) return; }
@@ -56,6 +57,8 @@ function rehearse() {
   const g = new THREE.Group(), box = new THREE.BoxGeometry(.01, .01, .01), n = box.attributes.position.count, add = (m, s = box) => { const o = m.isMaterial ? new THREE.Mesh(s, m) : m; o.frustumCulled = false; o.castShadow = o.receiveShadow = true; g.add(o); return o; };
   box.setAttribute('color3', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); box.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(n), 1)); box.setAttribute('aC', new THREE.BufferAttribute(new Float32Array(n * 4), 4)); box.setAttribute('aD', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
   [M.thing, M.wall, waterMat, beamStuff, beamMat(0, 0), new THREE.MeshBasicMaterial({ transparent: true, side: 2 })].forEach(m => add(m)); add(new THREE.InstancedMesh(box, M.bird, 1)); add(new THREE.InstancedMesh(box, M.hide, 1)); add(new THREE.InstancedMesh(box, M.leaf, 1)).customDepthMaterial = M.leafShadow; add(plume(1, .01, 0)).tick(.01, 0, .02);
+  if (hasCompany) { const { active, material } = body.figure.climbers; for (const { geometry } of active.meshes) { geometry.userData.shared = true; add(material, geometry); } } // others' heads: one's own is never drawn
+  if (wood) { add(new THREE.InstancedMesh(box, M.growth, 1)); box.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(n * 4), 4)); box.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(n * 4).fill(.25), 4)); add(incarnate({ geo: box, bones: [{ p: -1, at: [0, 0, 0] }] })); }
   add(blockMesh({ a: new Float32Array(12), lo: [0, 0, 0], hi: [0, 0, 0], all: 1 }).mesh); g.position.copy(cam.position); g.position.y -= 2; scene.add(g);
   const shown = [body.body, ...skins, ...gripMarks].map(o => [o, o.visible, o.layers.mask]); shown.forEach(([o]) => { o.visible = true; o.layers.mask |= SEEN; }); lamps.forEach(l => { l.shadow.needsUpdate = true; }); Air.o.children.forEach(o => { o.visible = true; }); draw(true);
   shown.forEach(([o, v, m]) => { o.visible = v; o.layers.mask = m; }); drop(g);
@@ -70,4 +73,4 @@ async function darkroom() {
 }
 
 /** For the tests, and for looking about from the console. */
-window.walk = { me, sites, tick, draw, travel, place, rehearse, frame, Q, KNOBS, choosePreset, bag, body, limb, ground, settle, press, act, take, rest, shadeTip, U, W, R, scene, cam, lamps, nodes, beasts, herds, boulders, fires, flocks: () => flocks, roost, dead, lightning, fire, doing, solve, get time() { return time; }, get paused() { return paused; }, get playing() { return playing; }, get day() { return day; }, set day(v) { day = v; }, get hot() { return hot; }, get job() { return job; }, get person() { return person; }, stream: now => { stream(now); Rocks.stream(now); }, rocks: Rocks, want: () => want.length + Rocks.left(), away: () => travelling || !!dying };
+window.walk = { friends, works, laid, opened, joinOthers, tell, get live() { return live; }, get myId() { return myId; }, me, sites, tick, draw, travel, place, rehearse, frame, Q, KNOBS, choosePreset, bag, body, limb, ground, settle, press, act, take, rest, shadeTip, U, W, R, scene, cam, lamps, nodes, beasts, herds, boulders, fires, flocks: () => flocks, roost, dead, lightning, fire, doing, solve, get time() { return time; }, get paused() { return paused; }, get playing() { return playing; }, get day() { return day; }, set day(v) { day = v; }, get hot() { return hot; }, get job() { return job; }, get person() { return person; }, get wood() { return wood; }, fiends, spawn, darkAt, gloomAt, rotAt, woodIn, nightAt, reachOf, lampAt, growths, stream: now => { stream(now); Rocks.stream(now); }, rocks: Rocks, want: () => want.length + Rocks.left(), away: () => travelling || !!dying };

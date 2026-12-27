@@ -40,7 +40,7 @@ function heard(e) {
 /* ---- The end of a long fall ---- */
 async function fallen() {
   dying = 1; Snd.puff(90, .6, .5, .7); quake = 1; await until(.5); fade(true, '#0a0807', 1.6); await until(1.9);
-  job = null; aiming.now(); day += .22; await travel(rest.x, rest.z, true); dying = 0; pips();
+  job = null; aiming.now(); if (!live) day += .22; await travel(rest.x, rest.z, true); dying = 0; pips();
 }
 
 /** Where a free hand would take hold: a thin strip folded over the very edge, as it is drawn. And how long the hands have left. */

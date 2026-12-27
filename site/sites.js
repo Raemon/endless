@@ -45,7 +45,7 @@ async function loadSite(i, j, k) {
   s.lights = []; const L = (x, y, z, c, r, k) => s.lights.push([s.x + x, s.y + y, s.z + z, c, r, k]); for (const [x, y, z, ...c] of r.panes) L(x, y + .15, z, c, 8, 1.5); for (const m of s.named.flame || []) L(m.position.x, m.position.y + .7, m.position.z, [1, .42, .12], 13, 3.4); if (s.maker) L(0, 3, 0, s.maker, 12, 1.1);
   startSecrets(s); if (s.lamps) { const [k, ...at] = s.lamps, q = s.secrets[k]; q.lights = at.map(([x, y, z]) => { const l = [s.x + x, s.y + y, s.z + z, [1, .7, .36], 9, 1.8]; l.off = !q.done; s.lights.push(l); return l; }); }
   s.people = []; for (const [x, z, ry, sd, y = 0] of s.folk) somebody(s.i, s.j, sd).then(g => { if (!s.grp) return; const m = new THREE.Mesh(g, M.thing); castsIn(m, 0, 1).castShadow = m.receiveShadow = true; m.position.set(x, y, z); m.rotation.y = ry; grp.add(m); s.people.push({ m, ry }); });
-  setup(s); if (s.sent) s.named.parcel?.forEach(m => { m.visible = false; });
+  setup(s); if (s.sent) sentOff(s);
 }
 function killSite(s) { if (!s.grp) return; for (const b of s.blocks) { soften(b); b.geo.forEach(letGo); } if (s.stone) ground.take(s.stone); for (const q of s.secrets) firm(s, q, false); s.stone = s.blocks = null; drop(s.grp); s.grp = null; }
 function setup(s) {

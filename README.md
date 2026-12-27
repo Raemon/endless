@@ -18,7 +18,7 @@ No build is needed; `site/` is a static page.
 python3 -m http.server -d site 8000
 ```
 
-Then open http://localhost:8000. It needs WebGL 2. The address holds the world: `#w12345` is a seed, and `#w12345.r90.x80` is the same seed with relief at 90% and strangeness at 80%. The letters are `r` relief, `c` cliffs, `h` warmth, `m` rain, `s` sea, `p` people, `a` age, `x` strangeness; the sliders on the title page set them.
+Then open http://localhost:8000. It needs WebGL 2. The address holds the world: `#w12345` is a seed, and `#w12345.r90.x80` is the same seed with relief at 90% and strangeness at 80%. The letters are `r` relief, `c` cliffs, `h` warmth, `m` rain, `s` sea, `p` people, `a` age, `x` strangeness; the sliders on the title page set them. `.n1` at the end makes it a haunted world, as does the Horror button.
 
 | Key | Does |
 | --- | --- |
@@ -37,7 +37,36 @@ You start able to carry one thing. Belts, satchels and packs are out there. If a
 
 There are on-screen controls for touch.
 
+**Horror** is another way to play any world. You start on a coast, with a wood a short walk inland. The further in, and the more days go by, the worse it is, and it creeps outward. Things come out of the dark, by night or under the thickest trees, and hunt. They will not go into light: daylight, a clearing, a lamp, a fire. If one catches you, you come back at the last place you rested.
+
 Nothing in the world explains itself in words. The small line in the bottom left says what the middle of the view rests on, how far off it is and what the place is called, and what E would do to it. Dots in the bottom right are what you have room for: filled, in hand (yellow), a parcel (square), with an arrow towards whoever is waiting for it.
+
+## Walk together
+
+Whoever opens the same address walks in the same world, up to twelve at once, when the page is served by `server/` and not as plain files. "Invite" gives you the address to send.
+
+```sh
+npm ci --prefix server
+```
+
+```sh
+npm start --prefix server
+```
+
+Then open http://localhost:8000 in two windows.
+
+Shared are the time of day, the weather, animals, horrors, lightning, what has been opened or taken, how far a puzzle has been turned, and tools on the ground. Your bag, your errand and where you last rested are your own. Loose boulders, birds and the glider are not shared. Time goes at the mean of what the walkers ask for, so sitting hurries it fully only when all sit. Pausing stops only you.
+
+What you opened in a world on your own is open for whoever you then walk there with.
+
+### On Render
+
+`render.yaml` describes the one web service it takes: in the dashboard choose New, Blueprint, and this repository. After that each push to `main` that passes its checks is deployed.
+
+- Never more than one instance: what a world's walkers share is in its memory. If that is lost, their own saves put it back together.
+- Free services sleep after 15 minutes with nobody there, and take about a minute to wake.
+- Render allows a free workspace only so much outgoing traffic in a month, 5 GB when this was written. Four people close together use up to 50 KB a second, and a first visit about 1 MB.
+- It serves the `site/generator.js` and `site/climber.js` that are committed, so commit them after `./build.sh`.
 
 ## How it fits together
 
@@ -60,6 +89,7 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `habit.rs` | how a world, a region, a species and one plant or person each bend what they are made by |
 | `flora.rs`, `shoot.rs`, `spray.rs` | which plants grow where, how one grows, how its leaves and flowers are drawn |
 | `fauna.rs`, `creatures.rs` | animals; people and birds |
+| `haunt.rs`, `horrors.rs` | in a haunted world: the coast one starts on, the wood and how far it has come; what walks there and what grows there |
 | `rocks.rs`, `tools.rs` | loose stones; the Makers' tools, and parcels |
 | `words.rs` | names, and where errands go |
 | `tex.rs`, `mesh.rs`, `noise.rs` | close-up materials, mesh building, noise and chance |
@@ -82,14 +112,22 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `herd.js` | drawing animals, each with its own build and coat |
 | `life.js` | weather, animals, birds, fire, rolling stones |
 | `day.js` | time of day, the mood of the country, light |
+| `haunt.js`, `fiends.js` | in a haunted world: how dark and how corrupted a spot is, how that looks, and the wood's creeping; what comes out of the dark, and how it hunts |
 | `bag.js` | carrying, wearing and using tools; errands |
 | `walk.js` | the body: walking, climbing, falling |
 | `puzzles.js` | acting out the puzzles, and what they open |
 | `use.js` | what can be used, and what using it does |
 | `label.js` | the line in the corner: what the view rests on |
+| `link.js` | the line to the server, if there is one |
+| `postures.js` | how a body stands, as bytes |
+| `friends.js` | the others, drawn, and the arrows to them |
+| `company.js` | what walkers in one world share: things opened, time, weather |
+| `minding.js`, `herds.js`, `hordes.js` | who minds what lives there, and tells the others; animals; horrors |
 | `pause.js`, `input.js` | pausing, and the pane of settings; keys, mouse and fingers |
 | `game.js` | what happens in each frame, in order; coming to a place |
 | `worlds.js` | rolling a world, the address, saving |
+
+`server/` serves the page and joins those in the same world: `rooms.js` is what they share, `index.js` the connections, `pages.js` the page.
 
 `climber/` is the body, hands and movement, brought over from Raemon/climbing and funwalking; its README says what is whose.
 
@@ -144,8 +182,10 @@ These check, among other things, that every puzzle can be solved and none can be
 The scripts in `tests/` play the game in headless Chrome and print what happened. `puzzles.py` takes the kinds of puzzle to do, so it can be run in parts side by side. They need Python with `playwright` and `pillow`, and a Chromium from `playwright install chromium`.
 
 ```sh
-cd tests && python3 names.py && python3 smoke.py && python3 puzzles.py && python3 indoors.py && python3 hands.py && python3 climb.py && python3 leap.py && python3 memory.py && python3 grab.py && python3 bounce.py && python3 chains.py && python3 saving.py && python3 pause.py && python3 label.py
+cd tests && python3 names.py && python3 smoke.py && python3 puzzles.py && python3 indoors.py && python3 hands.py && python3 climb.py && python3 leap.py && python3 memory.py && python3 grab.py && python3 bounce.py && python3 chains.py && python3 saving.py && python3 pause.py && python3 label.py && python3 horror.py
 ```
+
+`company.py` puts two people in one world through the real server, and takes `people`, `world` or `horror` to do a part of it (first `npm ci --prefix server`). `npm test --prefix server` tests the server alone.
 
 `python3 frames.py` measures instead: how long each frame keeps the page's thread busy, and what the slowest were doing.
 

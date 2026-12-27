@@ -26,13 +26,13 @@ button.small{min-height:36px;font-size:15px;padding:0 16px}#title .row{margin-bo
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 button{font:700 18px/1 Alegreya,Georgia,serif;min-height:48px;padding:0 24px;border:0;border-radius:999px;background:var(--sun);color:var(--deep);cursor:pointer}
 button.alt{background:#fffaf026;color:var(--ink);backdrop-filter:blur(6px)}
-button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{opacity:.75;cursor:progress}
+#dread[aria-pressed=true]{background:#6a141a}button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{opacity:.75;cursor:progress}
 </style>
 <main id="title">
   <h1>The long way round</h1>
   <section id="world" aria-label="This world"><h2 id="wname">&nbsp;</h2>
     <details><summary>Laws</summary><div id="laws"></div><button id="loose" class="alt small">Random</button></details></section>
-  <div class="row"><button id="go" disabled>Loading</button><button id="new" class="alt">New world</button></div>
+  <div class="row"><button id="go" disabled>Loading</button><button id="new" class="alt">New world</button><button id="dread" class="alt" aria-pressed="false">Horror</button><button class="alt invite" hidden>Invite</button><button id="join" class="alt" hidden>Join</button></div>
   <dl class="keys mouse"><div><dt>W A S D</dt><dd>move</dd></div><div><dt>Shift</dt><dd>run</dd></div><div><dt>Space</dt><dd>jump</dd></div><div><dt>Ctrl</dt><dd>crouch</dd></div><div><dt>Clicks</dt><dd>hands</dd></div><div><dt>Ctrl</dt><dd>on a wall, let go</dd></div><div><dt>E</dt><dd>use</dd></div><div><dt>Q</dt><dd>tool</dd></div><div><dt>R</dt><dd>next tool</dd></div><div><dt>Z</dt><dd>sit</dd></div><div><dt>V</dt><dd>view</dd></div><div><dt>M</dt><dd>mute</dd></div><div><dt>Esc</dt><dd>pause</dd></div></dl>
   <dl class="keys thumbs"><div><dt>Left thumb</dt><dd>move</dd></div><div><dt>Right thumb</dt><dd>look</dd></div><div><dt>Tap</dt><dd>use, hold</dd></div></dl>
 </main>
@@ -46,7 +46,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{o
 #meter{position:fixed;left:max(14px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));pointer-events:none}
 #held{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px;filter:drop-shadow(0 0 2px #0b1226b0)}
 #pips{display:flex;gap:6px}#pips i{width:9px;height:9px;border:1.5px solid #fffaf0b0;border-radius:50%}#pips .full{background:#fffaf0b0}#pips .hand{background:var(--sun);border-color:var(--sun)}#pips .parcel{background:#d59a5c;border-color:#d59a5c;border-radius:1px}
-#aim{width:18px;height:18px;fill:var(--sun)}#aim[hidden]{display:none}
+#held svg{flex:none;width:18px;height:18px;overflow:visible;fill:currentColor;stroke:#0b1226;stroke-width:1.5;paint-order:stroke}#aim{color:var(--sun)}#folk{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;max-width:122px}#held .away{fill:#0b122680;stroke:currentColor}#held #cut{fill:none;stroke:#fffaf0b0;stroke-linecap:round}
 #fade{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .45s}
 #pads{display:none}
 .touch #pads{display:block}#pads button[hidden]{display:none}#pads button{position:absolute;width:62px;height:62px;padding:0;font-size:15px;background:#1b233866;color:var(--ink);pointer-events:auto;touch-action:none}
@@ -57,7 +57,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{o
 <div id="hud">
   <div id="dot"></div><div id="grip"><i></i></div>
   <div id="label"><span></span><span></span><b></b></div>
-  <div id="held"><svg id="aim" viewBox="0 0 18 18" hidden><path d="M9 1 15 16 9 12.5 3 16Z"/></svg><div id="pips"></div></div>
+  <div id="held"><svg id="cut" viewBox="0 0 18 18" role="img" aria-label="Alone" hidden><path d="M7 11 5 13a2.8 2.8 0 0 1-4-4l3-3M11 7l2-2a2.8 2.8 0 0 1 4 4l-3 3M3 2l12 14"/></svg><div id="folk" role="img"></div><template id="arrow"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 0 12.5 5h-7Z"/><circle cx="9" cy="11.5" r="4.5"/></svg></template><svg id="aim" viewBox="0 0 18 18" role="img" aria-label="Errand" hidden><path d="M9 1 15 16 9 12.5 3 16Z"/></svg><div id="pips"></div></div>
   <div id="pads"><div id="stick"><i></i></div>
     <button id="pj" style="right:18px;bottom:96px">Jump</button><button id="pe" style="right:92px;bottom:56px">Use</button><button id="pd" style="right:18px;bottom:24px">Crouch</button><button id="pc" style="right:92px;bottom:128px">Sit</button>
     <button id="pq" style="left:18px;bottom:24px">Tool</button><button id="pr" style="left:90px;bottom:24px">Next</button>
@@ -67,7 +67,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{o
 
 <style>
 #pane{position:fixed;inset:0 0 0 auto;width:min(400px,100%);display:flex;flex-direction:column;background:#141c33d9;backdrop-filter:blur(10px);transition:opacity .15s;font-size:16px}#pane.off{opacity:0;pointer-events:none;visibility:hidden}
-#pane header,#pane footer{padding:18px max(22px,env(safe-area-inset-right)) 14px 22px;flex:none}#pane header{padding-top:max(20px,env(safe-area-inset-top))}#pane footer{padding-bottom:max(18px,env(safe-area-inset-bottom))}#pane button{width:100%}
+#pane header,#pane footer{padding:18px max(22px,env(safe-area-inset-right)) 14px 22px;flex:none}#pane header{padding-top:max(20px,env(safe-area-inset-top))}#pane footer{padding-bottom:max(18px,env(safe-area-inset-bottom))}#pane button{width:100%}#pane footer{display:grid;gap:8px}[hidden]{display:none!important}
 #rows{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px max(22px,env(safe-area-inset-right)) 8px 22px;scrollbar-width:thin;scrollbar-color:#fffaf040 #0000;mask:linear-gradient(#0000,#000 10px calc(100% - 22px),#0000)}
 #pane h3{margin:20px 0 10px;font-size:20px;line-height:1.1}
 #pane label{display:grid;grid-template-columns:8.6em 1fr 3.6em;gap:12px;align-items:center;min-height:34px}#pane output{text-align:right;font-variant-numeric:lining-nums tabular-nums;color:#fffaf0c4;white-space:nowrap}
@@ -81,7 +81,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{o
 <section id="pane" class="off" aria-label="Paused" inert>
   <header><button id="resume">Resume</button></header>
   <div id="rows"><div id="basics"></div><h3>Graphics</h3><div id="presets"></div><div id="knobs"></div></div>
-  <footer><button id="leave" class="alt">Title page</button></footer>
+  <footer><button class="alt invite" hidden>Invite</button><button id="leave" class="alt">Title page</button></footer>
 </section>
 <script src="three.min.js"></script>
 <script src="climber.js"></script>
@@ -93,16 +93,25 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{o
 <script src="green.js"></script>
 <script src="sound.js"></script>
 <script src="stage.js"></script>
+<script src="link.js"></script>
 <script src="land.js"></script>
 <script src="sites.js"></script>
 <script src="rock.js"></script>
 <script src="herd.js"></script>
 <script src="life.js"></script>
 <script src="day.js"></script>
+<script src="haunt.js"></script>
 <script src="bag.js"></script>
 <script src="walk.js"></script>
 <script src="puzzles.js"></script>
+<script src="fiends.js"></script>
 <script src="use.js"></script>
+<script src="postures.js"></script>
+<script src="friends.js"></script>
+<script src="company.js"></script>
+<script src="minding.js"></script>
+<script src="herds.js"></script>
+<script src="hordes.js"></script>
 <script src="label.js"></script>
 <script src="pause.js"></script>
 <script src="input.js"></script>

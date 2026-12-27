@@ -76,6 +76,14 @@ Questions asked while building, and what was decided. If you disagree with an an
 
 **How much memory does it take?** In a steep world at Auto, the page's process holds about 530 MB on a phone and 630 on a desktop, of which each worker's generator has 30 to 75, and the graphics card another 420 and 640. The largest single thing is the album of far trees, 157 MB at every setting. `tests/memory.py` and `tests/climb.py` hold the page's process under a gigabyte.
 
+**How do several people walk in one world?** The generator already gives everybody the same country from the same address, so only what people do to it is sent. The address is the room. The server keeps some keys, some numbers and the time, and passes on the rest unread; it knows no rules of the game. (`server/rooms.js`, `company.js`)
+
+**What if the server forgets?** It keeps everything in memory, and a free one sleeps. But each walker's save has the keys of all they have heard of, and on meeting they tell those the server did not name. That is why what is opened can never be shut again, and why the state of a puzzle is sent whole and not turn by turn. If two turn it at once, the last to reach the server is right for both.
+
+**How does one see somebody else climb?** Their page sends where the joints of their body are, nine times a second to whoever is near, and a copy of the climber's body is put so, 220 ms late. Working the body out again from what they pressed would need their holds, their springs and their random numbers. The server sends those far away or paused only where somebody is, and seldom, for all it sends is counted by Render. A head is over two thirds of the body's triangles, so from eighteen metres it is a plain one. (`postures.js`, `friends.js`)
+
+**Who moves the animals?** Whoever came upon a herd minds it, and tells the others four times a second where it is and what it is about; the others' copies walk there on their own legs. Everyone awake can startle it. When its keeper leaves or pauses, whoever near by has been awake longest takes over. An animal's looks come from the herd's number. Horrors are minded in the same way, but told of eight times a second and at once when they change their mind, and each page says only of its own walker whether they are caught: that is fair to whoever is late on the line. (`minding.js`, `herds.js`, `hordes.js`)
+
 ## Where things go
 
 What the code has settled on, so that the next thing is done as the last was.
@@ -84,7 +92,7 @@ What the code has settled on, so that the next thing is done as the last was.
 
 **How does something come and go?** `put` places a thing in the world. `drop` takes it away for good, and lets go of its shapes on the graphics card. A shape that several use comes from `keep`, which remembers the last few and marks them as shared, so that `drop` leaves them be. A shape that borrows another's numbers is a `twin`, and lets go only of its own; the rest leaves the card when nobody remembers the shape it came from. What is only here for a while goes in with `tempAdd`. Whoever puts things on the stage also says, with `onLeaving`, how they are cleared when somebody goes somewhere else entirely; `travel` knows nothing of them. (`stage.js`, `look.js`)
 
-**What time is it?** `time`, in seconds, which stands still during a pause. `every` is for what happens now and then, `later` and `until` for what happens after a while. Only what is about the page itself goes by the browser's clock: loading, the mouse, the pane, fading the sound.
+**What time is it?** `time`, in seconds, which stands still during a pause. `every` is for what happens now and then, `later` and `until` for what happens after a while. Only what is about the page itself, or comes over the line, goes by the browser's clock, for that carries on during a pause: loading, the mouse, the pane, fading the sound.
 
 **How is the generator asked?** `Gen.ask` goes to a worker. If the answer matters only where somebody is now, wrap it: `await here(Gen.ask(…))` never comes back if they have left since, so nobody has to check. `Gen.now` answers at once and may take long; see above.
 
@@ -94,7 +102,27 @@ What the code has settled on, so that the next thing is done as the last was.
 
 **What do materials share?** `matter` puts our own light, air and noise into every one. What two shaders both need (`frosted`, `facing`, `painted`, `depthOnly`) is written once, in `look.js` or `green.js`.
 
+**How is something shared?** Say it with `tell` and hear it with `onWord`; both do nothing alone. Open or take something only through `openForAll`. Ask `walkers()` who is in the way or might be startled, not `me`. A new puzzle needs a `follow` and a `most` in its row of `WORK`. Check whatever is heard before using it, since a stranger may have said it. (`company.js`)
+
 **What is saved?** Where somebody is and where they last rested, what they carry and wear, their errand, the time of day, and the keys of what they have opened or taken. Settings are kept apart, in `settings.js`. All else comes from the seed, so a key must be made from the place and never from the order things were loaded in. (`save` in `worlds.js`)
+
+## How the haunted wood works
+
+A haunted world is the same world with a mode set in its address (`.n1`), so any seed can be one. Without it `wood` is null, no shader is changed and the generator makes just what it always did.
+
+**How is there always a coast?** `haunt::find` looks out from the middle of the world for a shore with open water on one side and room for a wood on the other. Some worlds have no sea to find, so a haunted one never has it lower than usual, and always has some coastal country. A test tries two hundred worlds, a fifth of them as hot and dry as can be. (`haunt.rs`)
+
+**What says where the wood is?** One number, the metres in from its edge, worked out from its heart, the seed and the day and nothing else, so that everyone in a world sees the same wood. It is written out three times, in Rust, in JavaScript and for the shaders; `tests/horror.py` compares the first two. How dark and how corrupted a spot is follow from it.
+
+**How does it creep?** The page's sum is smooth; the generator is told of it in steps of six metres, and the squares the edge has crossed are planted again. New trees come up small and grow with each step. Those that stood there before stay what they were. Nothing old is taken away until all of the new is ready. (`replant` in `haunt.js`)
+
+**What is dark?** `darkAt`: night, or deep under the crowns, whichever is more, less whatever lamps and fires give. It is a function of place and time only. Horrors come only where it is over `DARK` and go nowhere it is under `LIGHT`. One that is caught by the day makes for the nearest dark, and is taken away once nobody is looking. What it says is what one sees, for the shaders use the same sum.
+
+**Why can they be seen at all?** The air under the trees is a pale damp that trunks and bodies stand black against; and a horror has a faint edge of light of its own, and eyes that shine.
+
+**How is a horror made?** From one number. The last three figures are its size and the rest everything else: which of six plans its body follows, how many limbs and heads it has, what sort of head, and whether it has ribs, spines, horns or feelers. It is one skin on up to seventy bones, one thing to draw. (`horrors.rs`) What it does is kept apart from how it is drawn: `plot` and `stir` change a few plain things about it, `writhe` only reads them, and each page asks for its own walker whether one has hold of them (`isCaught`).
+
+**Is it fair?** Nothing comes for the first while after arriving, nor nearer than 28 metres. It stands, then follows, more slowly if one looks at it, before it runs. The run is about as fast as one's own and does not last. Light, a clearing, a wall too high to reach up or anything solid between will do.
 
 ## How everything people build is made
 

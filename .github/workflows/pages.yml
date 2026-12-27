@@ -23,11 +23,13 @@ jobs:
       - run: npm ci && npm run check
         working-directory: climber
       - run: python3 tests/names.py
-      # The page is built here, from source, so what is deployed never depends on what was committed
-      - run: ./build.sh
+      # Pages gets what is built here, from source; Render serves what was committed, so the climber's must be the same
+      - run: ./build.sh && git diff --exit-code site/climber.js
       - run: pip install playwright pillow && playwright install --with-deps chromium
-      - run: python3 smoke.py && python3 hands.py && python3 puzzles.py && python3 indoors.py && python3 saving.py && python3 pause.py
+      - run: python3 smoke.py && python3 hands.py && python3 puzzles.py && python3 indoors.py && python3 saving.py && python3 pause.py && python3 horror.py
         working-directory: tests
+      - run: npm ci --prefix server && npm test --prefix server
+      - run: python3 tests/company.py people && python3 tests/company.py world && python3 tests/company.py horror
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
