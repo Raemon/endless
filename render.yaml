@@ -1,0 +1,10 @@
+# One web service serves the page and joins those who walk in the same world.
+# It must stay a single instance: what a world's walkers share is in its memory.
+services:
+  - type: web
+    name: endless
+    runtime: node
+    plan: free
+    buildCommand: npm ci --prefix server
+    startCommand: node server/index.js
+    healthCheckPath: /healthz

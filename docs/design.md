@@ -76,6 +76,14 @@ Questions asked while building, and what was decided. If you disagree with an an
 
 **How much memory does it take?** In a steep world at Auto, the page's process holds about 530 MB on a phone and 630 on a desktop, of which each worker's generator has 30 to 75, and the graphics card another 420 and 640. The largest single thing is the album of far trees, 157 MB at every setting. `tests/memory.py` and `tests/climb.py` hold the page's process under a gigabyte.
 
+**How do several people walk in one world?** The generator already gives everybody the same country from the same address, so only what people do to it is sent. The address is the room: whoever opens it is in it, and an unknown seed is as good as a closed door. The server keeps a list of keys, some numbers and the time, and passes on the rest without reading it. It has no rules of the game in it, so the game can change without it. (`server/rooms.js`, `company.js`)
+
+**What if the server forgets?** It keeps everything in memory, and a free one is put to sleep. But each walker's own save has all the keys they have heard of, and on meeting they tell them. So a world is put together again from what those who come back to it remember. This is why what is opened can never be shut again, and why the state of a puzzle is sent whole and not turn by turn: it does no harm to hear either twice.
+
+**How does one see somebody else climb?** Their page sends where the joints of their body are, about thirteen times a second when somebody is near, and a copy of the climber's body is put so, 170 ms late. Working the body out again here from what they pressed would need their holds, their springs and their random numbers. Further off fingers are left out, and beyond four hundred metres all but the place. A head is three quarters of the body's triangles, so from eighteen metres it is a plain one. (`friends.js`)
+
+**Who moves the animals?** Whoever came upon a herd minds it, and tells the others four times a second where it is and what it is about; the others' copies walk there on their own legs. Everyone near can startle it. When its keeper leaves or pauses, the eldest of those near takes over, and if two think a herd theirs, the elder is right. An animal's looks come from the herd's number. (`company.js`)
+
 ## Where things go
 
 What the code has settled on, so that the next thing is done as the last was.

@@ -7,9 +7,10 @@ const asked = fromHash(location.hash), saved = (() => { try { const w = asked ? 
 async function begin(w, from) {
   world = w; $('go').disabled = true; await Gen.start(w.seed, w.laws); body.figure.wear('ember'); body.body.traverse(o => { if (o.isMesh) { o.material = Array.isArray(o.material) ? o.material.map(dress) : dress(o.material); o.frustumCulled = false; skins.push(o); } }); await darkroom();
   if (from) { day = from.day; job = from.job || null; Object.assign(bag, from.bag); restAt(from.rest.x, from.rest.z); from.opened.forEach(k => opened.add(k)); } let x = from?.x, z = from?.z; if (!from) { const q = (await Gen.ask('site', 0, 0)).json; x = q.x; z = q.z + 8.5; restAt(x, z); }
+  await Promise.race([meetUp(toHash(w)), wait(5000)]);
   Object.assign(safe, { x, y: from?.y ?? groundH(x, z), z }); me.yaw = from?.yaw ?? 0; show(); requestAnimationFrame(frame); await arrive(x, max(groundH(x, z), from?.y ?? -999) + .02, z);
   for (let i = 0; i < 80 && [...sites.values()].some(s => s.wait && hypot(s.x - x, s.z - z) < 160); i++) { siting.now(); siteStream(); await wait(25); } settle(true);
-  $('go').disabled = false; goLabel();
+  $('go').disabled = false; goLabel(); offerJoin();
 }
 $('go').onclick = () => { if (toHash(draft) !== toHash(world)) { goTo(draft); return; } Snd.start(); Snd.region(moodNow.seed); walked = true; resume(); };
 const goTo = w => { location.hash = toHash(w); location.reload(); };

@@ -1,0 +1,8 @@
+{
+  "name": "endless-server",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node index.js", "test": "node --test" },
+  "engines": { "node": ">=22 <25" },
+  "dependencies": { "ws": "^8.18.0" }
+}

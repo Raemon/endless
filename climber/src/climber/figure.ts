@@ -1,4 +1,4 @@
-import { Scene } from "three";
+import { Scene, type Material } from "three";
 import { PA, type ClimberLook, type RigView } from "./pa";
 
 /** Longest the rig's own springs are stepped at once. */
@@ -21,6 +21,12 @@ export class Figure {
   /** Dresses the climber; a head takes about a second to make the first time it is worn. */
   wear(look: ClimberLook) {
     this.climbers.select(look);
+  }
+
+  /** The paint of the climber's clothes once more, for somebody else's: each needs its own, which knows the ground they stand on. */
+  paint(): Material {
+    const { ClimberPaint } = PA as unknown as { ClimberPaint: { material(three: unknown, uniforms: object): Material } };
+    return ClimberPaint.material((globalThis as unknown as { THREE: unknown }).THREE, this.uniforms);
   }
 
   pose(seconds: number, view: RigView) {

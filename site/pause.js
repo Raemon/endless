@@ -3,7 +3,7 @@ let pausedAt = 0;
 /** Which page is up: the title, the pane, or neither, which is the walk itself. */
 function face(which) {
   for (const id of ['title', 'pane']) { $(id).classList.toggle('off', id !== which); $(id).inert = id !== which; } $('hud').classList.toggle('on', !which);
-  playing = !which; paused = which === 'pane'; document.body.classList.toggle('walking', playing); frames = slow = 0; Snd.hush(!!which);
+  playing = !which; paused = which === 'pane'; document.body.classList.toggle('walking', playing); frames = slow = 0; Snd.hush(!!which); tell('away', !playing); offerJoin();
 }
 function pause() { if (!playing) return; release(); save(); face('pane'); pausedAt = awake = performance.now(); awake += 1500; if (locked) { locked = false; document.exitPointerLock(); } refreshPane(); $('resume').focus({ preventScroll: true, focusVisible: false }); }
 function resume() { if (playing) return; face(null); cv.focus(); lock(); }

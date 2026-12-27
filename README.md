@@ -33,6 +33,24 @@ Then open http://localhost:8000. It needs WebGL 2. The address holds the world: 
 | M | sound on or off |
 | Esc | pause; sound, mouse and graphics settings |
 
+## Walk together
+
+Served by `server/` rather than as static files, the page joins everybody who opens the same address in one world, up to twelve of them. To invite somebody, send them the address. There is nothing to sign up for.
+
+```sh
+npm ci --prefix server
+```
+
+```sh
+npm start --prefix server
+```
+
+Then open http://localhost:8000 in two windows.
+
+**On Render:** `render.yaml` describes the one free web service it takes. In the Render dashboard choose New, then Blueprint, and pick this repository. A free service goes to sleep after 15 minutes with nobody there, and takes about a minute to wake. Keep it at one instance: what a world's walkers share is in its memory. It serves the `site/generator.js` and `site/climber.js` that are committed, so commit them after a rebuild.
+
+The arrows in the bottom right point to the others, each in the colour of their coat, and "Join the others" on the title page takes you to the nearest. Shared are the time of day, the wind, lightning, animals, what has been opened or taken, how far a puzzle has been turned, and what lies on the ground. Your bag, your errand and where you last rested are your own. Loose boulders, birds, and other people's parcels are not shared yet. When one of you sits, time goes faster by their share; when all sit, it goes as fast as it does alone. Pausing stops only you.
+
 You start able to carry one thing. Belts, satchels and packs are out there. If a fall kills you, you come back at the last place you rested, without any parcel you were carrying.
 
 There are on-screen controls for touch.
@@ -87,9 +105,14 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `puzzles.js` | acting out the puzzles, and what they open |
 | `use.js` | what can be used, and what using it does |
 | `label.js` | the line in the corner: what the view rests on |
+| `link.js` | the line to the server, if there is one |
+| `friends.js` | the others: how they stand, sent and drawn; the arrows to them |
+| `company.js` | what walkers in one world share: things opened, time, wind, animals |
 | `pause.js`, `input.js` | pausing, and the pane of settings; keys, mouse and fingers |
 | `game.js` | what happens in each frame, in order; coming to a place |
 | `worlds.js` | rolling a world, the address, saving |
+
+`server/` serves the page and joins those in the same world: `rooms.js` is what they share, `index.js` the connections.
 
 `climber/` is the body, hands and movement, brought over from Raemon/climbing and funwalking; its README says what is whose.
 
@@ -146,6 +169,8 @@ The scripts in `tests/` play the game in headless Chrome and print what happened
 ```sh
 cd tests && python3 names.py && python3 smoke.py && python3 puzzles.py && python3 indoors.py && python3 hands.py && python3 climb.py && python3 leap.py && python3 memory.py && python3 grab.py && python3 bounce.py && python3 chains.py && python3 saving.py && python3 pause.py && python3 label.py
 ```
+
+`company.py` puts two people in one world through the real server, and takes `people` or `world` to do half of it (first `npm ci --prefix server`). `npm test --prefix server` tests the server alone.
 
 `python3 frames.py` measures instead: how long each frame keeps the page's thread busy, and what the slowest were doing.
 

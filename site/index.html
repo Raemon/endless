@@ -32,7 +32,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{o
   <h1>The long way round</h1>
   <section id="world" aria-label="This world"><h2 id="wname">&nbsp;</h2>
     <details><summary>Laws</summary><div id="laws"></div><button id="loose" class="alt small">Random</button></details></section>
-  <div class="row"><button id="go" disabled>Loading</button><button id="new" class="alt">New world</button></div>
+  <div class="row"><button id="go" disabled>Loading</button><button id="join" class="alt" hidden>Join the others</button><button id="new" class="alt">New world</button></div>
   <dl class="keys mouse"><div><dt>W A S D</dt><dd>move</dd></div><div><dt>Shift</dt><dd>run</dd></div><div><dt>Space</dt><dd>jump</dd></div><div><dt>Ctrl</dt><dd>crouch</dd></div><div><dt>Clicks</dt><dd>hands</dd></div><div><dt>Ctrl</dt><dd>on a wall, let go</dd></div><div><dt>E</dt><dd>use</dd></div><div><dt>Q</dt><dd>tool</dd></div><div><dt>R</dt><dd>next tool</dd></div><div><dt>Z</dt><dd>sit</dd></div><div><dt>V</dt><dd>view</dd></div><div><dt>M</dt><dd>mute</dd></div><div><dt>Esc</dt><dd>pause</dd></div></dl>
   <dl class="keys thumbs"><div><dt>Left thumb</dt><dd>move</dd></div><div><dt>Right thumb</dt><dd>look</dd></div><div><dt>Tap</dt><dd>use, hold</dd></div></dl>
 </main>
@@ -46,7 +46,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{o
 #meter{position:fixed;left:max(14px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));pointer-events:none}
 #held{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px;filter:drop-shadow(0 0 2px #0b1226b0)}
 #pips{display:flex;gap:6px}#pips i{width:9px;height:9px;border:1.5px solid #fffaf0b0;border-radius:50%}#pips .full{background:#fffaf0b0}#pips .hand{background:var(--sun);border-color:var(--sun)}#pips .parcel{background:#d59a5c;border-color:#d59a5c;border-radius:1px}
-#aim{width:18px;height:18px;fill:var(--sun)}#aim[hidden]{display:none}
+#folk{display:flex;gap:8px}#folk svg{width:16px;height:16px}#aim{width:18px;height:18px;fill:var(--sun)}#aim[hidden]{display:none}
 #fade{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .45s}
 #pads{display:none}
 .touch #pads{display:block}#pads button[hidden]{display:none}#pads button{position:absolute;width:62px;height:62px;padding:0;font-size:15px;background:#1b233866;color:var(--ink);pointer-events:auto;touch-action:none}
@@ -57,7 +57,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{o
 <div id="hud">
   <div id="dot"></div><div id="grip"><i></i></div>
   <div id="label"><span></span><span></span><b></b></div>
-  <div id="held"><svg id="aim" viewBox="0 0 18 18" hidden><path d="M9 1 15 16 9 12.5 3 16Z"/></svg><div id="pips"></div></div>
+  <div id="held"><div id="folk"></div><svg id="aim" viewBox="0 0 18 18" hidden><path d="M9 1 15 16 9 12.5 3 16Z"/></svg><div id="pips"></div></div>
   <div id="pads"><div id="stick"><i></i></div>
     <button id="pj" style="right:18px;bottom:96px">Jump</button><button id="pe" style="right:92px;bottom:56px">Use</button><button id="pd" style="right:18px;bottom:24px">Crouch</button><button id="pc" style="right:92px;bottom:128px">Sit</button>
     <button id="pq" style="left:18px;bottom:24px">Tool</button><button id="pr" style="left:90px;bottom:24px">Next</button>
@@ -93,6 +93,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{o
 <script src="green.js"></script>
 <script src="sound.js"></script>
 <script src="stage.js"></script>
+<script src="link.js"></script>
 <script src="land.js"></script>
 <script src="sites.js"></script>
 <script src="rock.js"></script>
@@ -103,6 +104,8 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{o
 <script src="walk.js"></script>
 <script src="puzzles.js"></script>
 <script src="use.js"></script>
+<script src="friends.js"></script>
+<script src="company.js"></script>
 <script src="label.js"></script>
 <script src="pause.js"></script>
 <script src="input.js"></script>

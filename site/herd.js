@@ -18,7 +18,7 @@ M.hide = matter('hide', {
 });
 
 /** How one animal differs from its kind. A few are young: small, long in the leg, big in the head, and without horns. */
-function oneAnimal(f, i) {
+function oneAnimal(f, i, random = Math.random) {
   const r = (a, b) => a + (b - a) * random(), young = i > 1 && random() < .25, male = random() < .5, age = young ? r(.5, .66) : male ? r(.98, 1.14) : r(.88, 1);
   return { k: age, wide: r(.88, 1.12) * (young ? .9 : 1), deep: r(.92, 1.08), long: r(.95, 1.05), head: r(.94, 1.06) * (young ? 1.22 : 1), leg: r(.94, 1.06) * (young ? 1.16 : 1), stout: r(.88, 1.14) * (young ? .85 : 1), horn: young ? r(.05, .3) : male || f.horned > 1 ? r(.72, 1.2) : .001, coat: [f.coat[0], f.coat[1] * r(.9, 1.12), f.coat[2] * r(.65, 1.1), Math.fround(random())], shade: r(.78, 1.2), tone: r(-.07, .07) };
 }
