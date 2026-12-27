@@ -44,7 +44,7 @@ fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // 
 
 /// The points of a square with one extra row on each side, for normals.
 fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> { let m = n + 3; (0..m * m).map(|k| w.point(x0 + ((k / m) as f64 - 1.) * step, z0 + ((k % m) as f64 - 1.) * step, step as f32 * 1.6)).collect() }
-/// The stones of a cube of rock, `size` metres across, to be drawn. Floats: 0 places, with heights the world's own, 1 which way they face, 2 which of its 64 parts have any, 3 where the triangles of each begin. Bytes, 20 to a vertex: see crags::Skin.
+/// The stones of a cube of rock, `size` metres across, to be drawn. Floats: 0 places, with heights the world's own, 1 which way they face, 2 which of its 64 parts have any, 3 where the triangles of each begin. Bytes, 32 to a vertex: see crags::Skin.
 #[no_mangle] pub extern "C" fn rock(cx: i32, cy: i32, cz: i32, size: f64) { let s = st(); let r = s.crag(cx, cz, size); let k = r.skin(&mut s.w, cy as f32 * size as f32); s.f[0] = k.pos; s.f[1] = k.nor; s.f[2] = k.parts; s.f[3] = k.from; s.b = k.mat; s.idx[0] = k.idx; }
 /// The boxes of such a cube for the climber, crags::NEAR metres across, in buffer 2.
 #[no_mangle] pub extern "C" fn body(cx: i32, cy: i32, cz: i32) { let s = st(); s.f[2] = s.crag(cx, cz, crags::NEAR).body(cy as f32 * crags::NEAR as f32); }

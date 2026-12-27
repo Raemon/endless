@@ -39,7 +39,7 @@ const Rocks = (() => {
   function fell(t) { soften(t, true); if (t.o) { drop(t.o); t.o = null; } }
   async function load({ k, l, x, y, z, d }) {
     const t = { l, x, y, z, d, busy: true, got: false, some: [], gone: NONE, from: null, o: null, solid: null, asked: false, boxes: null, leaves: 0, was: false }, s = SIDE(l); tiles.set(k, t); t.asked = !l && d < 24; busy++; const r = await here(Gen.ask('rock', x, y, z, s, t.asked)); busy--; t.got = true; if (t.asked) t.solid = r.solid; if (!r.idx.length) { t.busy = false; surveying.now(); return; }
-    const g = landGeom(r, 4, 'aE'); for (const k of ['normal', 'aG']) (g.attributes[k].data || g.attributes[k]).onUpload(function () { this.array = null; }); // the graphics card has them now; places and triangles are kept, for `along`
+    const g = landGeom(r, 4, 'aE', 'aP', 'aQ', 'aS'); for (const k of ['normal', 'aG']) (g.attributes[k].data || g.attributes[k]).onUpload(function () { this.array = null; }); // the graphics card has them now; places and triangles are kept, for `along`
     const m = t.o = new THREE.Mesh(g, M.rock); g.setAttribute('aBorn', new THREE.InstancedBufferAttribute(new Float32Array([-NEVER, -NEVER, NEVER]), 3)); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = M.rockShadow; castsIn(m, ...[[0, 1], [0, 1, 2], [1, 2]][l]); m.visible = false; still(put(m, x * s, 0, z * s)); m.removeFromParent(); t.some = r.some; t.from = r.from; fresh.push(t);
   }
   /** Asks for the boxes of a narrow cube that came without them. */
@@ -52,17 +52,28 @@ const Rocks = (() => {
     clear() { busy = 0; fresh.length = 0; handing = null; for (const t of tiles.values()) fell(t); tiles.clear(); spans.clear(); want = []; surveying.now(); },
     /** Whether what comes `first` has come. */
     ready: () => { for (const t of tiles.values()) if (first(t) && !t.got || !t.l && t.d < 11 && !t.solid) return false; const s = SIDE(TOP); return !want.some(first) && !!spans.get(floor(me.x / s) + ':' + floor(me.z / s)) && ![...spans.values()].includes(null); },
-    /** How far off a ray meets the surface that is drawn; not further than it has already got. */
-    along({ x, y, z, dx, dy, dz, t: most }) {
-      let best = most; for (const t of tiles.values()) {
+    /** How far off a ray meets the surface that is drawn; not further than it has already got. `among`: of what `about` found. */
+    along({ x, y, z, dx, dy, dz, t: most }, among) {
+      let best = most; const meet = (p, ox, oy, oz, A, B, C) => {
+        const ax = p[A], ay = p[A + 1], az = p[A + 2], ex = p[B] - ax, ey = p[B + 1] - ay, ez = p[B + 2] - az, fx = p[C] - ax, fy = p[C + 1] - ay, fz = p[C + 2] - az, hx = dy * fz - dz * fy, hy = dz * fx - dx * fz, hz = dx * fy - dy * fx, det = ex * hx + ey * hy + ez * hz; if (det < 1e-9) return;
+        const sx = ox - ax, sy = y - ay, sz = oz - az, u = sx * hx + sy * hy + sz * hz; if (u < 0 || u > det) return; const qx = sy * ez - sz * ey, qy = sz * ex - sx * ez, qz = sx * ey - sy * ex, v = dx * qx + dy * qy + dz * qz; if (v < 0 || u + v > det) return; const k = (fx * qx + fy * qy + fz * qz) / det; if (k > 0 && k < best) best = k;
+      };
+      if (among) { for (const { p, s, t, I } of among) for (let i = 0; i < I.length; i += 3) meet(p, x - t.x * s, y, z - t.z * s, I[i], I[i + 1], I[i + 2]); return best; }
+      for (const t of tiles.values()) {
         if (!t.o?.visible || t.busy) continue; const s = SIDE(t.l), ox = x - t.x * s, oy = y - t.y * s, oz = z - t.z * s, hit = (o, d) => abs(d) < 1e-9 ? o > 0 && o < s ? [-Infinity, Infinity] : [1, 0] : d > 0 ? [-o / d, (s - o) / d] : [(s - o) / d, -o / d];
         const [a, b] = hit(ox, dx), [c, d] = hit(oy, dy), [e, f] = hit(oz, dz), from = max(a, c, e, 0), to = min(b, d, f); if (from > to || from > best) continue;
-        const { index: { array: I }, attributes: { position: { array: p } } } = t.o.geometry; for (let i = 0; i < I.length; i += 3) {
-          const A = I[i] * 3, B = I[i + 1] * 3, C = I[i + 2] * 3, ax = p[A], ay = p[A + 1], az = p[A + 2], ex = p[B] - ax, ey = p[B + 1] - ay, ez = p[B + 2] - az, fx = p[C] - ax, fy = p[C + 1] - ay, fz = p[C + 2] - az, hx = dy * fz - dz * fy, hy = dz * fx - dx * fz, hz = dx * fy - dy * fx, det = ex * hx + ey * hy + ez * hz; if (det < 1e-9) continue;
-          const sx = ox - ax, sy = y - ay, sz = oz - az, u = sx * hx + sy * hy + sz * hz; if (u < 0 || u > det) continue; const qx = sy * ez - sz * ey, qy = sz * ex - sx * ez, qz = sx * ey - sy * ex, v = dx * qx + dy * qy + dz * qz; if (v < 0 || u + v > det) continue; const k = (fx * qx + fy * qy + fz * qz) / det; if (k > 0 && k < best) best = k;
-        }
+        const { index: { array: I }, attributes: { position: { array: p } } } = t.o.geometry; for (let i = 0; i < I.length; i += 3) meet(p, ox, oy, oz, I[i] * 3, I[i + 1] * 3, I[i + 2] * 3);
       }
       return best;
+    },
+    /** What is drawn within `r` of a spot, for several short rays there. */
+    about(x, y, z, r) {
+      const all = []; for (const t of tiles.values()) {
+        if (!t.o?.visible || t.busy) continue; const s = SIDE(t.l), ox = x - t.x * s, oy = y - t.y * s, oz = z - t.z * s, REACH = 1; if (min(ox, oy, oz) < -REACH || max(ox, oy, oz) > s + REACH) continue; // stones stand out over the sides of their tiles
+        const { index: { array: J }, attributes: { position: { array: p } } } = t.o.geometry, I = [], past = (a, b, c, o) => a < o - r && b < o - r && c < o - r || a > o + r && b > o + r && c > o + r;
+        for (let i = 0; i < J.length; i += 3) { const A = J[i] * 3, B = J[i + 1] * 3, C = J[i + 2] * 3; if (past(p[A], p[B], p[C], ox) || past(p[A + 1], p[B + 1], p[C + 1], y) || past(p[A + 2], p[B + 2], p[C + 2], oz)) continue; I.push(A, B, C); } if (I.length) all.push({ p, s, t, I });
+      }
+      return all;
     },
     left: () => want.length + busy + fresh.length, tiles,
   };
