@@ -92,8 +92,8 @@ def animals_change_hands():
     ha,hb=a.ev(HERDS),b.ev(HERDS); assert all(not ha[k]['by'] for k in ha if k in hb); say('animals change hands, and stay there')
 
 def malice_is_passed_over():
-    n=b.ev("walk.herds.length"); a.ev("""for(let i=0;i<40;i++)tell('say','herd',i,['0,0',0,0],'graze',[walk.me.x,walk.me.z,0,0,0,0],[]);tell('say','herd',walk.herds[0].tag,walk.herds[0].from,'toString',[],[]);tell('say','strike',null);tell('works',[['0,0',[7,7,7]]])"""); both(20)
-    assert b.ev("walk.herds.length")<=n+1 and b.ev("walk.herds.every(h=>Number.isFinite(h.x))"); b.err=[e for e in b.err if 'Not understood' not in e]; say('nonsense does nothing')
+    a.ev("""for(let i=0;i<40;i++)tell('say','herd',i,['0,0',0,0],'graze',[walk.me.x,walk.me.z,0,0,0,0],[]);tell('say','herd',walk.herds[0].tag,walk.herds[0].from,'toString',[],[]);tell('say','strike',null);tell('works',[['0,0',[7,7,7]]])"""); both(20)
+    assert b.ev("walk.herds.every(h=>h.all.length>0&&h.tag>=40&&Number.isFinite(h.x)&&h.mode in DOING&&h.mode!=='toString')"); b.err=[e for e in b.err if 'Not understood' not in e]; say('nonsense does nothing')
 
 # ---- Horror ----
 
