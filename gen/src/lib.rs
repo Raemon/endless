@@ -1,5 +1,5 @@
 //! The generator. Everything in the world comes from here as plain buffers; the page only draws it.
-pub mod crags; pub mod creatures; pub mod fauna; pub mod flora; pub mod grammar; pub mod grow; pub mod habit; pub mod house; pub mod kit; pub mod laws; pub mod mesh; pub mod mill; pub mod noise; pub mod outdoors; pub mod people; pub mod places; pub mod plan; pub mod puzzle; pub mod rocks; pub mod roof; pub mod room; pub mod shared; pub mod shoot; pub mod sites; pub mod spray; pub mod tex; pub mod tools; pub mod town; pub mod tricks; pub mod ways; pub mod words; pub mod world;
+pub mod crags; pub mod creatures; pub mod fauna; pub mod flora; pub mod grammar; pub mod grow; pub mod habit; pub mod haunt; pub mod horrors; pub mod house; pub mod kit; pub mod laws; pub mod mesh; pub mod mill; pub mod noise; pub mod outdoors; pub mod people; pub mod places; pub mod plan; pub mod puzzle; pub mod rocks; pub mod roof; pub mod room; pub mod shared; pub mod shoot; pub mod sites; pub mod spray; pub mod tex; pub mod tools; pub mod town; pub mod tricks; pub mod ways; pub mod words; pub mod world;
 use mesh::norm;
 use noise::*;
 use std::fmt::Write;
@@ -109,11 +109,12 @@ fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> {
             let fallen = if kind == 2 { scree(x, z, ny) * smooth(-0.35, 0.3, noise(s.w.seed ^ 72, wx / 9., wz / 9.)) } else { 0. }; if kind == 2 && roll > 0.8 * fallen { continue; }
             let p = s.w.point(wx, wz, if lod > 0 { 40. } else { 6. });
             if p.edge < if kind == 0 { 3. } else { 0.5 } { continue; }
-            let woods = s.w.woods(wx, wz, &p, ny); let mut t = g.f(); let mut r = &p.g.w[0].0; for (q, w) in &p.g.w { r = q; t -= w; if t <= 0. { break; } }
-            let (cell, ff, form, m, feature) = (r.cell, r.grass, r.form, r.m, r.feature);
+            let mut woods = s.w.woods(wx, wz, &p, ny); let mut t = g.f(); let mut r = &p.g.w[0].0; for (q, w) in &p.g.w { r = q; t -= w; if t <= 0. { break; } }
+            let (mut cell, ff, form, m, feature) = (r.cell, r.grass, r.form, r.m, r.feature); let mut dread = s.w.haunt.filter(|h| h.depth(wx, wz) > 0.); let open = noise(s.w.seed ^ 67, wx / 27., wz / 27.) + 0.6 * noise(s.w.seed ^ 68, wx / 74., wz / 74.); if dread.is_some() && kind == 0 { let own = s.w.own_woods(wx, wz, &p, ny); if roll <= own * 0.95 * smooth(-0.42, 0.22, open) { dread = None; woods = own; } } // a tree that stood there before the wood came stays what it was
+            if let Some(h) = &dread { cell = h.home; }
             let above = p.h - p.level; let slot;
             if kind == 0 { // thickets and glades, and each kind mostly among its own
-                let open = noise(s.w.seed ^ 67, wx / 27., wz / 27.) + 0.6 * noise(s.w.seed ^ 68, wx / 74., wz / 74.); if roll > woods * 0.95 * smooth(-0.42, 0.22, open) { continue; }
+                let open = dread.map_or(open, |h| mix(open, 0.3, smooth(10., 60., h.depth(wx, wz)))); if roll > woods * 0.95 * smooth(-0.42, 0.22, open) { continue; }
                 let pick = pick * 0.5 + 0.5 * smooth(-0.6, 0.6, noise(s.w.seed ^ 69, wx / 58., wz / 58.)); slot = if pick < 0.53 { 0 } else if pick < 0.76 { 1 } else { 2 }; }
             else if kind == 2 { if above < 0.2 { continue; } slot = 5; }
             else {
@@ -130,6 +131,7 @@ fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> {
             let age = (0.5 + 0.55 * noise(s.w.seed ^ 65, wx / 75., wz / 75.) + 0.8 * (g.f() - 0.5)).clamp(0., 1.); let wind = smooth(0.3, 0.9, noise(s.w.seed ^ 66, wx / 420., wz / 420.) + 0.4 * smooth(60., 260., p.h) + 0.3 * smooth(40., 5., p.h.max(0.)) * smooth(0.6, 0.2, woods));
             let mut sc = match slot { 0..=2 => mix(0.42, 1.24, age.sqrt()) * g.r(0.84, 1.12) * mix(0.6, 1., smooth(0.14, 0.3, p.temp)) * big, 3 => g.r(0.7, 1.35), 4 => g.r(0.7, 1.3), _ if kind == 2 => { let q = g.f(); 0.09 + 0.3 * q * q + 2.1 * q.powi(14) } // mostly small, seldom a boulder
                 _ => { let q = g.f(); 0.18 + 0.5 * q + 2.4 * q.powi(9) } };
+            if let (Some(h), 0..=3) = (&dread, slot) { sc *= h.ripe(wx, wz); }
             let mut lift = 0.; if slot == 5 { lift = -0.22 * sc; if feature == 2 && sc > 0.55 && g.yes(0.6) { sc *= 1.8; lift = g.r(2., 16.); } } // hanging stones
             s.f[3].extend_from_slice(&[x as f32, y + lift, z as f32, g.r(0., 6.283), sc, slot as f32, cell.0 as f32, cell.1 as f32, age, wind]);
         } }
@@ -183,6 +185,14 @@ fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> {
 #[no_mangle] pub extern "C" fn kinds(i: i32, j: i32) { let s = st(); s.b.clear(); for b in 0..people::SPAN { for a in 0..people::SPAN { let k = s.w.kind(i * people::SPAN + a, j * people::SPAN + b); s.b.push(k as u8); } } }
 /// One of the Makers' tools as the people round a cell make it, or from 8 up a parcel. `form` is the number of the specimen: a site's is its seed mod tools::SPECIMENS.
 #[no_mangle] pub extern "C" fn gift(id: usize, form: u32, i: i32, j: i32) { let s = st(); let h = tools::people(&mut s.w, i, j); let mut m = mesh::Mesh::new(); if id < tools::TOOLS.len() { tools::tool(&mut m, id, &h, form); } else { tools::parcel(&mut m, &h, form); } s.f[0] = m.v; }
+/// Where one starts in a haunted world, and its wood, as text.
+#[no_mangle] pub extern "C" fn coast() { let s = st(); haunt::flood(&mut s.w); s.txt = haunt::json(&haunt::find(&mut s.w)); }
+/// From now on the haunted wood is this one, and reaches so far.
+#[no_mangle] pub extern "C" fn haunted(x: f64, z: f64, r: f32, phase: f32, i: i32, j: i32) { let w = &mut st().w; haunt::flood(w); w.haunt = Some(haunt::Haunt { x, z, r, phase, home: (i, j) }); }
+/// One of what walks there: its shape in buffer 0, bone after bone, and its bones and manners in the text. The number alone says what it is.
+#[no_mangle] pub extern "C" fn horror(seed: u32) { let s = st(); let h = horrors::build(seed); s.f[0] = h.mesh.v; s.txt = h.json; }
+/// Something that has grown in the corrupted ground, about a metre high.
+#[no_mangle] pub extern "C" fn growth(kind: usize, seed: u32) { st().f[0] = horrors::growth(kind, seed).v; }
 /// Somebody who lives round a cell.
 #[no_mangle] pub extern "C" fn person(i: i32, j: i32, seed: u32) { let s = st(); let h = tools::people(&mut s.w, i, j); s.f[0] = creatures::person(&h, seed).v; }
 

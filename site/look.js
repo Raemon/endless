@@ -51,7 +51,7 @@ function matter(key, { head = '', vert = '', fhead = '', surf, side = 0, u = {},
       .replace('#include <fog_vertex>', `{vec4 q=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nq=instanceMatrix*q;\n#endif\nvW=(modelMatrix*q).xyz;}`);
     s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + AIR + NOISE + LIT + fhead)
       .replace('#include <normal_fragment_begin>', '').replace('#include <normal_fragment_maps>', '').replace('#include <lights_lambert_fragment>', '').replace('#include <lights_fragment_begin>', '').replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '')
-      .replace('#include <opaque_fragment>', `vec3 alb=vec3(.5),n=vec3(0.,1.,0.),glow=vec3(0.); float ao=1.,thin=0.,gloss=0.,alpha=1.;\n${surf}\ngl_FragColor=vec4(max(through(lit(alb,n,ao,thin,gloss)+glow,vW),0.),alpha);`);
+      .replace('#include <opaque_fragment>', `vec3 alb=vec3(.5),n=vec3(0.,1.,0.),glow=vec3(0.); float ao=1.,thin=0.,gloss=0.,alpha=1.;\n${surf}\ngl_FragColor=vec4(max(through(lit(alb,n,ao,thin,gloss)+glow,vW),0.),alpha);`); rotten(s, key);
   };
   m.customProgramCacheKey = () => key;
   return m;
@@ -188,7 +188,7 @@ function dress(m) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <fog_vertex>', 'vW=(modelMatrix*vec4(transformed,1.)).xyz;');
     let f = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + AIR + NOISE.replace(/\bvn\(/g, 'vnE(').replace(/\bh21\(/g, 'h21E(').replace(/\bfb\(/g, 'fbE(') + LIT);
     const cut = f.indexOf('#include <lights_physical_fragment>'), end = f.indexOf('#include <opaque_fragment>'); f = f.slice(0, cut) + `{ vec3 wn=inverseTransformDirection(normal,viewMatrix); outgoingLight0=lit(diffuseColor.rgb,wn,1.,0.,clamp(.75-roughnessFactor,0.,.8)*.6)+totalEmissiveRadiance; }\ngl_FragColor=vec4(max(through(outgoingLight0,vW),0.),1.);\n}`;
-    s.fragmentShader = f.replace('void main() {', 'vec3 outgoingLight0; void main() {'); };
+    s.fragmentShader = f.replace('void main() {', 'vec3 outgoingLight0; void main() {'); rotten(s, 'dressed'); };
   m.customProgramCacheKey = () => 'dressed' + key; m.needsUpdate = true; return m;
 }
 

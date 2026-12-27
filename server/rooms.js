@@ -11,10 +11,10 @@ const FASTEST = 2 / 13;
 const NEARBY = 420, GLIMPSE_AWAKE = 1_000, GLIMPSE_AWAY = 5_000;
 
 /** The front of a posture, as site/postures.js writes it: x and z, then how much detail follows. */
-const POSE = { x: 0, z: 16, detail: 29, head: 30, most: 1_000 };
+const POSE = { x: 0, z: 16, detail: 29, head: 32, most: 1_000 };
 
 /** What may be passed on unread. Nothing the server itself says may be here. */
-const SAID = new Set(['herd', 'kill', 'alarm', 'vine', 'strike', 'wind']), LONGEST_SAID = 4_000;
+const SAID = new Set(['herd', 'fiends', 'kill', 'alarm', 'vine', 'strike', 'wind']), LONGEST_SAID = 4_000;
 
 /** A place; one of its secrets, its parcel, or something found in it. */
 const KEY = /^-?\d{1,7},-?\d{1,7}(#\d{1,2}|sent|(take|wear)-?\d{1,4}\.\d(,-?\d{1,4}\.\d){2})?$/;

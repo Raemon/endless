@@ -95,7 +95,7 @@ test('a posture goes whole to those near, and seldom and small to those far or a
   for (let i = 0; i < 10; i++) { clock += 100; room.passOnPose(a.id, poseAt(0, 0)); }
   assert.equal(near.poses().length, 10);
   assert.equal(near.poses()[0].readUInt32LE(0), a.id);
-  assert.ok(far.poses().length <= 1 && far.poses().every(p => p.length === 34 && p[33] === 0));
+  assert.ok(far.poses().length <= 1 && far.poses().every(p => p.length === 36 && p[33] === 0));
   assert.ok(away.poses().length <= 1);
 });
 

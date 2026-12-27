@@ -1,7 +1,7 @@
 // How a body stands, as bytes: when, where and doing what, then its joints. server/rooms.js reads where, and how much detail follows.
 const MODES = ['loco', 'hang', 'mantle', 'wallrun', 'swim', 'dead', 'sit'];
 const ONLY_WHERE = 0, WITH_BODY = 1, WITH_FINGERS = 2;
-const HEAD_BYTES = 30, LOOSE_BYTES = 10, TURN_BYTES = 4;
+const HEAD_BYTES = 32, LOOSE_BYTES = 10, TURN_BYTES = 4;
 const HALF_MM = 2000, FARTHEST = 1e8;
 
 /** Which loose joint is which, in the order below. */
@@ -68,6 +68,7 @@ function writeWhereabouts(v, detail) {
   v.setUint32(24, performance.now());
   v.setUint8(28, MODES.indexOf(me.sit ? 'sit' : limb.mode));
   v.setUint8(29, detail);
+  v.setInt16(30, round(angTo(0, me.yaw) * 10000));
 }
 
 const spotNow = new Vector3(), turnNow = new THREE.Quaternion();
@@ -96,7 +97,7 @@ function readPosture(v) {
   if (![x, y, z].every(n => abs(n) < FARTHEST)) return null;
 
   return {
-    x, y, z, sentAt: v.getUint32(24), mode: MODES[v.getUint8(28)],
+    x, y, z, sentAt: v.getUint32(24), mode: MODES[v.getUint8(28)], yaw: v.getInt16(30) / 10000,
     loose: detail >= WITH_BODY ? joints().loose.map((_, i) => readLoose(v, HEAD_BYTES + i * LOOSE_BYTES)) : null,
     turning: detail >= WITH_FINGERS ? joints().turning.map((_, i) => readTurn(v, postureSize(WITH_BODY) + i * TURN_BYTES)) : null,
   };

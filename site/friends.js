@@ -17,7 +17,7 @@ const hueOf = id => wrapTo(.18 + wrapTo(id * .381966, 1) * .89, 1);
 
 function befriend(id, gear = null, turn = 0) {
   if (friends.has(id)) return;
-  const f = { id, gear, turn, get away() { return !this.turn; }, x: 0, y: 0, z: 0, vx: 0, vz: 0, sit: 0, mode: 'loco', isSeen: false, postures: [], arrow: arrowFor(id), grp: put(new THREE.Group(), 0, 0, 0) };
+  const f = { id, gear, turn, get away() { return !this.turn; }, x: 0, y: 0, z: 0, vx: 0, vz: 0, sit: 0, yaw: 0, mode: 'loco', isSeen: false, postures: [], arrow: arrowFor(id), grp: put(new THREE.Group(), 0, 0, 0) };
   f.grp.visible = false;
   friends.set(id, f);
   countFriends();
@@ -131,7 +131,7 @@ function posturesNow(f) {
 
 function moveAlong(f, a, b, k) {
   const seconds = max(.05, (b.sentAt - a.sentAt) / 1000);
-  Object.assign(f, { x: mix(a.x, b.x, k), y: mix(a.y, b.y, k), z: mix(a.z, b.z, k), vx: (b.x - a.x) / seconds, vz: (b.z - a.z) / seconds, mode: a.mode, sit: +(a.mode === 'sit') });
+  Object.assign(f, { x: mix(a.x, b.x, k), y: mix(a.y, b.y, k), z: mix(a.z, b.z, k), vx: (b.x - a.x) / seconds, vz: (b.z - a.z) / seconds, mode: a.mode, yaw: b.yaw, sit: +(a.mode === 'sit') });
   shift(f.grp, f.x, f.z);
   f.grp.position.y = f.y;
 }

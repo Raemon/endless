@@ -1,4 +1,4 @@
-// What a world's walkers have in common: what is open, what lies about, the time and the weather. The animals are in herds.js.
+// What a world's walkers have in common: what is open, what lies about, the time and the weather. What lives is in minding.js.
 let myId = 0, myTurn = 0, wasRoomAlive = false;
 
 /** What the server said it knows, while meeting. */
@@ -210,7 +210,7 @@ onWord('turn', (id, turn) => {
 
 /** Whenever the walk begins or is left off. */
 function comeOrGo() {
-  if (playing) doubtHerds(); else if (body && moodNow) showLastPosture();
+  if (playing) doubtMinding(); else if (body && moodNow) showLastPosture();
   tell('awake', playing);
   offerJoin();
   if (isOutdated && !playing) location.reload();

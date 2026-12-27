@@ -76,6 +76,7 @@ function raySites() {
 function rayMoving() {
   for (const b of beasts) { const t0 = near(b.x, b.y + b.H, b.z, b.k * 1.5 + b.H * .6); if (t0 < 0) continue; let t = t0 > 50 ? near(b.x, b.y + b.H * 1.1, b.z, b.k * .6 + t0 * .004) : -1; if (t < 0) for (const of of b.pieces) for (const o of of) { const q = rayMesh(o); if (q > 0 && (t < 0 || q < t)) t = q; } if (t > 0) found(t, b.f.name, b.f.role ? 'hunter' : 'grazer', doing(b)); }
   rayFriends();
+  for (const f of fiends) if (f.j) { const t = near(f.x, f.y + f.j.tall * .5, f.z, max(.4, f.j.tall * .4)); if (t > 0) found(max(.1, t - f.j.wide), 'flesh', f.j.name, ABOUT[f.mode]); }
   for (const b of boulders) { const t = near(b.x, b.y, b.z, b.r); if (t > 0) found(max(.1, t - b.r), 'stone', 'boulder', b.go ? 'rolling' : ''); }
   for (const t of temp) if (t.what) { let q = rayMesh(t.o); for (const o of t.o.children) q = max(q, rayMesh(o)); if (q > 0) found(q, t.what[0], t.what[1], t.what[2]); }
   for (const f of fires) { const t = near(f.x, f.y + 3, f.z, 4); if (t > 0) found(t, 'fire'); else { const h = hypot(ray.dx, ray.dz), px = f.x - ray.x, pz = f.z - ray.z, u = (px * ray.dx + pz * ray.dz) / max(h * h, 1e-6), y = ray.y + ray.dy * u - f.y; if (u > 0 && u < ray.t && y > 0 && y < 75 && hypot(px - ray.dx * u, pz - ray.dz * u) < 2 + y * .12) found(u, 'smoke'); } }

@@ -1,4 +1,4 @@
-"""Two people in one world, through the real server. Takes `people` or `world` to do only that half."""
+"""Two people in one world, through the real server. Takes `people`, `world` or `horror` to do only that part."""
 from browser import *
 
 PART=(sys.argv[1:] or ['all'])[0]; PORT=8100+os.getpid()%800; URL='http://localhost:%d/'%PORT; T0=time.time()
@@ -10,7 +10,7 @@ def serve():
     p=subprocess.Popen(['node',os.path.join(ROOT,'server/index.js')],env={**os.environ,'PORT':str(PORT)},stdout=subprocess.PIPE)
     p.stdout.readline(); return p
 
-def walker(beside=None): return T(7,480,300,init=UNPAINTED,url=URL,beside=beside)
+def walker(beside=None): return T(12345 if PART=='horror' else 7,480,300,laws='.n1' if PART=='horror' else '',init=UNPAINTED,url=URL,beside=beside)
 
 def both(n=1,d=.03):
     for _ in range(n):
@@ -95,13 +95,35 @@ def malice_is_passed_over():
     n=b.ev("walk.herds.length"); a.ev("""for(let i=0;i<40;i++)tell('say','herd',i,['0,0',0,0],'graze',[walk.me.x,walk.me.z,0,0,0,0],[]);tell('say','herd',walk.herds[0].tag,walk.herds[0].from,'toString',[],[]);tell('say','strike',null);tell('works',[['0,0',[7,7,7]]])"""); both(20)
     assert b.ev("walk.herds.length")<=n+1 and b.ev("walk.herds.every(h=>Number.isFinite(h.x))"); b.err=[e for e in b.err if 'Not understood' not in e]; say('nonsense does nothing')
 
+# ---- Horror ----
+
+def hunted_together():
+    for t in (a,b): t.run("choosePreset('Low');const w=wood;await walk.travel(w.x,w.z);respite=1e9;[...fiends].forEach(banish)")
+    a.ev("walk.place(wood.x,Gen.now.height(wood.x,wood.z)+.1,wood.z)"); b.ev("walk.place(wood.x+3,Gen.now.height(wood.x+3,wood.z)+.1,wood.z)"); both(30)
+    assert a.ev("reachOf(day)-0")-b.ev("reachOf(day)")<1; a.ev("void spawn(3500,wood.x+16,wood.z+3)"); till(b,"fiends.length===1&&!!fiends[0].j&&fiends[0].by>0"); till(a,"!!fiends[0]?.j")
+    off=0
+    for _ in range(40): both(); p,q=[t.ev("fiends[0]?[fiends[0].x,fiends[0].z]:[0,0]") for t in (a,b)]; off=max(off,math.dist(p,q))
+    say('the same horror for both, apart by at most %.1f m'%off); assert off<4
+
+def keeper_leaves():
+    a.ev("face('pane')"); mode=b.ev("fiends[0]?.mode"); end=time.time()+15
+    while not b.ev("fiends.length===1&&fiends[0].by===0"): assert time.time()<end; b.ev("walk.tick(.03)"); b.g.wait_for_timeout(30)
+    a.ev("face(null)"); both(20); assert a.ev("fiends.every(f=>f.by)"); say('it is minded by the other when its keeper pauses (was: %s)'%mode)
+
+def caught_alone():
+    b.ev("walk.place(wood.x-60,Gen.now.height(wood.x-60,wood.z)+.1,wood.z)"); both(10); f="fiends[0]"
+    a.ev("%s.by=0"%f) if b.ev("!fiends.length") else None
+    till(a,"limb.mode==='dead'||!!dying||walk.away()",60); assert not b.ev("limb.mode==='dead'||!!dying"); say('caught, by one that the other minds; the other was not')
+
 server=serve()
 try:
     a=walker(); a.go(); a.step(5,.03); b=walker(a); assert b.ev("walk.live&&walk.friends.size===1"),b.err; b.go(); both(20); say('met')
-    if PART!='world':
+    if PART in ('all','people'):
         for f in (see_each_other,joints_match,postures_survive_packing,share_time,latecomer_finds_one_who_is_away,server_is_lost): f()
-    if PART!='people':
+    if PART in ('all','world'):
         for f in (open_for_both,turn_for_both,share_things,lightning_for_both,share_animals,animals_change_hands,malice_is_passed_over): f()
+    if PART=='horror':
+        for f in (hunted_together,keeper_leaves,caught_alone): f()
     for t in (a,b): e=[x for x in t.errors() if 'WebSocket' not in x and 'ERR_' not in x]; assert not e,e[:5]
     a.b.close()
 finally: server.kill()
