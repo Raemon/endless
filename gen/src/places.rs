@@ -87,8 +87,8 @@ fn lid(b: &mut B, sid: usize, kind: &str, s: &Space) {
     let r = s.rect(); b.wait_box(sid, false, [r[0], m[1], r[1]], [r[2], m[1] + if kind == "earth" { h * 0.35 } else { h * 0.86 }, r[3]]);
 }
 
-/// What the rules wanted found out in the open; what a puzzle reveals; and what reaches beyond the place itself.
-pub fn finish(b: &mut B, w: &mut World, p: &mut Place) {
+/// Puts out what the rules wanted found in the open.
+pub fn found(b: &mut B) {
     for c in std::mem::take(&mut b.finds) {
         if !is_free(b, &c.at) { continue; }
         let mut gives = thing(b, "loose_outcome", c.pen); let trick = b.m.word("loose_trick", c.pen);
@@ -96,6 +96,10 @@ pub fn finish(b: &mut B, w: &mut World, p: &mut Place) {
         let sid = b.secrets.len(); b.secrets.push(String::new()); let s = Space { w: c.at.w.min(1.3), d: c.at.d.min(1.3), h: c.at.h.clamp(0.5, 1.1), ..c.at.part((c.at.w - c.at.w.min(1.3)) / 2., 0., (c.at.d - c.at.d.min(1.3)) / 2., 0., 0., 0.) };
         lid(b, sid, trick, &s); let m = s.middle(); b.hot_of(sid, "work", [m[0], m[1] + s.h * 0.5, m[2]], 2.8, "0"); b.tell(sid, trick, gives, m, ""); lay_down(b, gives, &s, c.pen, Some(sid), true);
     }
+}
+/// What was to be found in the open; what a puzzle reveals; and what reaches beyond the place itself.
+pub fn finish(b: &mut B, w: &mut World, p: &mut Place) {
+    found(b);
     if p.s.kind != Kind::Town {
     // whatever stands on the ground goes a little way into it
     for q in &mut b.m.k.b { let low = q.p[1] - q.h[1]; if low.abs() < 0.06 && q.axis == 0 && q.h[1] > 0.12 && q.solid != AIR { q.p[1] -= 0.25; q.h[1] += 0.25; } }

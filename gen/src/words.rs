@@ -30,7 +30,7 @@ pub fn place(w: &mut World, i: i32, j: i32) -> String {
 /// Where something is to be carried.
 pub fn errand(w: &mut World, i: i32, j: i32, seed: u32, turn: usize) -> Option<String> {
     let mut g = Rng::new(seed ^ 0xE44A); let mut all = vec![];
-    for a in -4i32..=4 { for b in -4i32..=4 { if a.abs().max(b.abs()) >= 2 && !matches!(w.kind(i + a, j + b), Kind::Empty | Kind::Camp | Kind::Ruin | Kind::Geyser) { all.push((i + a, j + b)); } } }
+    for a in -4i32..=4 { for b in -4i32..=4 { if a.abs().max(b.abs()) >= 2 && !matches!(w.kind(i + a, j + b), Kind::Empty | Kind::Way | Kind::Camp | Kind::Ruin | Kind::Geyser) { all.push((i + a, j + b)); } } }
     if all.is_empty() { return None; }
     let (ti, tj) = all[(g.n(all.len()) + turn * all.len() / 2) % all.len()]; // two offers point different ways
     Some(format!("{{\"i\":{ti},\"j\":{tj}}}"))

@@ -11,6 +11,6 @@ pub const SPOT: [&str; 10] = ["h", "level", "bank", "fx", "fz", "temp", "woods",
 pub fn json() -> String {
     let places = |of: &[&str]| format!("{{{},\"n\":{}}}", of.iter().enumerate().map(|(i, n)| format!("\"{n}\":{i}")).collect::<Vec<_>>().join(","), of.len());
     let kinds = (0u8..).map_while(world::Kind::numbered).map(|(name, k)| format!("\"{name}\":{k}")).collect::<Vec<_>>().join(",");
-    format!("{{\"CELL\":{},\"SPAN\":{},\"KIND\":{{{kinds}}},\"MATTER\":{:?},\"PACK\":{:?},\"TOOLS\":{:?},\"WRAPS\":{:?},\"SPECIMENS\":{},\"POOL\":{},\"DEAD\":{},\"KINS\":{},\"EACH\":{},\"GREEN\":{},\"NEAR\":{},\"LAYERS\":{},\"LAWS\":{:?},\"BLOCK\":{},\"VERTEX\":{},\"PLANT\":{},\"LIE\":{},\"SPOT\":{}}}",
-        world::CELL, people::SPAN, people::MATTER, sites::PACK, tools::TOOLS, tools::WRAPS, tools::SPECIMENS, flora::POOL, flora::DEAD, flora::KINS, flora::EACH, crate::shoot::SIZE, crags::NEAR, tex::LAYERS, laws::NAMES, places(&BLOCK), places(&VERTEX), places(&PLANT), places(&LIE), places(&SPOT))
+    format!("{{\"CELL\":{},\"SPAN\":{},\"KIND\":{{{kinds}}},\"MATTER\":{:?},\"PACK\":{:?},\"TOOLS\":{:?},\"WRAPS\":{:?},\"SPECIMENS\":{},\"POOL\":{},\"DEAD\":{},\"KINS\":{},\"EACH\":{},\"GREEN\":{},\"NEAR\":{},\"SINK\":{:?},\"EDGE\":{},\"LAYERS\":{},\"LAWS\":{:?},\"BLOCK\":{},\"VERTEX\":{},\"PLANT\":{},\"LIE\":{},\"SPOT\":{}}}",
+        world::CELL, people::SPAN, people::MATTER, sites::PACK, tools::TOOLS, tools::WRAPS, tools::SPECIMENS, flora::POOL, flora::DEAD, flora::KINS, flora::EACH, crate::shoot::SIZE, crags::NEAR, crags::SINK, crags::EDGE, tex::LAYERS, laws::NAMES, places(&BLOCK), places(&VERTEX), places(&PLANT), places(&LIE), places(&SPOT))
 }

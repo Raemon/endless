@@ -5,6 +5,8 @@ ALL=['wheels','figure','bells','tally','scales','mirrors','shade','rings','flow'
 EACH=1 if len(kinds)>5 else 2
 t=T(int(sys.argv[1]) if len(sys.argv)>1 else 7,320,200); t.go()
 t.ev("""window.P={
+ /** Goes to the nearest place with such a thing in it that can be stood in front of from where `face` stands: some lie in rooms too small for that. */
+ near:async ok=>{for(let k=0;k<6;k++){const s=await H.go(await H.find(0,s=>s.kind!=='Town'&&s.hots.some(ok),k),0,9),h=s.hots.find(ok);for(const d of [1.3,1.9,.9])for(let a=0;a<8;a++)if(H.face(h,d,a*Math.PI/4)===h)return s}},
  press:async(s,h)=>{for(const d of [1.3,1.9,.9])for(let k=0;k<8;k++){const hot=H.face(h,d,k*Math.PI/4),l=[...document.getElementById('label').children].map(e=>e.textContent).join(' / ');if(hot===h){walk.act();walk.tick(.05);return l}}return null},
  run:async n=>{for(let i=0;i<n;i++){walk.tick(.05);if(i%10===0)await H.wait(12)}},
  shut:q=>q.wait.filter(w=>!w.on).map(w=>walk.ground.query(w.b[0]+.05,w.b[1]+.1,w.b[2]+.05,w.b[3]-.05,Math.min(w.b[4]-.1,w.b[1]+1.8),w.b[5]-.05,[]).length>0),
@@ -21,7 +23,7 @@ for how in [k for k in kinds if k!='carry']:
         v=VERBS.get(how,'turn')
         if v and '/ e %s,'%v not in r: bad.append(how+' does not say '+v)
 if 'carry' in kinds:
-    r=ev("const b=walk.bag;b.items=[];const s=await H.go(await H.find(0,s=>s.kind!=='Town'&&s.hots.some(h=>h.act==='wear'&&!h.by&&h.d===2)),0,9);const o=[];walk.take({act:'take',d:0,temp:{o:new THREE.Object3D()}});o.push('one: '+b.items);walk.take({act:'take',d:3,temp:{o:new THREE.Object3D()}});o.push('two in hand swaps: '+b.items);const h=s.hots.find(h=>h.act==='wear'&&!h.by&&h.d===2);o.push(await P.press(s,h));walk.take({act:'take',d:2,temp:{o:new THREE.Object3D()}});o.push('with it: '+b.items);return o.join(' | ')"); print('carry   ',r)
+    r=ev("const b=walk.bag;b.items=[];const s=await P.near(h=>h.act==='wear'&&!h.by&&h.d===2);const o=[];walk.take({act:'take',d:0,temp:{o:new THREE.Object3D()}});o.push('one: '+b.items);walk.take({act:'take',d:3,temp:{o:new THREE.Object3D()}});o.push('two in hand swaps: '+b.items);const h=s.hots.find(h=>h.act==='wear'&&!h.by&&h.d===2);o.push(await P.press(s,h));walk.take({act:'take',d:2,temp:{o:new THREE.Object3D()}});o.push('with it: '+b.items);return o.join(' | ')"); print('carry   ',r)
     if not('one: 0' in r and 'swaps: 3' in r and 'with it: 3,2' in r): bad.append('carry: '+r)
     r=ev("walk.bag.items=[];const s=await H.go(await H.find(SHARED.KIND.Camp,s=>s.hots.some(h=>h.act==='errand')),0,9);const l=await P.press(s,s.hots.find(h=>h.act==='errand'));const j=walk.job;if(!j)return 'no parcel: '+l;await P.run(12);const shown=!document.getElementById('aim').hasAttribute('hidden');const k=await Gen.ask('site',j.i,j.j);await walk.travel(k.json.x+6,k.json.z+6);for(let i=0;i<200&&!walk.person;i++){walk.tick(.05);await H.wait(25)}const h=walk.person?.hot;if(!h)return 'nobody waiting';walk.place(h.x+1.7,h.y-1.2,h.z);for(let i=0;i<4;i++)walk.tick(.02);walk.me.yaw=Math.atan2(1.7,0);walk.me.pitch=-.1;for(let i=0;i<8;i++)walk.tick(.02);const a=document.getElementById('label').textContent,arrow=document.getElementById('aim').hasAttribute('hidden');walk.act();walk.tick(.05);return [l,a,'arrow shown',shown,'gone',arrow,'delivered',!walk.job].join(', ')"); print('errand  ',r)
     if 'arrow shown, true, gone, true, delivered, true' not in r: bad.append('errand: '+r)

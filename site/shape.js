@@ -63,12 +63,10 @@ const shaping = ({ BLOCK, PLANT, VERTEX, PACK: [AXIS, SOLID, ROOM, NAME], MATTER
   };
   /** Directions as four bytes each, which is as much as an eye can tell. */
   const small = n => { const o = new Int8Array(n.length / 3 * 4); for (let i = 0, k = 0; i < n.length; i += 3, k += 4) for (let q = 0; q < 3; q++) o[k + q] = Math.round(n[i + q] * 127); return o; };
-  /** Which eighths of a cube any of these points are in or close to, one bit each: 1 for the upper half in x, 2 in y, 4 in z. */
-  const eighths = (p, low, size) => { let o = 0; const h = size / 2, e = size / 24, half = v => (v < h + e) | (v > h - e) << 1; for (let i = 0; i < p.length && o < 255; i += 3) { const a = half(p[i]), b = half(p[i + 1] - low), c = half(p[i + 2]); for (let q = 0; q < 8; q++) if (a >> (q & 1) & 1 && b >> (q >> 1 & 1) & 1 && c >> (q >> 2) & 1) o |= 1 << q; } return o; };
   /** Boxes, seven numbers each, put where they are in the world. */
   const placed = (b, x, z) => { const o = Float64Array.from(b); for (let i = 0; i < o.length; i += 7) { o[i] += x; o[i + 3] += x; o[i + 2] += z; o[i + 5] += z; } return o; };
   /** Panes of glass with a light behind them: where, and what colour. */
   const panes = b => { const o = []; for (let i = 0; i < b.length; i += BLOCK.n) if (b[i + BLOCK.glow] >= 1 && unpack(b[i + BLOCK.kind]).mat === GLASS) o.push([b[i], b[i + 1], b[i + 2], b[i + BLOCK.r], b[i + BLOCK.g], b[i + BLOCK.b]]); return o; };
-  return { ball, creased, plant, stands, squares, panes, small, placed, eighths, unpack, REACH };
+  return { ball, creased, plant, stands, squares, panes, small, placed, unpack, REACH };
 };
 const { unpack, REACH } = shaping(SHARED); // REACH: how far, in metres, a limb may join from the foot of its plant

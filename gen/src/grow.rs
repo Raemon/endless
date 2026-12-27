@@ -41,7 +41,7 @@ pub const VOCABULARY: Vocabulary = Vocabulary {
         "burnt", "robbed", "stained", "bricked", "raised", "heirs", // and what it did to this building
         "ground", "upper", "attic", "front", "back", "side", "party", // where on a building
         "main", "joined", "small", "indoors", "shore", "byre", "farm", "sealed", "gated", "made", "gate_side",
-        "vault", "sky", "holy", "great", "dead", "ruin", "relic", "mill", "loose", "town", "marked", "hidden", // what brought a place about
+        "vault", "sky", "holy", "great", "dead", "ruin", "relic", "mill", "loose", "town", "marked", "hidden", "near", "far", "by_road", "apart", // what brought a place about
     ],
 };
 
