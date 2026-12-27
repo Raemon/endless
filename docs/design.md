@@ -96,6 +96,24 @@ What the code has settled on, so that the next thing is done as the last was.
 
 **What is saved?** Where somebody is and where they last rested, what they carry and wear, their errand, the time of day, and the keys of what they have opened or taken. Settings are kept apart, in `settings.js`. All else comes from the seed, so a key must be made from the place and never from the order things were loaded in. (`save` in `worlds.js`)
 
+## How the haunted wood works
+
+A haunted world is the same world with a mode set in its address (`.n1`), so any seed can be one. Without it `wood` is null, no shader is changed and the generator makes just what it always did.
+
+**How is there always a coast?** `haunt::find` looks out from the middle of the world for a shore with open water on one side and room for a wood on the other. Some worlds have no sea to find, so a haunted one never has it lower than usual, and always has some coastal country. A test tries two hundred worlds, a fifth of them as hot and dry as can be. (`haunt.rs`)
+
+**What says where the wood is?** One number, the metres in from its edge, worked out from its heart, the seed and the day and nothing else, so that everyone in a world sees the same wood. It is written out three times, in Rust, in JavaScript and for the shaders; `tests/horror.py` compares the first two. How dark and how corrupted a spot is follow from it.
+
+**How does it creep?** The page's sum is smooth; the generator is told of it in steps of six metres, and the squares the edge has crossed are planted again. New trees come up small and grow with each step. Those that stood there before stay what they were. Nothing old is taken away until all of the new is ready. (`replant` in `haunt.js`)
+
+**What is dark?** `darkAt`: night, or deep under the crowns, whichever is more, less whatever lamps and fires give. It is a function of place and time only. Horrors come only where it is over `DARK` and go nowhere it is under `LIGHT`. One that is caught by the day makes for the nearest dark, and is taken away once nobody is looking. What it says is what one sees, for the shaders use the same sum.
+
+**Why can they be seen at all?** The air under the trees is a pale damp that trunks and bodies stand black against; and a horror has a faint edge of light of its own, and eyes that shine.
+
+**How is a horror made?** From one number. The last three figures are its size and the rest everything else: which of six plans its body follows, how many limbs and heads it has, what sort of head, and whether it has ribs, spines, horns or feelers. It is one skin on up to seventy bones, one thing to draw. (`horrors.rs`) What it does is kept apart from how it is drawn: `plot` and `stir` change a few plain things about it, `writhe` only reads them, and each page asks for its own walker whether one has hold of them (`isCaught`).
+
+**Is it fair?** Nothing comes for the first while after arriving, nor nearer than 28 metres. It stands, then follows, more slowly if one looks at it, before it runs. The run is about as fast as one's own and does not last. Light, a clearing, a wall too high to reach up or anything solid between will do.
+
 ## How everything people build is made
 
 **Why a grammar?** So that a town, a house, a window and the moulding over it are all made the same way, and can all be changed in the same place: `gen/src/world.grammar`. A rule is given a box of space, cuts it up, and hands the parts to other rules, until a part is one block. The file explains its own language at the top. A slip in it is reported with its line and what was probably meant, and `cargo test` checks it.
