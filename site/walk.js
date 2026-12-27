@@ -14,7 +14,7 @@ function stride() {
   if (limb.mode === 'dead') { if (!dying) fallen(); }
   if (me.x !== was.x || me.z !== was.z) { body.carry(me.x - was.x, me.z - was.z); } // carried, on something's back
   let fx = (key.KeyD || key.ArrowRight ? 1 : 0) - (key.KeyA || key.ArrowLeft ? 1 : 0) + stick.x, fz = (key.KeyW || key.ArrowUp ? 1 : 0) - (key.KeyS || key.ArrowDown ? 1 : 0) - stick.y; const l = hypot(fx, fz); if (l > 1) { fx /= l; fz /= l; } if (l > .15 || press.jump || limb.mode === 'hang') me.sit = 0;
-  const run = !!(key.ShiftLeft || key.ShiftRight) || hypot(stick.x, stick.y) > .93, crouch = !!(key.KeyC || key.crouch);
+  const run = !!(key.ShiftLeft || key.ShiftRight) || hypot(stick.x, stick.y) > .93, crouch = !!(key.KeyC || key.ControlLeft || key.ControlRight || key.crouch);
   Climb.TUNE.runSpeed = has(GREAVES) ? 15 : 6.2; const glide = has(FEATHER) && !limb.onGround && limb.mode === 'loco' && key.Space && limb.vel.y < 0; if (glide) { limb.vel.y = max(limb.vel.y, -2.3); const k = 1 - exp(-dt * 1.4); limb.vel.x = mix(limb.vel.x, -sin(me.yaw) * 13, k); limb.vel.z = mix(limb.vel.z, -cos(me.yaw) * 13, k); }
   body.advance({ forward: fz, right: fx, run, jump: !!key.Space, crouch, pressed: { ...press, hands: [...press.hands] } }, dt, cam.aspect); press.jump = press.crouch = press.letGo = false; press.hands = [false, false];
   const p = limb.pos; if (limb.mode === 'loco' && !limb.crouched) bumped(p, .3, offTrunk);
@@ -34,7 +34,7 @@ const onRock = () => me.y > groundH(me.x, me.z) + .05;
 function footfall(run) { const h = W.here; Snd.step(me.wade || me.water, run ? 1 : 0, onRock() || h && h.slope > .7 ? 'rock' : W.frost > .5 || (h && h.temp < .12) ? 'snow' : pal[4].r > .4 && moodNow.m < .2 ? 'sand' : 'grass'); }
 function heard(e) {
   const t = e.type; if (t === 'step') footfall(e.speed > 4); else if (t === 'grab') { Snd.puff(e.cls === 2 ? 420 : 900, .17, .07, 2.5); } else if (t === 'release' && !e.quiet) Snd.puff(1500, .05, .05, 4); else if (t === 'land' && e.v > 5) { Snd.puff(140, min(.4, e.v * .02), .25); quake = max(quake, e.hard ? .5 : 0); }
-  else if (t === 'mantle') Snd.puff(500, .13, .22, 1.5); else if (t === 'slip') Snd.puff(1100, .16, .3, 1); else if (t === 'exhaust') Snd.puff(260, .2, .3, 1); else if (t === 'tap') Snd.puff(1700, .09, .04, 4); else if (t === 'splash') Snd.puff(500, .4, .7, .5); else if (t === 'stroke') Snd.puff(700, .12, .3, 1); else if (t === 'kick' || t === 'wallJump' || t === 'wallrunStart') Snd.puff(300, .16, .1, 2);
+  else if (t === 'mantle') Snd.puff(500, .13, .22, 1.5); else if (t === 'slip') Snd.puff(1100, .16, .3, 1); else if (t === 'exhaust') Snd.puff(260, .2, .3, 1); else if (t === 'lastHand') Snd.puff(1700, .09, .04, 4); else if (t === 'splash') Snd.puff(500, .4, .7, .5); else if (t === 'stroke') Snd.puff(700, .12, .3, 1); else if (t === 'kick' || t === 'wallJump' || t === 'wallrunStart') Snd.puff(300, .16, .1, 2);
 }
 
 /* ---- The end of a long fall ---- */
@@ -44,8 +44,8 @@ async function fallen() {
 }
 
 /** Where a free hand would take hold, and how long the hands have left. */
-const gripMarks = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(.09, .012, .012), new THREE.MeshBasicMaterial({ color: new Color(3, 1.9, .5), transparent: true, opacity: .8, depthTest: false })); m.renderOrder = 9; m.visible = false; put(m, 0, 0, 0); return m; }), feelingOut = every(.08);
+const gripMarks = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(.09, .012, .012), new THREE.MeshBasicMaterial({ color: new Color(3, 1.9, .5), transparent: true, opacity: .8, depthTest: false })); m.renderOrder = 9; m.visible = false; put(m, 0, 0, 0); return m; });
 function grips() {
-  if (feelingOut()) { const h = playing && !bird && !travelling ? body.holds() : []; gripMarks.forEach((m, i) => { const q = h.find(o => o.hand === i); m.visible = !!q; if (q) { shift(m, q.x + q.nx * .02, q.z + q.nz * .02); m.position.y = q.y + .015; m.rotation.y = abs(q.nx) > .5 ? PI / 2 : 0; m.material.opacity = limb.mode === 'hang' ? .85 : .45; } }); }
+  { const h = playing && !bird && !travelling ? body.holds() : []; gripMarks.forEach((m, i) => { const q = h.find(o => o.hand === i); m.visible = !!q; if (q) { shift(m, q.x + q.nx * .02, q.z + q.nz * .02); m.position.y = q.y + .015; m.rotation.y = abs(q.nx) > .5 ? PI / 2 : 0; m.material.opacity = limb.mode === 'hang' ? .85 : .45; } }); }
   const k = limb.stamina, e = $('grip'); e.style.opacity = limb.mode === 'hang' || k < .98 ? 1 : 0; e.firstChild.style.transform = `scaleX(${k})`; e.classList.toggle('low', k < .25);
 }

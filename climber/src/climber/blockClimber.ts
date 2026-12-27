@@ -17,6 +17,10 @@ const FELT = 0.02;
 /** A fall that would kill on the mountain costs this many seconds of stumbling here, and nothing else. */
 const WORST_LANDING_SECONDS = 1.1;
 
+/** How long after a click an empty hand still takes what comes in reach, in seconds. On a wall the rig says how long. */
+const ASKS_ON_FOOT = 0.35;
+const ASKS_IN_AIR = 1.2;
+
 /** A body found inside a block is first pushed this far at a time, up to so far, in metres. */
 const NUDGE = 0.03;
 const MOST_NUDGE = 0.3;
@@ -48,6 +52,17 @@ export class BlockClimber extends PA.Player {
   override tickLoco(seconds: number, input: RigInput) {
     super.tickLoco(seconds, input);
     if (this.mode === "loco" && this.crouched) this.getDown();
+  }
+
+  /** A click with an empty hand always asks for a hold. To the rig a second click, after one that found nothing, takes
+   * the first back, and a click that found nothing on foot is remembered until some later jump. */
+  override updateArming(input: RigInput) {
+    const { hands, time } = this;
+    hands.forEach((hand, index) => {
+      if (hand.state !== "free" || !hand.armed) return;
+      if (input.grabPressed[index] || time - hand.pressT > (this.onGround ? ASKS_ON_FOOT : ASKS_IN_AIR)) hand.armed = false;
+    });
+    super.updateArming(input);
   }
 
   /** No fall is the end: what would have been is a worse landing. */

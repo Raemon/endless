@@ -1,8 +1,8 @@
 // Rock faces: cubes of the stones that the generator's crags.rs breaks steep hills into. Nobody should ever see a stone appear. The same stones are drawn at every distance:
-// at the furthest they come up out of the hill as one walks (`SINK`); where narrow cubes take the place of a wide one, one dissolves into the other; and the small stones that faces are built of grow out
-// of them by `ROCKV` in look.js, well within the cubes that have them. The boxes for hands and feet are asked for apart, and only close by.
+// at the furthest they come up out of the hill as one walks (`SINK`); where narrow cubes take the place of a wide one, one dissolves into the other; and the narrowest cubes have only the small stones that faces are
+// built of, each drawn over the wider one as soon as it has come, and those grow out by `ROCKV` in look.js, well within the cubes that have them. The boxes for hands and feet are asked for apart, and only close by.
 const Rocks = (() => {
-  const SIDE = l => 16 * 4 ** l, TOP = 2, FAR = 420, SPLIT = [0, 34, 115], FADE = .9, NEVER = 1e6; // how near a cube of each level is cut in sixty-four; and how long one takes to dissolve into the other
+  const SIDE = l => 16 * 4 ** l, TOP = 2, FAR = 420, SPLIT = [0, 34, 115], FADE = .9, NEVER = 1e6, CLOSE = 60, NONE = []; // how near a cube of each level is cut in sixty-four; how long one takes to dissolve into the other; and how near a cube does not wait for the rest
   const tiles = new Map(), spans = new Map(), surveying = every(.2), handling = every(.03); let busy = 0, want = [], handing = null, arriving = true;
   const fresh = [], SOME = 7 * 350; // cubes still to be handed to the graphics card, one to a frame; and how many boxes the climber's world takes in one go
   const off = (a, s, v) => max(a * s - v, 0, v - (a + 1) * s), far = (l, x, y, z) => { const s = SIDE(l); return hypot(off(x, s, me.x), off(y, s, me.y + 1), off(z, s, me.z)); };
@@ -13,15 +13,18 @@ const Rocks = (() => {
   const first = t => t.d < [20, 60, FAR][t.l];
   function survey(now) {
     arriving = now; want = []; const seen = new Set(), up = new Set(), s = SIDE(TOP), n = ceil(FAR / s), cx = floor(me.x / s), cz = floor(me.z / s);
-    const visit = (l, x, y, z) => { const d = far(l, x, y, z), k = idOf(l, x, y, z), t = tiles.get(k); seen.add(k); if (!t) { want.push({ k, l, x, y, z, d, p: d / SIDE(l) - l * .25 - (!l && d < 12 ? 9 : 0) }); return; } t.d = d; t.cut = splits(t); if (due(t)) for (const q of t.some) visit(...part(t, q)); };
-    const ready = t => t && !t.busy, show = t => { if (splits(t)) { const k = t.some.map(q => tiles.get(idOf(...part(t, q)))); if (k.every(ready)) { k.forEach(show); return; } } up.add(t); };
+    const visit = (l, x, y, z) => { const d = far(l, x, y, z), k = idOf(l, x, y, z), t = tiles.get(k); seen.add(k); if (!t) { want.push({ k, l, x, y, z, d, p: d / SIDE(l) - l * .25 - (!l && d < 12 ? 9 : 0) }); return; } t.d = d; t.cut = splits(t); if (due(t)) for (const q of t.some) { const c = part(t, q); if (t.l > 1 || far(...c) < SPLIT[1] * 1.18) visit(...c); } };
+    const ready = t => t && !t.busy, show = t => { if (t.l === 1) { up.add(t); if (splits(t)) for (const q of t.some) { const c = tiles.get(idOf(...part(t, q))); if (ready(c)) up.add(c); } return; } if (splits(t)) { const k = t.some.map(q => tiles.get(idOf(...part(t, q)))); if (k.every(ready)) { k.forEach(show); return; } t.gone = t.some.filter((q, i) => ready(k[i]) && k[i].d < CLOSE); t.gone.forEach(q => show(tiles.get(idOf(...part(t, q))))); } up.add(t); };
+    for (const t of tiles.values()) t.gone = NONE;
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const x = cx + i, z = cz + j; if (hypot(off(x, s, me.x), off(z, s, me.z)) > FAR) continue; const k = x + ':' + z, span = spans.get(k); if (!span) { if (span === undefined) { spans.set(k, null); busy++; here(Gen.ask('rocky', x, z, s)).then(r => { busy--; spans.set(k, r.span); surveying.now(); }); } continue; }
       if (span[0] < span[1]) for (let y = floor(span[0] / s); y * s < span[1]; y++) { visit(TOP, x, y, z); const t = tiles.get(idOf(TOP, x, y, z)); if (ready(t)) show(t); } }
     if (spans.size > 200) for (const k of spans.keys()) { const [x, z] = k.split(':'); if (hypot(off(+x, s, me.x), off(+z, s, me.z)) > FAR * 2) spans.delete(k); }
-    want.sort(now ? (a, b) => first(b) - first(a) || a.p - b.p : (a, b) => a.p - b.p); for (const [k, t] of tiles) { if (t.o && !t.busy) seem(t, up.has(t)); if (!seen.has(k) && !t.busy && !t.o?.visible) { fell(t); tiles.delete(k); } }
+    want.sort(now ? (a, b) => first(b) - first(a) || a.p - b.p : (a, b) => a.p - b.p); for (const [k, t] of tiles) { if (t.o && !t.busy) { seem(t, up.has(t)); if (up.has(t)) leaveOut(t); } if (!seen.has(k) && !t.busy && !t.o?.visible) { fell(t); tiles.delete(k); } }
   }
   /** Shows a cube or puts it away at once. What is put away leaves the scene, which has to look at all that is in it several times a frame. */
   const show = (t, on) => { if (t.o.visible === on) return; t.o.visible = on; if (on) scene.add(t.o); else t.o.removeFromParent(); };
+  /** Leaves out of a wide cube the parts that narrower ones stand in for. Nobody close to a face should wait until all the rest of it has come. */
+  function leaveOut(t) { const now = t.gone.join(); if (t.l < 2 || t.cutBy === now) return; t.cutBy = now; const g = t.o.geometry; g.clearGroups(); t.o.material = now ? [M.rock] : M.rock; if (!now) return; let at = 0; for (const q of [...t.gone, 64]) { if (t.from[q] > at) g.addGroup(at, t.from[q] - at, 0); at = t.from[q + 1]; } }
   /** When a cube began to come up out of the hill, to dissolve in, and to dissolve away: by the shader's clock. */
   const when = (t, rise, come, go) => { const a = t.o.geometry.attributes.aBorn; a.array.set([rise, come, go]); a.needsUpdate = true; };
   /** The same without anyone noticing: a cube that nothing stood for rises, and the rest dissolve one into another. */
@@ -35,9 +38,9 @@ const Rocks = (() => {
   function hand() { if (handing) { const t = handing; handing = null; if (t.o) { t.o.geometry.setDrawRange(0, Infinity); t.o.frustumCulled = true; show(t, false); t.busy = false; surveying.now(); } } const t = fresh.shift(); if (t?.o) { handing = t; t.o.geometry.setDrawRange(0, 3); t.o.frustumCulled = false; show(t, true); } }
   function fell(t) { soften(t, true); if (t.o) { drop(t.o); t.o = null; } }
   async function load({ k, l, x, y, z, d }) {
-    const t = { l, x, y, z, d, busy: true, got: false, some: [], o: null, solid: null, asked: false, boxes: null, leaves: 0, was: false }, s = SIDE(l); tiles.set(k, t); t.asked = !l && d < 24; busy++; const r = await here(Gen.ask('rock', x, y, z, s, t.asked)); busy--; t.got = true; if (t.asked) t.solid = r.solid; if (!r.idx.length) { t.busy = false; surveying.now(); return; }
+    const t = { l, x, y, z, d, busy: true, got: false, some: [], gone: NONE, from: null, o: null, solid: null, asked: false, boxes: null, leaves: 0, was: false }, s = SIDE(l); tiles.set(k, t); t.asked = !l && d < 24; busy++; const r = await here(Gen.ask('rock', x, y, z, s, t.asked)); busy--; t.got = true; if (t.asked) t.solid = r.solid; if (!r.idx.length) { t.busy = false; surveying.now(); return; }
     const g = landGeom(r, 4, 'aE'); for (const k of ['normal', 'aG']) (g.attributes[k].data || g.attributes[k]).onUpload(function () { this.array = null; }); // the graphics card has them now; places and triangles are kept, for `along`
-    const m = t.o = new THREE.Mesh(g, M.rock); g.setAttribute('aBorn', new THREE.InstancedBufferAttribute(new Float32Array([-NEVER, -NEVER, NEVER]), 3)); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = M.rockShadow; castsIn(m, ...[[0, 1], [0, 1, 2], [1, 2]][l]); m.visible = false; still(put(m, x * s, 0, z * s)); m.removeFromParent(); t.some = r.some; fresh.push(t);
+    const m = t.o = new THREE.Mesh(g, M.rock); g.setAttribute('aBorn', new THREE.InstancedBufferAttribute(new Float32Array([-NEVER, -NEVER, NEVER]), 3)); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = M.rockShadow; castsIn(m, ...[[0, 1], [0, 1, 2], [1, 2]][l]); m.visible = false; still(put(m, x * s, 0, z * s)); m.removeFromParent(); t.some = r.some; t.from = r.from; fresh.push(t);
   }
   /** Asks for the boxes of a narrow cube that came without them. */
   async function firm(t) { t.asked = true; busy++; const r = await here(Gen.ask('body', t.x, t.y, t.z)); busy--; t.solid = r.solid; }

@@ -4,9 +4,12 @@ import { PA, type RigBox, type RigHold, type RigLedge } from "../climber/pa";
 export type Floor = (x: number, z: number, y: number) => number;
 
 /** A box as the rig's hash keeps it; `ledgesAt` says which state of the world its ledges were worked out for. */
-type Kept = RigBox & { st: number; isGone?: boolean; sides?: number; ledges?: RigLedge[]; ledgesAt?: number };
+type Kept = RigBox & { st: number; slant: number; isGone?: boolean; sides?: number; ledges?: RigLedge[]; ledgesAt?: number };
 type Cells = Pick<Map<number, RigBox[]>, "get">;
 type Hash = { grid: Cells; _insert(b: RigBox): void; _unindex(b: RigBox): void };
+/** How far a stone's face is turned from the side its edge is held from, in radians: crags.rs counts it in twentieths, 32 for none. */
+const slantOf = (how: number) => (how < 128 ? 0 : (Math.floor(how / 128) - 32) / 20);
+export const slantOn = ({ L }: RigHold): number => (L as RigLedge & { box: Kept }).box.slant;
 /** Whether the box a hand holds has been taken out of the world. */
 export const isGone = ({ L }: RigHold): boolean => !!(L as RigLedge & { box: Kept }).box.isGone;
 /** Where boxes came or went, and which state of the world that made. */
@@ -16,6 +19,8 @@ type Change = { state: number; x0: number; z0: number; x1: number; z1: number };
 const HILL = { solid: true, thin: false, noLedge: true, kind: "hill" } as RigBox;
 /** The body of a rock face stands for its shape only roughly; whoever made its holds has felt for room on them. */
 const ROCK = "rock";
+/** How far in front of the stones that are drawn it may stand. */
+const ROUGHLY = 0.3;
 /** A ledge this near the ground has no room for a hand under it. */
 const BURIED = 0.12;
 /** Anything asked about smaller than this is a fingertip, and fingers feel what a body passes through. */
@@ -40,7 +45,8 @@ export class Ground extends PA.World {
 
   /** Adds boxes given as [x0, y0, z0, x1, y1, z1, how solid] (1 all through, 2 to hands and feet, 3 with no holds,
    * 4 the body of rock: no holds either, and never in the way of a hand's room on what is set into it;
-   * plus 8 for each side that has a top edge to hold, 8 +x, 16 -x, 32 +z, 64 -z, or nothing if any may). */
+   * plus 8 for each side that has a top edge to hold, 8 +x, 16 -x, 32 +z, 64 -z, or nothing if any may; and
+   * over that, times 128, how far the stone's face is turned from that side, as `slantOf` reads it). */
   addBoxes(all: Float64Array): RigBox[] {
     const boxes: RigBox[] = [];
     for (let i = 0; i < all.length; i += 7) {
@@ -48,7 +54,7 @@ export class Ground extends PA.World {
       const box = {
         x0: all[i], y0: all[i + 1], z0: all[i + 2], x1: all[i + 3], y1: all[i + 4], z1: all[i + 5],
         solid: true, thin: how === 2, noLedge: how >= 3, kind: how === 4 ? ROCK : "wall", st: 0,
-        sides: Math.floor(all[i + 6] / 8) || undefined,
+        sides: Math.floor(all[i + 6] / 8) % 16 || undefined, slant: slantOf(all[i + 6]),
       } as Kept;
       (this as unknown as Hash)._insert(box);
       boxes.push(box);
@@ -56,6 +62,15 @@ export class Ground extends PA.World {
     this.changed(boxes);
     return boxes;
   }
+
+  /** The highest there is to stand on at a spot, rock or hill, that is no higher than `most`. */
+  topAt(x: number, z: number, from: number, most: number): number {
+    let top = this.floor(x, z, most);
+    if (top > most) return Infinity;
+    for (const box of this.query(x, from, z, x, most, z, this.under)) if (!box.thin && box.y1 <= most && box.y1 > top) top = box.y1;
+    return top;
+  }
+  private readonly under: RigBox[] = [];
 
   take(boxes: RigBox[]) {
     const hash = this as unknown as Hash;
@@ -98,9 +113,14 @@ export class Ground extends PA.World {
     );
   }
 
+  /** While a hand looks for a hold: the body of the rock stands out in front of holds that are in plain sight. */
+  isAiming = false;
   private isFeeling = false;
+  /** Whether room for a hand was felt for as the box was made: then other edges felt for beside it are no bar to it either. */
+  private isFelt = false;
   override _ledgesOf(box: RigBox): RigLedge[] {
     this.isFeeling = true;
+    this.isFelt = (box as Kept).sides !== undefined;
     const ledges = super._ledgesOf(box);
     this.isFeeling = false;
     return ledges;
@@ -110,7 +130,7 @@ export class Ground extends PA.World {
     const met = super.query(...room);
     if (!this.isFeeling) return met;
     let kept = 0;
-    for (const box of met) if (box.kind !== ROCK) met[kept++] = box;
+    for (const box of met) if (box.kind !== ROCK && !(this.isFelt && (box as Kept).sides)) met[kept++] = box;
     met.length = kept;
     return met;
   }
@@ -122,7 +142,9 @@ export class Ground extends PA.World {
   }
 
   override raycast(...[x, y, z, dx, dy, dz, info]: Parameters<InstanceType<typeof PA.World>["raycast"]>): number {
-    const met = super.raycast(x, y, z, dx, dy, dz, info);
+    const hit: NonNullable<typeof info> = info ?? {};
+    let met = super.raycast(x, y, z, dx, dy, dz, hit);
+    if (this.isAiming && met <= 1 && hit.box?.kind === ROCK) met = Math.min(1, met + ROUGHLY / Math.hypot(dx, dy, dz));
     const steps = Math.min(MOST_RAY_STEPS, Math.ceil(Math.hypot(dx, dy, dz) / RAY_STEP));
     const last = Math.min(1, met);
     const under = (t: number) => y + dy * t - this.floor(x + dx * t, z + dz * t, y + dy * t);
