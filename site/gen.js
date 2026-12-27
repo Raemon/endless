@@ -37,6 +37,10 @@ const Gen = (() => {
       creature: (kind, seed, i, j) => (g.creature(kind, seed, i, j), { parts: four().map(p => shape.creased(p)) }),
       fauna: (i, j, role, kin) => (g.fauna(i, j, role, kin), { json: JSON.parse(text()), parts: four(5).map(p => shape.creased(p, .3)) }),
       gift: (id, form, i, j) => (g.gift(id, form, i, j), { mesh: shape.creased(floats(0)) }),
+      coast: () => { g.coast(); return JSON.parse(text()); },
+      haunted: (x, z, r, phase, i, j) => (g.haunted(x, z, r, phase, i, j), {}),
+      horror: seed => { g.horror(seed); const json = JSON.parse(text()), mesh = floats(0); let o = 0; return { json, parts: json.bones.map(b => shape.creased(mesh.subarray(o * VERTEX.n, (o += b.n) * VERTEX.n), .3)) }; },
+      growth: (kind, seed) => (g.growth(kind, seed), { mesh: shape.creased(floats(0), .3) }),
       person: (i, j, seed) => (g.person(i, j, seed), { mesh: shape.creased(floats(0)) }),
       /** The spot itself, or with `tries`, somewhere near it that is dry, not steep, and out of the woods if that can be had. And how high it is. */
       landing: (x, z, tries) => {
@@ -54,7 +58,7 @@ const Gen = (() => {
   api.start = async (seed, laws) => {
     const { g, run, text, spot } = await wrap(bytes, SHARED);
     g.init(seed, ...laws);
-    api.now = { height: g.height, water: g.water, rough: g.rough, kind: g.site_kind, spot, mood: (x, z) => { g.mood(x, z); return JSON.parse(text()); } };
+    api.now = { height: g.height, water: g.water, rough: g.rough, kind: g.site_kind, spot, mood: (x, z) => { g.mood(x, z); return JSON.parse(text()); }, coast: run.coast };
     const body = `const shaping=${shaping},wrap=${wrap};let w;onmessage=async e=>{const{id,op,args,bytes}=e.data;if(bytes)w=await wrap(bytes,${JSON.stringify(SHARED)});
       const r=w.run[op](...args);const t=new Set(),find=v=>{if(ArrayBuffer.isView(v))t.add(v.buffer);else if(v&&typeof v==='object')for(const q of Object.values(v))find(q)};find(r);postMessage({id,r},[...t])}`;
     local = run; // used if workers can't start
@@ -66,6 +70,8 @@ const Gen = (() => {
   };
   const send = (w, op, args, b) => new Promise(ok => { const id = next++; w.load++; waiting.set(id, ok); w.postMessage({ id, op, args, bytes: b }); });
   api.ask = (op, ...args) => crew.length ? send(crew.reduce((a, b) => b.load < a.load ? b : a), op, args) : new Promise(ok => setTimeout(() => ok(local[op](...args))));
+  /** Says something to every copy, before whatever they are asked next. */
+  api.tell = (op, ...args) => { local[op](...args); for (const w of crew) send(w, op, args); };
   api.size = () => Math.max(1, crew.length);
   return api;
 })();
