@@ -86,6 +86,8 @@ pub fn settle(w: &mut World, id: (i32, i32)) -> Domain {
     for (side, a, b) in [(0, 0, 0), (0, 1, 0), (1, 0, 0), (1, 0, 1)] { // west, east, north, south
         let h = hash(w.seed, id.0 + a, id.1 + b, 311 + side); if h % 10 < 2 { continue; } let r = (h >> 8) as i32 % SPAN; let k = if side == 0 { r * SPAN + a * 4 } else { b * 4 * SPAN + r }; walk(&mut links, k as usize);
         if a == 1 { links[k as usize] |= bit(1, 0); } if b == 1 { links[k as usize] |= bit(0, 1); } }
+    // and nowhere dry is there nothing at all
+    for k in 0..25 { if kinds[k] == Kind::Empty && lie[k].dry { kinds[k] = Kind::Way; } }
     Domain { id, town: (i0 + ti, j0 + tj), kinds, links, story }
 }
 

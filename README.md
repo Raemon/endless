@@ -56,7 +56,8 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `kit.rs` | blocks, and walls made of them |
 | `sites.rs` | puts a place together and hands it to the page |
 | `puzzle.rs`, `tricks.rs`, `mill.rs` | makes puzzles, proves them, and keeps the ones worth solving; builds them with their clues; water and its channels |
-| `crags.rs` | rock faces: the function they are made from, its surface, and what there is to hold |
+| `ways.rs` | what stands by the roads and in the open between places, and shows how far it is to town |
+| `crags.rs` | rock faces: the stones they are made of, and what there is to hold |
 | `habit.rs` | how a world, a region, a species and one plant or person each bend what they are made by |
 | `flora.rs`, `shoot.rs`, `spray.rs` | which plants grow where, how one grows, how its leaves and flowers are drawn |
 | `fauna.rs`, `creatures.rs` | animals; people and birds |
@@ -78,7 +79,7 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `stage.js` | the clock, the renderer and its lights, where things are, how they come and go |
 | `land.js` | streaming ground and plants; what the ground is like |
 | `sites.js` | streaming the places people made; what of them is solid; what they do on their own |
-| `rock.js` | streaming rock faces, finer the closer they are |
+| `rock.js` | streaming rock faces, and how they come and go unseen |
 | `herd.js` | drawing animals, each with its own build and coat |
 | `life.js` | weather, animals, birds, fire, rolling stones |
 | `day.js` | time of day, the mood of the country, light |
@@ -128,6 +129,8 @@ cd gen && cargo build --release --examples && target/release/examples/rock_view 
 ```
 
 `cliffs` lists such places, `rock_time` says how long their rock takes to make, and `tests/looks_rock.py` photographs them in the real page.
+
+`stops` says how far one walks in a world before coming to the next thing: `cargo run --release --example stops -- 1,2,3`.
 
 To see the leaves and flowers of a world's plants the same way (seed, output, strangeness): `cargo run --release --example leaves -- 7 leaves.ppm 60`.
 

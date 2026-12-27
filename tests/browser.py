@@ -17,7 +17,7 @@ HELP="""window.H={wait:ms=>new Promise(r=>setTimeout(r,ms)),key:(c,d)=>dispatchE
  find:async(kind,ok=()=>true,skip=0)=>{for(let r=0;r<40;r++)for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){if(Math.max(Math.abs(i),Math.abs(j))!==r)continue;const k=Gen.now.kind(i,j);if(!k||kind&&k!==kind)continue;const s=await H.site(i,j);if(ok(s)&&!skip--)return s}},
  town:()=>H.find(SHARED.KIND.Town,s=>s.alive),
  /** Goes to a place, and waits until it stands. */
- go:async(s,dx=0,dz=0)=>{await walk.travel(s.x+dx,s.z+dz);let q;for(let n=0;n<400&&!(q=walk.sites.get(s.i+','+s.j))?.grp;n++){walk.tick(.01);await H.wait(20)}walk.settle(true);return q},
+ go:async(s,dx=0,dz=0)=>{await walk.travel(s.x+dx,s.z+dz);if(Math.hypot(walk.me.x-s.x,walk.me.z-s.z)>60)walk.place(s.x+dx,Gen.now.height(s.x+dx,s.z+dz)+.1,s.z+dz);/* in a wood one arrives at its edge */let q;for(let n=0;n<400&&!(q=walk.sites.get(s.i+','+s.j))?.grp;n++){walk.tick(.01);await H.wait(20)}walk.settle(true);return q},
  /** Stands at a spot, and stays there until all the rock about it has come. */
  stay:async(x,y,z)=>{for(let i=0,q=0;i<300&&q<6;i++){walk.place(x,y,z);walk.tick(.004);walk.stream(true);q=walk.rocks.ready()?q+1:0;await H.wait(15)}walk.settle(true)},
  /** Stands so far from a thing, on one side of it, and looks at it. Gives what would be used. */

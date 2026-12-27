@@ -1,5 +1,5 @@
 //! The generator. Everything in the world comes from here as plain buffers; the page only draws it.
-pub mod crags; pub mod creatures; pub mod fauna; pub mod flora; pub mod grammar; pub mod grow; pub mod habit; pub mod house; pub mod kit; pub mod laws; pub mod mesh; pub mod mill; pub mod noise; pub mod outdoors; pub mod people; pub mod places; pub mod plan; pub mod puzzle; pub mod rocks; pub mod roof; pub mod room; pub mod shared; pub mod shoot; pub mod sites; pub mod spray; pub mod tex; pub mod tools; pub mod town; pub mod tricks; pub mod words; pub mod world;
+pub mod crags; pub mod creatures; pub mod fauna; pub mod flora; pub mod grammar; pub mod grow; pub mod habit; pub mod house; pub mod kit; pub mod laws; pub mod mesh; pub mod mill; pub mod noise; pub mod outdoors; pub mod people; pub mod places; pub mod plan; pub mod puzzle; pub mod rocks; pub mod roof; pub mod room; pub mod shared; pub mod shoot; pub mod sites; pub mod spray; pub mod tex; pub mod tools; pub mod town; pub mod tricks; pub mod ways; pub mod words; pub mod world;
 use mesh::norm;
 use noise::*;
 use std::fmt::Write;
@@ -8,10 +8,10 @@ use world::*;
 
 pub struct State { w: World, f: [Vec<f32>; 5], idx: [Vec<u32>; 2], b: Vec<u8>, txt: String, crags: Vec<((i32, i32, u32), Rc<crags::Rock>)> }
 impl State {
-    /// The rock under a square of the map. The last few are kept, since a tall face is asked for cube by cube.
+    /// The rock under a square of the map. The last few are kept, since a tall face is asked for cube by cube, but not more stones than there is room for.
     fn crag(&mut self, cx: i32, cz: i32, size: f64) -> Rc<crags::Rock> {
         let id = (cx, cz, size as u32); if let Some(k) = self.crags.iter().position(|c| c.0 == id) { return self.crags[k].1.clone(); }
-        let r = Rc::new(crags::Rock::new(&mut self.w, cx as f64 * size, cz as f64 * size, size)); if self.crags.len() > 40 { self.crags.remove(0); } self.crags.push((id, r.clone())); r
+        let r = Rc::new(crags::Rock::new(&mut self.w, cx as f64 * size, cz as f64 * size, size)); let mut held = 0; let keep = self.crags.iter().rev().take(24).take_while(|c| { held += c.1.weight(); held < 30_000 }).count(); self.crags.drain(..self.crags.len() - keep); self.crags.push((id, r.clone())); r
     }
 }
 static mut S: Option<State> = None;
@@ -44,10 +44,12 @@ fn st() -> &'static mut State { unsafe { S.as_mut().expect("init first") } } // 
 
 /// The points of a square with one extra row on each side, for normals.
 fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> { let m = n + 3; (0..m * m).map(|k| w.point(x0 + ((k / m) as f64 - 1.) * step, z0 + ((k % m) as f64 - 1.) * step, step as f32 * 1.6)).collect() }
-/// A cube of rock surface, `size` metres across. Floats: 0 places, with heights the world's own, 1 which way they face, 2 boxes for the climber (only the cubes crags::NEAR across). Bytes as in `chunk`.
-#[no_mangle] pub extern "C" fn rock(cx: i32, cy: i32, cz: i32, size: f64) { let s = st(); let r = s.crag(cx, cz, size); let k = r.skin(&mut s.w, cy as f32 * size as f32); s.f[0] = k.pos; s.f[1] = k.nor; s.f[2] = k.boxes; s.b = k.mat; s.idx[0] = k.idx; }
+/// The stones of a cube of rock, `size` metres across, to be drawn. Floats: 0 places, with heights the world's own, 1 which way they face, 2 which of its 64 parts have any. Bytes, 20 to a vertex: see crags::Skin.
+#[no_mangle] pub extern "C" fn rock(cx: i32, cy: i32, cz: i32, size: f64) { let s = st(); let r = s.crag(cx, cz, size); let k = r.skin(&mut s.w, cy as f32 * size as f32); s.f[0] = k.pos; s.f[1] = k.nor; s.f[2] = k.parts; s.b = k.mat; s.idx[0] = k.idx; }
+/// The boxes of such a cube for the climber, crags::NEAR metres across, in buffer 2.
+#[no_mangle] pub extern "C" fn body(cx: i32, cy: i32, cz: i32) { let s = st(); s.f[2] = s.crag(cx, cz, crags::NEAR).body(cy as f32 * crags::NEAR as f32); }
 /// Whether rock stands over a spot, so that nobody is set down inside it.
-#[no_mangle] pub extern "C" fn buried(x: f64, z: f64) -> bool { let (i, j) = ((x / crags::NEAR).floor(), (z / crags::NEAR).floor()); st().crag(i as i32, j as i32, crags::NEAR).spot((x - i * crags::NEAR) as f32, (z - j * crags::NEAR) as f32).cover > 0. }
+#[no_mangle] pub extern "C" fn buried(x: f64, z: f64) -> bool { let (i, j) = ((x / crags::NEAR).floor(), (z / crags::NEAR).floor()); st().crag(i as i32, j as i32, crags::NEAR).stands((x - i * crags::NEAR) as f32, (z - j * crags::NEAR) as f32) }
 /// Between what heights there is any rock over a square of the map, in buffer 0; the first is the higher if there is none.
 #[no_mangle] pub extern "C" fn rocky(cx: i32, cz: i32, size: f64) { let s = st(); s.f[0] = s.crag(cx, cz, size).span.to_vec(); }
 

@@ -77,13 +77,35 @@ const M = {
       float lit_=vM.y; if(lit_>.02){ float k=smoothstep(0.,.35,lit_*1.35+(l1.b-.5)*.8*near-.25); alb=mix(alb,vec3(.105,.068,.036)*(.5+l1.a*1.5),k*.85); bump=mix(bump,vec3(l1.x-.5,0.,l1.y-.5)*1.1*near,k); }
       float loose=max(vG.a,vR.a); { float k=smoothstep(.32,.68,loose+(s1.b-.45)*.7*near+(g2.b-.5)*.35); vec4 q=mix(s1,d1,smoothstep(.3,.6,vR.a)); alb=mix(alb,vL.rgb*mix(1.,.3+q.a*1.25,near*.9+.1)*(1.+wide*.35),k); bump=mix(bump,vec3(q.x-.5,0.,q.y-.5)*1.15*near,k); ao=mix(ao,.6+.55*q.b,k*near); }
       if(steep>.01){ vec3 b1=vec3(0.),b2=vec3(0.); stone(8.,P,N,1./6.,b1,r1); stone(2.,P,N,1./48.,b2,r2); float k=smoothstep(.2,.7,steep+(r1.b-.5)*.5*near); float a=mix(1.,.35+r1.a*1.35,near*.9)*(.78+r2.a*.5); alb=mix(alb,vR.rgb*a,k); bump=mix(bump,b1*1.05*near+b2*.5*smoothstep(2600.,300.,D),k); ao=mix(ao,.45+.45*r2.b+.35*r1.b*near,k); gloss=.12*k;
-        if(D<16.){ vec3 b3=vec3(0.); vec4 r3; stone(8.,P+5.,N,1./1.4,b3,r3); float c=smoothstep(16.,5.,D)*k; alb*=mix(1.,.5+r3.a,c*.75); bump+=b3*1.1*c; if(D<5.){ vec3 b4=vec3(0.); vec4 r4; stone(8.,P,N,3.1,b4,r4); float f=smoothstep(5.,1.2,D)*k; alb*=mix(1.,.55+r4.a*.9,f*.7); bump+=b4*.8*f; } }
-        float lip=vL.a*2.008-1.008; if(abs(lip)>.03&&D<40.){ lip*=.55+r1.a*.9; float c=smoothstep(40.,10.,D)*k,up=smoothstep(.05,.8,lip)*c,under=smoothstep(-.03,-.7,lip)*c; alb=mix(alb,vec3(dot(alb,vec3(.33))),.25*up)*(1.+.42*up)*(1.-.42*under); bump.y+=.3*up-.35*under; } }
+        if(D<16.){ vec3 b3=vec3(0.); vec4 r3; stone(8.,P+5.,N,1./1.4,b3,r3); float c=smoothstep(16.,5.,D)*k; alb*=mix(1.,.5+r3.a,c*.75); bump+=b3*1.1*c; if(D<5.){ vec3 b4=vec3(0.); vec4 r4; stone(8.,P,N,3.1,b4,r4); float f=smoothstep(5.,1.2,D)*k; alb*=mix(1.,.55+r4.a*.9,f*.7); bump+=b4*.8*f; } } }
       float sn=max(vM.x,uFrost*.75*step(.3,1.-loose)); if(sn>.01){ vec4 w1=tx(4.,P.xz/8.); float k=smoothstep(.35,.6,sn*(1.-steep*.72)+(.5-g2.b)*.5+(1.-ao)*.1); alb=mix(alb,vec3(.56,.61,.68)*(.72+w1.a*.46),k); bump=mix(bump,vec3(w1.x-.5,0.,w1.y-.5)*.8*near,k); ao=mix(ao,1.,k); gloss=mix(gloss,.3,k); }
       float wt=max(vM.z,uWet*(1.-vM.x)*.8); alb*=1.-.5*wt; gloss=max(gloss,wt*(.25+.6*smoothstep(.45,.25,mix(g1.b,s1.b,.5))*uWet));
       n=normalize(N+bump); }`,
   }),
 };
+/** What moves a stone: at the edge of where rock is drawn it comes up out of the hill, `aBorn.x` says when if it is late, and the small ones that its faces are built up of grow out of it close by, taking on their own look as they do. aL is which way it goes, and which of the two it is. */
+const ROCKV = /* glsl */`attribute vec4 aL; attribute vec3 aBorn; uniform float uTime; uniform vec3 uMe;
+float vgone; vec3 risen(vec3 p){ vec3 w=(modelMatrix*vec4(p,1.)).xyz,to=(aL.xyz*255.-128.)/127.; float age=uTime-aBorn.x; bool small=aL.a>.002; float gone=small?smoothstep(13.,33.,distance(w,uMe)):max(smoothstep(330.,405.,distance(w.xz,uMe.xz)),age<0.?0.:1.-smoothstep(0.,3.,age)); vgone=small?gone:0.; return p+to*(small?${SHARED.SINK[1].toFixed(1)}:${SHARED.SINK[0].toFixed(1)})*gone; }`;
+/** Rock: stones with flat faces. Whatever the light, a top is lighter than a side and a side than what is beneath; edges are worn pale, and what grows on top stops short of them. */
+M.rock = matter('rock', {
+  head: ROCKV + 'attribute vec4 aG,aR,aM,aE; varying vec4 vG,vR,vM,vE; varying vec3 vN,vBorn;', vert: 'transformed=risen(position); vG=vec4(aG.rgb*aG.rgb,aG.a); vR=vec4(aR.rgb*aR.rgb,1.); vE=aE*'+SHARED.EDGE+'.; vM=aM; vN=normal; vBorn=vec3(uTime-aBorn.yz,vgone);',
+  fhead: 'varying vec4 vG,vR,vM,vE; varying vec3 vN,vBorn;' + TEX,
+  surf: /* glsl */`{ float grain=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))); if(vBorn.x>=0.&&vBorn.x/.9<grain||vBorn.y>=0.&&vBorn.y/.9>=grain) discard;
+    vec3 N=normalize(vN); float here=1.-vBorn.z; vec3 P=vec3(vW.x+mod(uOrg.x,3072.),vW.y,vW.z+mod(uOrg.y,3072.)); float D=distance(vW,cameraPosition),near=smoothstep(70.,12.,D); vec3 b=vec3(0.),b1=vec3(0.),b2=vec3(0.); vec4 r1,r2,g1=tx(0.,P.xz/3.); stone(8.,P,N,1./6.,b1,r1); stone(2.,P,N,1./24.,b2,r2);
+    float top=smoothstep(.45,.75,N.y),under=smoothstep(-.1,-.5,N.y); alb=vR.rgb*mix(1.,vM.w*1.992,here)*mix(1.,.55+r1.a*.95,near*.8+.1)*(.76+r2.a*.5); b=b1*.6*near+b2*.35*smoothstep(400.,60.,D); ao=vM.y*mix(1.,.75+.4*r1.b,near); gloss=.06;
+    if(D<16.){ vec3 b3=vec3(0.); vec4 r3; stone(8.,P+5.,N,1./1.4,b3,r3); float c=smoothstep(16.,5.,D); alb*=mix(1.,.62+r3.a*.76,c*.7); b+=b3*.55*c; }
+    /* how far it is to the edge of this face, and which way */
+    float e=min(min(vE.x,vE.y),min(vE.z,vE.w)),fine=fwidth(e); vec3 px=dFdx(vW),py=dFdy(vW); vec3 rx=cross(py,N),ry=cross(N,px); float det=dot(px,rx); vec3 to=-(dFdx(e)*rx+dFdy(e)*ry)*sign(det); to/=max(length(to),1e-6);
+    /* the margin is rough where the face is not: broken back unevenly, pitted, and turned over toward the edge */
+    float wide=.035+.08*r1.b*r2.a+.012*min(D,30.)/6.,seen_=smoothstep(wide*2.,wide*.5,fine)*here,c=smoothstep(34.,16.,D)*seen_; vec3 pits=vec3(0.); float broken=.5; if(c>0.){ vec3 m1=vec3(0.),m2=vec3(0.); vec4 t1,t2; stone(8.,P+2.3,N,1./1.1,m1,t1); stone(2.,P+9.1,N,1./.5,m2,t2); broken=mix(.5,t1.a*.65+t2.b*.35,c); e=max(0.,e+(broken-.5)*.16*smoothstep(.0,.03,e)); pits=(m1*2.2+m2*1.5)*c; }
+    float turned=wide*(1.1+1.6*broken),margin=(1.-smoothstep(turned*.5,turned*1.8,e))*seen_,rim=(1.-smoothstep(turned*.25,turned,e))*seen_; b+=pits*margin; ao*=1.-.5*margin*c*smoothstep(.55,.3,broken); alb*=1.+(broken-.5)*.7*margin*c;
+    float grown=top*vG.a*smoothstep(.02,.3,e+(g1.b-.5)*.45-.05); alb=mix(alb,vG.rgb*(.62+g1.a*.95),grown); b=mix(b,vec3(g1.x-.5,0.,g1.y-.5)*.7*near,grown); rim*=1.-grown;
+    alb=mix(alb,vec3(dot(alb,vec3(.33))),.2*rim)*(1.+.38*rim*(1.-under)); n=normalize(N+b+to*rim*(.45+.35*broken*c));
+    float sn=max(vM.x,uFrost*.75); if(sn>.01){ vec4 w1=tx(4.,P.xz/8.); float k=smoothstep(.35,.6,sn*(.2+.8*top)-.75*(1.-top)+(.5-r2.b)*.4); alb=mix(alb,vec3(.56,.61,.68)*(.72+w1.a*.46),k); ao=mix(ao,1.,k*.6); }
+    /* a low sun would light the sides more than the tops: held under what a top would get here */
+    const vec3 LUM=vec3(.3,.59,.11); float sky=dot(uAmbU,LUM),sun=dot(uLit,LUM),flat_=sun*max(uLamp.y,0.)+sky,mine=sun*max(dot(N,uLamp),0.)+sky*(.75+.25*N.y); alb*=mix(clamp(.72*flat_/max(mine,1e-4),.4,.86),1.22,top)*(1.-.22*under);
+    float wt=max(vM.z,uWet*.8); alb*=1.-.4*wt; gloss=max(gloss,wt*.3*uWet); }`,
+});
 /** Made things and animals: smooth where they curve, crisp where they are cut, with a worked surface. */
 const made = (key, layer, scale, bump, side = 2) => matter(key, {
   side, head: 'attribute vec3 color3; attribute float glow; varying vec3 vC,vN,vO; varying float vGl;', vert: `vC=color3; vGl=glow; vO=position;\n#ifdef USE_INSTANCING\nvN=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal);\n#else\nvN=normalize(mat3(modelMatrix)*normal);\n#endif`,
@@ -124,6 +146,7 @@ M.block = matter('block', {
 });
 /** What a shadow map keeps of a thing, but where `gone` says there is none of it. */
 const depthOnly = (gone, head = '') => `#include <packing>\n${head} void main(){ ${gone ? `if(${gone}) discard; ` : ''}gl_FragColor=packDepthToRGBA(gl_FragCoord.z); }`;
+M.rockShadow = new THREE.ShaderMaterial({ uniforms: U, vertexShader: `${ROCKV} void main(){ gl_Position=projectionMatrix*modelViewMatrix*vec4(risen(position),1.); }`, fragmentShader: depthOnly() });
 M.blockShadow = new THREE.ShaderMaterial({ uniforms: U, vertexShader: `vec3 transformedAt; ${BLOCKV} void main(){ vec3 a,b,c; vec4 k; block(a,b,c,k); gl_Position=projectionMatrix*modelViewMatrix*vec4(transformedAt,1.); }`, fragmentShader: depthOnly() });
 /** The one small shape: a cube, with cut corners near and without them far. */
 const CUBE = [1, 0].map(cut => {
@@ -141,8 +164,8 @@ const twin = (g, own = {}, t = new THREE.BufferGeometry()) => { for (const k in 
 const fours = (a, ...names) => { const n = names.length * 4, bytes = a instanceof Uint8Array, b = bytes ? new THREE.InterleavedBuffer(a, n) : new THREE.InstancedInterleavedBuffer(a, n); return Object.fromEntries(names.map((k, i) => [k, new THREE.InterleavedBufferAttribute(b, 4, i * 4, bytes)])); };
 const perInstance = n => new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4);
 const ballOf = b => new THREE.Sphere(new Vector3(b[0], b[1], b[2]), b[3]);
-/** A piece of ground or of rock, with sixteen bytes to a corner, as world::Cover packs them; `flat` is how many numbers its directions have. */
-function landGeom(q, flat) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(q.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q.nor, flat, flat > 3)); const m = fours(q.mat, 'aG', 'aR', 'aM', 'aL'); for (const k in m) g.setAttribute(k, m[k]); g.setIndex(new THREE.BufferAttribute(q.idx, 1)); g.boundingSphere = ballOf(q.ball); return g; }
+/** A piece of ground or of rock, with sixteen bytes to a corner, as world::Cover packs them, and four for each of the names in `more`; `flat` is how many numbers its directions have. */
+function landGeom(q, flat, ...more) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(q.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q.nor, flat, flat > 3)); const m = fours(q.mat, 'aG', 'aR', 'aM', 'aL', ...more); for (const k in m) g.setAttribute(k, m[k]); g.setIndex(new THREE.BufferAttribute(q.idx, 1)); g.boundingSphere = ballOf(q.ball); return g; }
 /** A square of blocks from shape.js as one thing to draw, in its near and far shapes. */
 function blockMesh(q) {
   const { a, lo, hi } = q, own = fours(a, 'iP', 'iS', 'iC'), ball = new THREE.Sphere(new Vector3(...lo.map((x, k) => (x + hi[k]) / 2)), Math.hypot(...lo.map((x, k) => (hi[k] - x) / 2)) + .3);

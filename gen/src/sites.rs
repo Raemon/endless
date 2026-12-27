@@ -9,7 +9,7 @@ use crate::people::*;
 use crate::words::{self, q};
 use crate::world::*;
 use crate::tricks::{self, Made};
-use crate::{outdoors, places, town};
+use crate::{outdoors, places, town, ways};
 use std::f32::consts::{PI, TAU};
 use std::fmt::Write;
 
@@ -140,9 +140,10 @@ pub fn build_known(w: &mut World, i: i32, j: i32, out: &mut Vec<f32>, blocks: &m
         Kind::Beacon => outdoors::beacon(&mut b, &mut p),
         Kind::Table => outdoors::table(&mut b, w, &mut p),
         Kind::Geyser => outdoors::geyser(&mut b, &mut p),
+        Kind::Way => ways::stop(&mut b, w, &p),
         _ => places::place(&mut b, w, &mut p),
     }
-    places::finish(&mut b, w, &mut p);
+    places::finish(&mut b, w, &mut p); ways::between(&mut b, w, &p); places::found(&mut b);
     let t = |v: &str| format!("[{}]", v.trim_end_matches(',')); let names = b.m.names.list.iter().map(|n| q(n)).collect::<Vec<_>>().join(",");
     let form = b.m.names.list.iter().filter(|n| n.starts_with("place/")).find_map(|n| n.split('/').nth(1)).unwrap_or(""); let tall = b.m.k.b.iter().map(|b| b.p[1] + b.h[1]).fold(0., f32::max);
     out.append(&mut b.mesh.v); pack(&mut b.m.k.b, blocks);

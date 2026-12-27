@@ -36,11 +36,11 @@ pub struct Region {
 
 /// What a place is for. Landmark and Town, 1 and 2, are drawn from miles off.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum Kind { Empty, Landmark, Town, Farm, Mill, Quarry, Beacon, Shrine, Graves, Sky, Vault, Ruin, Relic, Camp, Table, Geyser }
+pub enum Kind { Empty, Landmark, Town, Farm, Mill, Quarry, Beacon, Shrine, Graves, Sky, Vault, Ruin, Relic, Camp, Table, Geyser, /** nothing much: somewhere to stop, or something left standing */ Way }
 use Kind::*;
 impl Kind {
     /// The kind with a number, and its name.
-    pub fn numbered(n: u8) -> Option<(String, u8)> { [Empty, Landmark, Town, Farm, Mill, Quarry, Beacon, Shrine, Graves, Sky, Vault, Ruin, Relic, Camp, Table, Geyser].get(n as usize).map(|k| (format!("{k:?}"), *k as u8)) }
+    pub fn numbered(n: u8) -> Option<(String, u8)> { [Empty, Landmark, Town, Farm, Mill, Quarry, Beacon, Shrine, Graves, Sky, Vault, Ruin, Relic, Camp, Table, Geyser, Way].get(n as usize).map(|k| (format!("{k:?}"), *k as u8)) }
 }
 
 #[derive(Clone, Copy)]
@@ -57,8 +57,8 @@ pub struct Point { pub h: f32, pub g: Ground, pub edge: f32, pub level: f32, pub
 pub struct Cover { pub grass: V3, pub rock: V3, pub loose: V3, pub bare: f32, pub sand: f32, pub snow: f32, pub floor: f32, pub wet: f32, pub turf: f32, pub strata: f32, /** how wooded, 0 to 1 */ pub woods: f32 }
 
 impl Cover {
-    /// Packed for the page: grass colour and bare, rock colour and sand, snow, leaf litter, wet, strata, then the colour of loose ground, and how far above (over 128) or below the edge of a hold. Colours are square-rooted.
-    pub fn bytes(&self) -> [u8; 16] { let (q, l) = (|v: f32| (v.clamp(0., 1.).sqrt() * 255.) as u8, |v: f32| (v.clamp(0., 1.) * 255.) as u8); let (g, r, s) = (self.grass, self.rock, self.loose); [q(g[0]), q(g[1]), q(g[2]), l(self.bare), q(r[0]), q(r[1]), q(r[2]), l(self.sand), l(self.snow), l(self.floor), l(self.wet), l(self.strata), q(s[0]), q(s[1]), q(s[2]), 128] }
+    /// Packed for the page: grass colour and bare, rock colour and sand, snow, leaf litter, wet, strata, then the colour of loose ground, and one to spare. Colours are square-rooted.
+    pub fn bytes(&self) -> [u8; 16] { let (q, l) = (|v: f32| (v.clamp(0., 1.).sqrt() * 255.) as u8, |v: f32| (v.clamp(0., 1.) * 255.) as u8); let (g, r, s) = (self.grass, self.rock, self.loose); [q(g[0]), q(g[1]), q(g[2]), l(self.bare), q(r[0]), q(r[1]), q(r[2]), l(self.sand), l(self.snow), l(self.floor), l(self.wet), l(self.strata), q(s[0]), q(s[1]), q(s[2]), 255] }
 }
 pub struct World { pub seed: u32, pub laws: Laws, domains: HashMap<(i32, i32), Rc<Domain>>, regions: HashMap<(i32, i32), Rc<Region>>, sites: HashMap<(i32, i32), Site>, nodes: HashMap<(i32, i32), Node>, floors: HashMap<(i32, i32), (f64, f64, f32, bool)>, grades: HashMap<(i32, i32, i32, i32), Rc<Vec<f32>>> }
 
@@ -313,7 +313,7 @@ impl World {
         let seed = hash(self.seed, i, j, 21);
         let mut g = Rng::new(seed);
         let kind = self.kind(i, j); g.u();
-        let r = match kind { Town => 46., Landmark => 27., Relic => 20., Empty => 5., Farm => 21., Mill => 22., Quarry | Sky | Vault | Ruin => 17., Shrine => 15., Graves => 13., Beacon => 12., Camp => 9., _ => 11. };
+        let r = match kind { Town => 46., Landmark => 27., Relic => 20., Empty => 5., Farm => 21., Mill => 22., Quarry | Sky | Vault | Ruin => 17., Shrine => 15., Graves => 13., Beacon => 12., Camp => 9., Way => 8., _ => 11. };
         // Of a few places nearby, whoever built it chose the flattest dry one. A beacon wants height, a mill wants water.
         let mut best = (f32::MAX, 0., 0., 0.); let far = if kind == Town { 0.18 } else { 0.27 };
         for _ in 0..if kind == Empty { 1 } else if kind == Town { 12 } else { 8 } {
@@ -357,6 +357,8 @@ impl World {
         } }
         v
     }
+    /// How a road leaves a cell for the next: a spot on it, `t` of the way along, and which way it runs there.
+    pub fn along(&mut self, i: i32, j: i32, (di, dj): (i32, i32), t: f64) -> ([f64; 2], [f64; 2]) { let (p, q) = (self.site(i, j), self.site(i.wrapping_add(di), j.wrapping_add(dj))); let at = |t: f64| { let (x, z) = self.wander(p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t, -1.); [x, z] }; let (a, b) = (at(t), at(t + 0.02)); let l = (b[0] - a[0]).hypot(b[1] - a[1]); (a, [(b[0] - a[0]) / l, (b[1] - a[1]) / l]) }
     /// Roads wander a little from the straight line between places.
     fn wander(&self, x: f64, z: f64, way: f64) -> (f64, f64) { (x + way * 14. * noise(self.seed ^ 31, x / 105., z / 105.) as f64, z + way * 14. * noise(self.seed ^ 32, x / 105., z / 105.) as f64) }
     /// Metres to the nearest road.
