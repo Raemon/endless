@@ -1,4 +1,5 @@
 //! The land: provinces with their own geology, rock worn into gullies, rivers that find their way downhill, and where things stand.
+use crate::haunt::Haunt;
 use crate::laws::Laws;
 use crate::mesh::{hex, lerp, mul, V3};
 use crate::noise::*;
@@ -60,14 +61,14 @@ impl Cover {
     /// Packed for the page: grass colour and bare, rock colour and sand, snow, leaf litter, wet, strata, then the colour of loose ground, and one to spare. Colours are square-rooted.
     pub fn bytes(&self) -> [u8; 16] { let (q, l) = (|v: f32| (v.clamp(0., 1.).sqrt() * 255.) as u8, |v: f32| (v.clamp(0., 1.) * 255.) as u8); let (g, r, s) = (self.grass, self.rock, self.loose); [q(g[0]), q(g[1]), q(g[2]), l(self.bare), q(r[0]), q(r[1]), q(r[2]), l(self.sand), l(self.snow), l(self.floor), l(self.wet), l(self.strata), q(s[0]), q(s[1]), q(s[2]), 255] }
 }
-pub struct World { pub seed: u32, pub laws: Laws, domains: HashMap<(i32, i32), Rc<Domain>>, regions: HashMap<(i32, i32), Rc<Region>>, sites: HashMap<(i32, i32), Site>, nodes: HashMap<(i32, i32), Node>, floors: HashMap<(i32, i32), (f64, f64, f32, bool)>, grades: HashMap<(i32, i32, i32, i32), Rc<Vec<f32>>> }
+pub struct World { pub seed: u32, pub laws: Laws, domains: HashMap<(i32, i32), Rc<Domain>>, regions: HashMap<(i32, i32), Rc<Region>>, sites: HashMap<(i32, i32), Site>, nodes: HashMap<(i32, i32), Node>, floors: HashMap<(i32, i32), (f64, f64, f32, bool)>, grades: HashMap<(i32, i32, i32, i32), Rc<Vec<f32>>>, /** the haunted wood, if there is one */ pub haunt: Option<Haunt> }
 
 /// The six neighbours in a staggered grid, so rivers have no square corners to turn.
 fn sides(j: i32) -> [(i32, i32); 6] { let o = j.rem_euclid(2); [(1, 0), (-1, 0), (o - 1, 1), (o, 1), (o - 1, -1), (o, -1)] }
 
 impl World {
     pub fn new(seed: u32) -> Self { World::rolled(seed, &[-1.; 8]) }
-    pub fn rolled(seed: u32, set: &[f32; 8]) -> Self { World { seed, laws: Laws::new(seed, set), domains: HashMap::new(), regions: HashMap::new(), sites: HashMap::new(), nodes: HashMap::new(), floors: HashMap::new(), grades: HashMap::new() } }
+    pub fn rolled(seed: u32, set: &[f32; 8]) -> Self { World { seed, laws: Laws::new(seed, set), domains: HashMap::new(), regions: HashMap::new(), sites: HashMap::new(), nodes: HashMap::new(), floors: HashMap::new(), grades: HashMap::new(), haunt: None } }
 
     pub fn region(&mut self, i: i32, j: i32) -> Rc<Region> {
         if let Some(r) = self.regions.get(&(i, j)) { return r.clone(); }
@@ -258,7 +259,7 @@ impl World {
     }
 
     /// Height without sites. `finest` skips detail smaller than the caller can show.
-    fn raw(&mut self, x: f64, z: f64, finest: f32) -> Point {
+    pub(crate) fn raw(&mut self, x: f64, z: f64, finest: f32) -> Point {
         let g = self.ground(x, z);
         let at = |w: &World, g: &Ground, x: f64, z: f64| -> f32 { g.w.iter().map(|(r, k)| k * w.shape(r, x, z)).sum() };
         let mut h = at(self, &g, x, z);
@@ -388,6 +389,11 @@ impl World {
     }
     /// How wooded a place is, 0 to 1. Trees like shelter, water and not being on cliffs.
     pub fn woods(&self, x: f64, z: f64, p: &Point, ny: f32) -> f32 {
+        let own = self.own_woods(x, z, p, ny);
+        match &self.haunt { None => own, Some(h) => mix(own, h.wood(x, z) * smooth(0.55, 0.75, ny) * smooth(p.level + 0.3, p.level + 1., p.h), smooth(-6., 4., h.depth(x, z))) } // its clearings are its own
+    }
+    /// The same, but for any haunted wood.
+    pub fn own_woods(&self, x: f64, z: f64, p: &Point, ny: f32) -> f32 {
         let c = fbm(self.seed ^ 61, x / 260., z / 260., 3) + 0.35 * noise(self.seed ^ 62, x / 60., z / 60.);
         let t = p.g.sum(|r| r.trees); let river = smooth(60., 8., p.bank) * 0.45 * smooth(0.02, 0.2, p.g.sum(|r| r.m));
         ((t * smooth(0.36 - t * 0.75, 0.62 - t * 0.6, c + 0.12) + river).min(1.)) * smooth(0.13, 0.24, p.temp) * smooth(0.7, 0.84, ny) * smooth(p.level + 0.5, p.level + 1.4, p.h)
@@ -413,7 +419,7 @@ impl World {
         let mut bare = (worn * 0.95).max(stand).max(1. - smooth(-0.42, 0.18, n + turf0 * 1.35 - 0.62)).max(smooth(0.9, 0.78, ny) * 0.65);
         if g.w[0].0.form == 8 { bare = bare.max(smooth(-0.1, 0.35, n) * 0.9 * g.w[0].1); }
         let snow = smooth(0.155, 0.075, p.temp + 0.05 * n) * smooth(0.5, 0.72, ny);
-        let woods = self.woods(x, z, p, ny); let floor = woods * smooth(0.15, 0.4, m);
+        let woods = self.woods(x, z, p, ny); let floor = woods * if self.haunt.is_some_and(|h| h.depth(x, z) > 0.) { 1. } else { smooth(0.15, 0.4, m) };
         let (rock, layers) = self.stone(g, x, z, p.h);
         let turf = turf0 * (1. - worn) * (1. - snow) * (1. - sand) * (1. - 0.7 * stand / 0.4) * smooth(0.72, 0.86, ny) * (1. - 0.8 * bare) * (1. - 0.55 * floor);
         let mut loose = lerp(Self::blend(g, 2), Self::blend(g, 4), smooth(0.2, 0.7, sand)); if p.pan > 0.3 { loose = lerp(loose, [0.72, 0.68, 0.62], p.pan); }
