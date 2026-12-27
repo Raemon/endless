@@ -97,10 +97,17 @@ def malice_is_passed_over():
 
 # ---- Horror ----
 
+def to_the_heart():
+    for t,aside in ((a,0),(b,3)):
+        for _ in range(200):
+            if not t.ev("limb.mode==='dead'||walk.away()"): break
+            both()
+        t.run("choosePreset('Low');const x=wood.x+arg,z=wood.z;await walk.travel(x,z);walk.place(x,Gen.now.height(x,z)+.1,z);respite=1e9;[...fiends].forEach(banish)",aside)
+    both(30)
+
 def hunted_together():
-    for t in (a,b): t.run("choosePreset('Low');const w=wood;await walk.travel(w.x,w.z);respite=1e9;[...fiends].forEach(banish)")
-    a.ev("walk.place(wood.x,Gen.now.height(wood.x,wood.z)+.1,wood.z)"); b.ev("walk.place(wood.x+3,Gen.now.height(wood.x+3,wood.z)+.1,wood.z)"); both(30)
-    assert a.ev("reachOf(day)-0")-b.ev("reachOf(day)")<1; a.ev("void spawn(3500,wood.x+16,wood.z+3)"); till(b,"fiends.length===1&&!!fiends[0].j&&fiends[0].by>0"); till(a,"!!fiends[0]?.j")
+    to_the_heart()
+    assert a.ev("reachOf(day)-0")-b.ev("reachOf(day)")<1; a.ev("void spawn(3500,wood.x+36,wood.z+3)"); till(b,"fiends.length===1&&!!fiends[0].j&&fiends[0].by>0"); till(a,"!!fiends[0]?.j")
     off=0
     for _ in range(40): both(); p,q=[t.ev("fiends[0]?[fiends[0].x,fiends[0].z]:[0,0]") for t in (a,b)]; off=max(off,math.dist(p,q))
     say('the same horror for both, apart by at most %.1f m'%off); assert off<4
@@ -110,9 +117,25 @@ def keeper_leaves():
     while not b.ev("fiends.length===1&&fiends[0].by===0"): assert time.time()<end; b.ev("walk.tick(.03)"); b.g.wait_for_timeout(30)
     a.ev("face(null)"); both(20); assert a.ev("fiends.every(f=>f.by)"); say('it is minded by the other when its keeper pauses (was: %s)'%mode)
 
+def one_on_the_title_page_freezes_nothing():
+    to_the_heart(); a.ev("void spawn(3500,wood.x+36,wood.z+3)"); till(b,"fiends.length===1&&!!fiends[0].j&&fiends[0].by>0")
+    a.ev("face('title');0"); a.ev("fiends[0].by=0"); end=time.time()+20
+    while not b.ev("fiends.length===1&&fiends[0].by===0"): assert time.time()<end; both()
+    before=b.ev("fiends[0].age"); both(60); assert b.ev("fiends.length===0||fiends[0].by===0&&fiends[0].age>%f"%before) and a.ev("fiends.every(f=>f.by!==0||f.mode!=='chase')")
+    a.ev("face(null)"); both(20); say('one who sits on the title page minds nothing, and tells nothing')
+
+def tricks_are_passed_over():
+    to_the_heart(); a.ev("tell('say','fiends',[[7500,'seize',0,walk.me.x+3.5,walk.me.z,0,900,.2]])"); both(15); assert b.ev("fiends.length===0"),'one out of nowhere, within arm\'s reach'
+    a.ev("[...fiends].forEach(banish);void spawn(3500,wood.x+36,wood.z+3)"); till(b,"!!fiends[0]?.j"); a.ev("tell('say','fiends',[[3500,'seize',0,wood.x+36,wood.z+3,0,900,.2]])"); a.g.wait_for_timeout(200)
+    assert b.ev("!(fiends[0].heldUntil>0)&&fiends[0].sp<=fiends[0].j.run"); say('no seizing out of nowhere, nor faster than it can run')
+
+def late_day_is_heard_in_time():
+    global b
+    b.g.close(); till(a,"walk.friends.size===0",20,alone); a.ev("tell('day',walk.day)"); b=walker(a); d=[t.ev("[day,told-reachStep(day)]") for t in (a,b)]; say('days on arriving:',d); assert abs(d[0][0]-d[1][0])<.01 and abs(d[1][1])<=6; b.go()
+
 def caught_alone():
-    b.ev("walk.place(wood.x-60,Gen.now.height(wood.x-60,wood.z)+.1,wood.z)"); both(10); f="fiends[0]"
-    a.ev("%s.by=0"%f) if b.ev("!fiends.length") else None
+    to_the_heart(); b.ev("walk.place(wood.x-60,Gen.now.height(wood.x-60,wood.z)+.1,wood.z)"); both(20); b.ev("void spawn(3500,wood.x-32,wood.z)"); till(a,"fiends[0]?.by>0&&!!fiends[0].j")
+    b.ev("walk.place(wood.x-110,Gen.now.height(wood.x-110,wood.z)+.1,wood.z)")
     till(a,"limb.mode==='dead'||!!dying||walk.away()",60); assert not b.ev("limb.mode==='dead'||!!dying"); say('caught, by one that the other minds; the other was not')
 
 server=serve()
@@ -123,7 +146,7 @@ try:
     if PART in ('all','world'):
         for f in (open_for_both,turn_for_both,share_things,lightning_for_both,share_animals,animals_change_hands,malice_is_passed_over): f()
     if PART=='horror':
-        for f in (hunted_together,keeper_leaves,caught_alone): f()
+        for f in (hunted_together,keeper_leaves,one_on_the_title_page_freezes_nothing,tricks_are_passed_over,late_day_is_heard_in_time,caught_alone): f()
     for t in (a,b): e=[x for x in t.errors() if 'WebSocket' not in x and 'ERR_' not in x]; assert not e,e[:5]
     a.b.close()
 finally: server.kill()
