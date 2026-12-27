@@ -1,10 +1,10 @@
 import { easeToward } from "@/lib/math";
 import { Figure } from "../climber/figure";
-import { Gestures } from "../climber/gestures";
 import { PA, isOnFoot, type RigEvent, type RigHold, type RigInput } from "../climber/pa";
 import { Viewpoint } from "../climber/viewpoint";
 import { HillClimber } from "./climber";
 import { GentleFeel } from "./feel";
+import { AskewHands } from "./hands";
 import { Ground, type Floor } from "./ground";
 
 /** What the player asks for this frame: which way they push, what they hold down, and what they have just pressed. */
@@ -32,9 +32,8 @@ class Walk {
   readonly ground: Ground;
   readonly climber: HillClimber;
   readonly view: Viewpoint;
-  readonly figure = new Figure();
+  readonly figure = new Figure(AskewHands);
   readonly events: RigEvent[] = [];
-  private readonly gestures: Gestures;
   private readonly input: RigInput = {
     mx: 0, mz: 0, jump: false, jumpPressed: false, crouch: false, crouchPressed: false, letGo: false, run: false,
     grab: [false, false], grabPressed: [false, false], yaw: 0, pitch: 0,
@@ -50,7 +49,6 @@ class Walk {
     this.climber = new HillClimber(this.ground);
     this.view = new Viewpoint(this.ground, { yaw: 0, pitch: 0 });
     this.ownTheLens();
-    this.gestures = new Gestures(this.climber, this.view, (hand, point) => this.figure.hands.tap(hand, point));
   }
 
   /** The page has its own camera and field of view. The rig still looks through its own to bring a free hand into sight. */
@@ -70,7 +68,7 @@ class Walk {
 
   /** Everything of the body that is drawn, to hang in the page's scene. */
   get body() {
-    return (this.figure as unknown as { scene: THREE.Scene }).scene;
+    return this.figure.scene;
   }
 
   put(x: number, y: number, z: number, yaw = this.view.yaw) {
@@ -94,16 +92,15 @@ class Walk {
   }
 
   advance(intent: Intent, seconds: number, aspect: number, isStill = false) {
-    const { climber, view, gestures } = this;
+    const { climber, view } = this;
     const { pos } = climber;
     const level = this.waterAt(pos.x, pos.z);
     this.ground.water = level > -900 ? { y: level } : null;
     if (!isStill) {
       climber.followWorld();
       this.owed = Math.min(this.owed + seconds, LONGEST_FRAME);
-      this.ask(intent, gestures.press(intent.pressed.hands));
+      this.ask(intent);
       for (; this.owed >= TICK; this.owed -= TICK) this.tick();
-      for (const type of gestures.follow()) this.events.push({ type });
     }
     this.time += seconds;
     const share = this.owed / TICK;
@@ -126,13 +123,13 @@ class Walk {
     });
   }
 
-  private ask({ forward, right, run, jump, crouch, pressed }: Intent, hands: [boolean, boolean]) {
+  private ask({ forward, right, run, jump, crouch, pressed }: Intent) {
     const { input } = this;
     Object.assign(input, { mz: forward, mx: right, run, jump: jump || pressed.jump, crouch: crouch || pressed.crouch });
     input.jumpPressed ||= pressed.jump;
     input.crouchPressed ||= pressed.crouch;
     input.letGo ||= pressed.letGo;
-    hands.forEach((isPressed, hand) => (input.grabPressed[hand] ||= isPressed));
+    pressed.hands.forEach((isPressed, hand) => (input.grabPressed[hand] ||= isPressed));
   }
 
   private tick() {
@@ -150,14 +147,12 @@ class Walk {
   }
 
   private pose(seconds: number) {
-    const { climber, view, figure, gestures } = this;
+    const { climber, view, figure } = this;
     figure.pose(seconds, {
       player: climber, eye: view.eye, yaw: view.yaw, pitch: view.pitch, bodyYaw: climber.bodyYaw,
       alpha: this.owed / TICK, time: this.time, fwd: view.forward, visible: true, first: view.isFirstPerson,
       hideHead: view.hidesHead, aim: view.aim, body: figure.body, feel: view.feel, cam: view.camera,
-      isCreeping: climber.isCreeping, raised: [gestures.isRaised(0), gestures.isRaised(1)],
     });
-    if (figure.hands.takeTouch()) this.events.push({ type: "tap" });
   }
 }
 

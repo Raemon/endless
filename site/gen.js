@@ -17,7 +17,7 @@ const Gen = (() => {
         return { pos, nor: floats(1), water, idx: ints(0), widx: ints(1), mat: raw(), lie: floats(4), ball: shape.ball(pos, 3), pool: water.length ? shape.ball(water, 6) : null, stands: shape.stands(floats(3), lod, x * size, z * size) };
       },
       rock: (x, y, z, size, firm) => {
-        const solid = firm && run.body(x, y, z).solid; g.rock(x, y, z, size); const pos = floats(0), some = []; floats(2).forEach((is, k) => { if (is) some.push(k); }); return { pos, nor: shape.small(floats(1)), mat: raw(), idx: pos.length < 196605 ? Uint16Array.from(ints(0)) : ints(0), ball: shape.ball(pos, 3), some, solid };
+        const solid = firm && run.body(x, y, z).solid; g.rock(x, y, z, size); const pos = floats(0), some = []; floats(2).forEach((is, k) => { if (is) some.push(k); }); return { pos, nor: shape.small(floats(1)), mat: raw(), idx: pos.length < 196605 ? Uint16Array.from(ints(0)) : ints(0), ball: shape.ball(pos, 3), some, from: floats(3), solid };
       },
       body: (x, y, z) => (g.body(x, y, z), { solid: shape.placed(floats(2), x * S.NEAR, z * S.NEAR) }),
       rocky: (x, z, size) => (g.rocky(x, z, size), { span: floats(0) }),

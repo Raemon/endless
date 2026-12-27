@@ -4,9 +4,12 @@ import "./rig/world.js";
 import "./rig/player.js";
 import "./rig/ledge.js";
 import "./rig/climberHead.js";
+import "./rig/emberHead.js";
+import "./rig/joints.js";
 import "./rig/hands.js";
 import "./rig/body.js";
 import "./rig/climberPaint.js";
+import "./rig/emberKit.js";
 import "./rig/climbers.js";
 import "./rig/feel.js";
 import type { Camera, Group, Quaternion, Scene, Vector3 } from "three";
@@ -40,8 +43,9 @@ export type RigHand = {
   side: -1 | 1;
   state: "free" | "reach" | "grip";
   hold: RigHold | null;
-  /** Whether it has been asked to take hold. */
+  /** Whether it has been asked to take hold, and when it last was. */
   armed: boolean;
+  pressT: number;
   /** How long it has been reaching, of how long the reach takes. */
   rt: number;
   rdur: number;
@@ -109,6 +113,9 @@ export declare class RigWorld {
   ledgesNear(x: number, z: number, r: number, out: RigLedge[], y0: number, y1: number): RigLedge[];
 }
 
+/** Where feet go, and whether there is room to stand up there. */
+export type StandSpot = Point & { stand: boolean };
+
 export type RigMode = "loco" | "hang" | "mantle" | "wallrun" | "swim" | "dead";
 
 export declare class RigPlayer {
@@ -164,10 +171,31 @@ export declare class RigPlayer {
   reset(at: Point & { yaw: number }): void;
   tick(seconds: number, input: RigInput): void;
   tickLoco(seconds: number, input: RigInput): void;
+  /** Somewhere behind an edge at (px, py, pz), facing (nx, nz), to get onto over it: up to `up` higher than it, reached
+   * from in front of `from`, and no nearer than `back`. */
+  standSpot(px: number, py: number, pz: number, nx: number, nz: number, up?: number, from?: Point, back?: number): StandSpot | null;
   fits(x: number, y: number, z: number, height: number): boolean;
   die(cause: string, impact?: number): void;
+  /** Whether they are pulling up. */
+  moveUp: boolean;
+  /** Whether there is room to rise from the eye to a height, and across to (x, z) over an edge. */
+  wayOver(eye: Point, x: number, edge: number, z: number, eyeTo: number): boolean;
+  /** Whether they look at rock, or the sky, higher than this. */
+  lookingAbove(y: number): boolean;
+  updateArming(input: RigInput): void;
+  updateStamina(seconds: number): void;
+  /** Where a hand's shoulder is, or would be with the eye elsewhere, put into `out`. */
+  shoulder(hand: RigHand, out: Point, eyeX?: number, eyeY?: number, eyeZ?: number): Point;
+  /** Holds not to be taken for a while. */
+  ignore: (Point & { r?: number; until: number })[];
+  /** Moves the body as far as what is solid allows, along it if it must; notes which ways it was stopped. */
+  moveCollide(dx: number, dy: number, dz: number, allowStep: boolean, res: { hx: boolean; hz: boolean; hy: number }): void;
+  /** Whether a body could hang from both this spot and the other hand's hold. */
+  roomBelow(x: number, y: number, z: number, nx: number, nz: number): boolean;
+  feasibleWith(hand: RigHand, x: number, y: number, z: number, nx: number, nz: number, other: RigHand): boolean;
+  updateHands(seconds: number, input: RigInput): void;
   releaseHand(hand: RigHand): void;
-  findGrip(hand: RigHand, quiet?: boolean, preview?: boolean): RigHold | null;
+  findGrip(hand: RigHand, ...how: [quiet?: boolean, preview?: boolean, nearest?: boolean, ask?: boolean]): RigHold | null;
   emit(type: string, data?: Omit<RigEvent, "type">): void;
 }
 
@@ -205,9 +233,6 @@ export type RigView = {
   body: RigBody;
   feel: RigFeel;
   cam: Camera;
-  /** Not the rig's: whether they creep flat along, and which hands are raised. */
-  isCreeping: boolean;
-  raised: boolean[];
 };
 
 type RigUniforms = { uGlow: { value: number } };
@@ -230,13 +255,8 @@ export declare class RigHands {
   constructor(scene: Scene, uniforms: RigUniforms);
   root: Group;
   hands: [RigArm, RigArm];
-  /** Lays an arm from its shoulder to its hand, as far as its bones and joints let it go there. */
-  arm(arm: RigArm, index: number, shoulder: Vector3, turn: Quaternion, how: unknown): void;
-  /** Moves a hand out of what is solid, by such a share of the way; says how far. */
-  keepOut(world: RigWorld | null, arm: RigArm, share: number): number;
-  /** Where the wrist goes for a hand to hold an edge. */
+  /** Where the wrist goes for a hand to hold an edge; and how the hand is turned on it, leaning so far over it. */
   edgePos(arm: RigArm, hold: RigLip, lean: number, turn: Quaternion, pose: Float32Array, out: Vector3): Vector3;
-  /** How a hand is turned on an edge, leaning so far over it and turned so far along it. */
   edgeQuat(hold: RigLip, lean: number, roll: number, out: Quaternion): Quaternion;
   update(seconds: number, view: RigView): void;
 }

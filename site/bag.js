@@ -18,11 +18,11 @@ const bag = { items: [], /** which specimen of each tool */ looks: {}, at: 0, wo
 const has = id => bag.items.includes(id), inHand = () => bag.items[bag.at] ?? null; let held = null, heldId = null, cool = 0, pulse = false;
 async function show() { const id = inHand(); pips(); if (id === heldId) return; heldId = id; held?.removeFromParent(); held = null; if (id === null) return; const m = await giftMesh(id, bag.looks[id] ||= newLook()); if (heldId !== id) return; m.scale.setScalar(.2); m.position.set(0, -.045, -.1); m.rotation.set(-1.2, 0, 0); m.castShadow = true; body.figure.hands.hands[1].hand.add(m); held = m; }
 /** Which triangles of each piece of the climber's clothes are straps, by what must be found before they show. The rest is the clothes themselves. */
-const STRAPS = { shell: [['waist', 3876, 4440], ['bag', 6156, 8820], ['bag', 9216, 11880], ['bag', 14208, 14892]], harness: [['waist', 828, Infinity]], cowl: [['never', 276, 2268]] };
+const STRAPS = { shell: [['bag', 20340, 23688], ['bag', 24012, 27360], ['bag', 27684, 32040]], harness: [['waist', 6324, Infinity]] };
 const WHOLE = { pack: 'back', rack: 'bag', sash: 'waist' };
 /** The climber wears what you have found, and nothing you have not. */
 function wearing() {
-  const { waist, shoulder, back } = bag.worn, has = { waist: waist !== null, back: back !== null, bag: back !== null || shoulder !== null, never: false };
+  const { waist, shoulder, back } = bag.worn, has = { waist: waist !== null, back: back !== null, bag: back !== null || shoulder !== null };
   for (const m of body.figure.climbers.active?.meshes || []) {
     const part = m.name.split('/')[1], straps = STRAPS[part]; if (WHOLE[part]) m.visible = has[WHOLE[part]]; if (!straps) continue;
     const g = m.geometry, all = g.userData.all ||= g.index.array.slice(); g.setIndex(new THREE.BufferAttribute(all.filter((_, i) => straps.every(([need, a, b]) => has[need] || i < a || i >= b)), 1));

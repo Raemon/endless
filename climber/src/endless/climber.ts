@@ -1,6 +1,8 @@
+import { lerp } from "@/lib/math";
 import { BlockClimber } from "../climber/blockClimber";
-import { isOnFoot, PA, type RigHold, type RigInput } from "../climber/pa";
+import { isOnFoot, PA, type Point, type RigHand, type RigHold, type RigInput, type StandSpot } from "../climber/pa";
 import { isGone, type Ground } from "./ground";
+import { canLeanTo, leanTo } from "./lean";
 
 const T = PA.TUNE;
 
@@ -11,6 +13,42 @@ tuned.strain = tuned.strain.map((each) => each * LASTING);
 
 /** Stairs and shelves of rock are taken at a run too, and the eye goes up them as one slope. */
 T.camStepW = 7;
+
+/** The climbing game's holds are rails and rows of pockets. Stones here lie anyhow: the next hold is often a little past
+ * the other hand, and seldom right where one looks. */
+T.noCross = 0.25;
+/** (So a second click is never needed to put one hand past the other, and what is marked is what a click takes.) */
+T.crossAim = Infinity;
+/** For the very hold looked at, a hand goes further past the other. Any more than this wrings one of them off. */
+const CROSSES = 0.45;
+const LOOKED_AT = 0.15;
+const SNAP = T.snap;
+const SNAP_WIDE = { onWall: 4, onFoot: 1.1 }; // on a wall, with the face right up against it, that is whatever is before the eye
+/** How many holds are tried for one the body has room to lean to, and how far about one that it has not are passed over with it. */
+const LOOKS_AT_HOLDS = 5;
+const BESIDE_IT = 0.12;
+type HowToFind = [quiet?: boolean, preview?: boolean, nearest?: boolean, ask?: boolean];
+
+/** Pulling for so many seconds and no higher for it, they are as high as they will get. It is longer than a heave takes to gather. */
+const STAYS_RISEN = 0.5;
+/** Slower than this a body is held, not pulled up. */
+const RISING = 0.05;
+
+/** The tops of rocks here lean and are built of steps, and some are the hill itself. Feet will do with this much rise and
+ * fall under them, in metres, if most of the ground under them is that level; and as little as so far below the edge. */
+const UNEVEN = 0.24;
+const MOST_UNDERFOOT = 6;
+const BELOW_EDGE = 0.3;
+/** The parts of a body's own square of ground that are felt for. */
+const FEET = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dz) => [dx * T.halfW * 0.95, dz * T.halfW * 0.95]));
+/** Where behind an edge to look for such a place: how far in, and how far to either side. */
+const SPOTS_IN = [0.32, 0.45, 0.6, 0.78];
+const SPOTS_ALONG = [0, 0.15, -0.15, 0.32, -0.32];
+/** How high over an edge what stands in the way is stepped past; and half the width of a body turned sideways. */
+const PAST_LEGS = 0.4;
+const SLIM = 0.07;
+/** So many edges are looked behind in one tick: a jump along a broken face passes a great many. */
+const LOOKS_A_TICK = 4;
 
 /** Slopes, as rise over run. Past `HARD` every step up costs; past `LOOSE` the ground goes from under the feet. */
 const HARD = 0.25;
@@ -39,6 +77,127 @@ type Inner = {
 /** The climber on open hills: feet follow the ground's own slope, and steep ground is hard to climb and harder to come
  * down. What they climb by hand is the boxes, as anywhere. */
 export class HillClimber extends BlockClimber {
+  /** What is looked at, or failing that the nearest to it a hand can get to. */
+  override findGrip(hand: RigHand, ...how: HowToFind): RigHold | null {
+    this.hills.isAiming = true;
+    const found = this.mode === "hang" ? (this.findLookedAt(hand, how) ?? this.findLeaning(hand, how)) : this.findOnFoot(hand, how);
+    this.hills.isAiming = false;
+    return found;
+  }
+
+  private findOnFoot(hand: RigHand, how: HowToFind): RigHold | null {
+    const found = super.findGrip(hand, ...how);
+    return found || !isOnFoot(this) ? found : this.findWide(hand, how, SNAP_WIDE.onFoot);
+  }
+
+  private findWide(hand: RigHand, how: HowToFind, snap: number): RigHold | null {
+    T.snap = snap;
+    const found = super.findGrip(hand, ...how);
+    T.snap = SNAP;
+    return found;
+  }
+
+  /** The very hold looked at, if it can be had at all. */
+  private findLookedAt(hand: RigHand, [quiet, preview, nearest]: HowToFind): RigHold | null {
+    if (nearest) return null;
+    const { noCross } = T;
+    T.noCross = CROSSES;
+    const found = this.findWide(hand, [quiet, preview], LOOKED_AT);
+    T.noCross = noCross;
+    return found && canLeanTo(this, hand, found) ? found : null;
+  }
+
+  /** The body is moved to see that there is room for it (`canLeanTo`), and is not turned to face the hold. */
+  override roomBelow(...at: Parameters<InstanceType<typeof PA.Player>["roomBelow"]>): boolean {
+    return this.mode === "hang" || super.roomBelow(...at);
+  }
+
+  /** On a wall, the best of what the body can lean to, rock allowing, without the other hand coming off. */
+  private findLeaning(hand: RigHand, how: HowToFind): RigHold | null {
+    const { ignore } = this;
+    const before = ignore.length;
+    let found: RigHold | null = null;
+    for (let look = 0; look < LOOKS_AT_HOLDS; look++) {
+      found = super.findGrip(hand, ...how) ?? this.findWide(hand, how, SNAP_WIDE.onWall);
+      if (!found || canLeanTo(this, hand, found)) break;
+      ignore.push({ x: found.x, y: found.y, z: found.z, r: BESIDE_IT, until: this.time });
+      found = null;
+    }
+    ignore.length = before;
+    return found;
+  }
+
+  override feasibleWith(hand: RigHand, x: number, y: number, z: number, nx: number, nz: number, other: RigHand) {
+    return this.mode === "hang" ? leanTo(this, hand, { x, y, z }) !== null : super.feasibleWith(hand, x, y, z, nx, nz, other);
+  }
+
+  /** The rig wants a level foot of rock. Failing that, anywhere feet would do. */
+  override standSpot(...edge: Parameters<InstanceType<typeof PA.Player>["standSpot"]>): StandSpot | null {
+    const level = super.standSpot(...edge);
+    if (level) return level;
+    if (this.lookedAt !== this.time) Object.assign(this, { lookedAt: this.time, looks: 0 });
+    return this.looks++ < LOOKS_A_TICK ? this.unevenSpot(...edge) : null;
+  }
+  private lookedAt = -1;
+  private looks = 0;
+
+  private unevenSpot(...[px, py, pz, nx, nz, up = 0, , back = 0]: Parameters<InstanceType<typeof PA.Player>["standSpot"]>) {
+    const ground = this.world as Ground;
+    const most = py + Math.max(up, BELOW_EDGE) + UNEVEN;
+    let crouched: StandSpot | null = null;
+    for (const inward of SPOTS_IN) {
+      if (inward < back) continue;
+      for (const along of SPOTS_ALONG) {
+        const [x, z] = [px - nx * inward - nz * along, pz - nz * inward + nx * along];
+        const tops = FEET.map(([dx, dz]) => ground.topAt(x + dx, z + dz, py - BELOW_EDGE - UNEVEN, most));
+        const y = Math.max(...tops);
+        if (y === Infinity || y < py - BELOW_EDGE || tops.filter((top) => top > y - UNEVEN).length < MOST_UNDERFOOT) continue;
+        const spot = { x, y: y + 0.02, z, stand: this.fits(x, y + 0.02, z, T.standH) };
+        if ((!spot.stand && (crouched || !this.fits(x, spot.y, z, T.crouchH))) || !this.isWayOver(px + nx * 0.12, pz + nz * 0.12, py, spot)) continue;
+        if (spot.stand) return spot;
+        crouched = spot;
+      }
+    }
+    return crouched;
+  }
+
+  /** Whether the middle of a body gets from in front of an edge to a spot behind it. */
+  private isWayOver(fromX: number, fromZ: number, edge: number, { x, y, z }: Point): boolean {
+    const low = Math.max(y, edge + 0.02) + 0.02;
+    return [0, 0.25, 0.5, 0.75, 1].every((share) => {
+      const [atX, atZ] = [lerp(fromX, x, share), lerp(fromZ, z, share)];
+      return !this.world.blocked(atX - 0.1, low, atZ - 0.1, atX + 0.1, low + T.crouchH * 0.8, atZ + 0.1);
+    });
+  }
+
+  /** Stones stand out all round an edge here. A body goes over it if there is room from the hips up, whatever its legs have to step past. */
+  override wayOver(eye: Point, x: number, edge: number, z: number, eyeTo: number): boolean {
+    if (super.wayOver(eye, x, edge, z, eyeTo)) return true;
+    const [low, high] = [edge + PAST_LEGS, Math.max(edge + 0.8, eyeTo + 0.05)];
+    if (this.world.blocked(eye.x - SLIM, eye.y, eye.z - SLIM, eye.x + SLIM, high, eye.z + SLIM)) return false;
+    return [0.25, 0.5, 0.75, 1].every((share) => {
+      const [atX, atZ] = [lerp(eye.x, x, share), lerp(eye.z, z, share)];
+      return !this.world.blocked(atX - SLIM, low, atZ - SLIM, atX + SLIM, high, atZ + SLIM);
+    });
+  }
+
+  /** Looking up the face behind a shelf, the rig climbs on rather than step on to it. Once pulling takes
+   * them no higher, there is nothing to climb on by. */
+  override lookingAbove(y: number): boolean {
+    return this.time - this.risenAt < STAYS_RISEN && super.lookingAbove(y);
+  }
+  private risenAt = 0;
+  private highest = 0;
+
+  /** Pulling up tires them while it takes them up, not while they are as high as their arms go. */
+  override updateStamina(seconds: number) {
+    const { moveUp } = this;
+    if (this.mode !== "hang" || !moveUp || this.eye.y > this.highest + 0.01) Object.assign(this, { risenAt: this.time, highest: this.eye.y });
+    this.moveUp = moveUp && this.vel.y > RISING;
+    super.updateStamina(seconds);
+    this.moveUp = moveUp;
+  }
+
   /** How fast loose ground is carrying them, and which way. */
   readonly scree = { x: 0, z: 0 };
   private headlong = 0;
