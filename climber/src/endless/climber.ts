@@ -11,6 +11,10 @@ const LASTING = 0.65;
 const tuned = T as unknown as { strain: number[] };
 tuned.strain = tuned.strain.map((each) => each * LASTING);
 
+/** A leap is for want of any other way up. However hard it is, it takes this much of what the hands have, and there is
+ * not another until the feet have been on something. */
+const LEAP_COST = 0.5;
+
 /** Stairs and shelves of rock are taken at a run too, and the eye goes up them as one slope. */
 T.camStepW = 7;
 
@@ -198,6 +202,22 @@ export class HillClimber extends BlockClimber {
     this.moveUp = moveUp;
   }
 
+  private hasLeapt = false;
+
+  /** Asked for when they cannot, a leap is not so much as gathered for. */
+  private holdBackLeap(input: RigInput) {
+    if (this.mode !== "hang" || (!this.hasLeapt && this.stamina > LEAP_COST)) return;
+    input.jumpPressed = this.charging = false;
+    this.jumpBuf = 0;
+  }
+
+  override launch() {
+    const { stamina } = this;
+    super.launch();
+    this.stamina = stamina - LEAP_COST;
+    this.hasLeapt = true;
+  }
+
   /** How fast loose ground is carrying them, and which way. */
   readonly scree = { x: 0, z: 0 };
   private headlong = 0;
@@ -224,7 +244,9 @@ export class HillClimber extends BlockClimber {
     const { ease } = this;
     const wasOnFoot = isOnFoot(this);
     this.lifted = 0;
+    this.holdBackLeap(input);
     super.tick(seconds, input);
+    if (isOnFoot(this) || this.mode === "swim") this.hasLeapt = false;
     const rising = isOnFoot(this) ? this.lifted / seconds : 0;
     if (wasOnFoot && isOnFoot(this)) ease.v -= rising - this.rising;
     this.rising = rising;

@@ -23,7 +23,7 @@ Then open http://localhost:8000. It needs WebGL 2. The address holds the world: 
 | Key | Does |
 | --- | --- |
 | W A S D, mouse | walk, look; on a wall, climb |
-| Shift, Space | run, jump; on a wall, hold Space and let go to leap |
+| Shift, Space | run, jump; on a wall, hold Space and let go to leap, which takes half your strength and can be done once before you next stand on something |
 | Left and right click | take hold with that hand, or let go with it; the last hand holding on is let go only with Ctrl. On a wall Q and E do the same |
 | Ctrl or C | crouch; on a wall, let go with both hands; at the edge of a drop, crouch and click to lower yourself over it |
 | E | use, take, give |
@@ -144,7 +144,7 @@ These check, among other things, that every puzzle can be solved and none can be
 The scripts in `tests/` play the game in headless Chrome and print what happened. `puzzles.py` takes the kinds of puzzle to do, so it can be run in parts side by side. They need Python with `playwright` and `pillow`, and a Chromium from `playwright install chromium`.
 
 ```sh
-cd tests && python3 names.py && python3 smoke.py && python3 puzzles.py && python3 indoors.py && python3 hands.py && python3 climb.py && python3 memory.py && python3 grab.py && python3 bounce.py && python3 chains.py && python3 saving.py && python3 pause.py && python3 label.py
+cd tests && python3 names.py && python3 smoke.py && python3 puzzles.py && python3 indoors.py && python3 hands.py && python3 climb.py && python3 leap.py && python3 memory.py && python3 grab.py && python3 bounce.py && python3 chains.py && python3 saving.py && python3 pause.py && python3 label.py
 ```
 
 `python3 frames.py` measures instead: how long each frame keeps the page's thread busy, and what the slowest were doing.

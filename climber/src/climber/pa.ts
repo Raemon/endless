@@ -140,6 +140,8 @@ export declare class RigPlayer {
   sliding: boolean;
   charging: boolean;
   charge: number;
+  /** How much longer a press of jump is remembered. */
+  jumpBuf: number;
   stamina: number;
   exhausted: boolean;
   momentum: number;
@@ -182,6 +184,8 @@ export declare class RigPlayer {
   wayOver(eye: Point, x: number, edge: number, z: number, eyeTo: number): boolean;
   /** Whether they look at rock, or the sky, higher than this. */
   lookingAbove(y: number): boolean;
+  /** Leaps from the wall they hang on. */
+  launch(): void;
   updateArming(input: RigInput): void;
   updateStamina(seconds: number): void;
   /** Where a hand's shoulder is, or would be with the eye elsewhere, put into `out`. */
