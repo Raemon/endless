@@ -33,9 +33,15 @@ Then open http://localhost:8000. It needs WebGL 2. The address holds the world: 
 | M | sound on or off |
 | Esc | pause; sound, mouse and graphics settings |
 
+You start able to carry one thing. Belts, satchels and packs are out there. If a fall kills you, you come back at the last place you rested, without any parcel you were carrying.
+
+There are on-screen controls for touch.
+
+Nothing in the world explains itself in words. The small line in the bottom left says what the middle of the view rests on, how far off it is and what the place is called, and what E would do to it. Dots in the bottom right are what you have room for: filled, in hand (yellow), a parcel (square), with an arrow towards whoever is waiting for it.
+
 ## Walk together
 
-Served by `server/` rather than as static files, the page joins everybody who opens the same address in one world, up to twelve of them. To invite somebody, send them the address. There is nothing to sign up for.
+Whoever opens the same address walks in the same world, up to twelve at once, when the page is served by `server/` and not as plain files. "Invite" gives you the address to send.
 
 ```sh
 npm ci --prefix server
@@ -47,15 +53,18 @@ npm start --prefix server
 
 Then open http://localhost:8000 in two windows.
 
-**On Render:** `render.yaml` describes the one free web service it takes. In the Render dashboard choose New, then Blueprint, and pick this repository. A free service goes to sleep after 15 minutes with nobody there, and takes about a minute to wake. Keep it at one instance: what a world's walkers share is in its memory. It serves the `site/generator.js` and `site/climber.js` that are committed, so commit them after a rebuild.
+Shared are the time of day, the weather, animals, lightning, what has been opened or taken, how far a puzzle has been turned, and tools on the ground. Your bag, your errand and where you last rested are your own. Loose boulders, birds and the glider are not shared. Time goes at the mean of what the walkers ask for, so sitting hurries it fully only when all sit. Pausing stops only you.
 
-The arrows in the bottom right point to the others, each in the colour of their coat, and "Join the others" on the title page takes you to the nearest. Shared are the time of day, the wind, lightning, animals, what has been opened or taken, how far a puzzle has been turned, and what lies on the ground. Your bag, your errand and where you last rested are your own. Loose boulders, birds, and other people's parcels are not shared yet. When one of you sits, time goes faster by their share; when all sit, it goes as fast as it does alone. Pausing stops only you.
+What you opened in a world on your own is open for whoever you then walk there with.
 
-You start able to carry one thing. Belts, satchels and packs are out there. If a fall kills you, you come back at the last place you rested, without any parcel you were carrying.
+### On Render
 
-There are on-screen controls for touch.
+`render.yaml` describes the one web service it takes: in the dashboard choose New, Blueprint, and this repository. After that each push to `main` that passes its checks is deployed.
 
-Nothing in the world explains itself in words. The small line in the bottom left says what the middle of the view rests on, how far off it is and what the place is called, and what E would do to it. Dots in the bottom right are what you have room for: filled, in hand (yellow), a parcel (square), with an arrow towards whoever is waiting for it.
+- Never more than one instance: what a world's walkers share is in its memory. If that is lost, their own saves put it back together.
+- Free services sleep after 15 minutes with nobody there, and take about a minute to wake.
+- Render allows a free workspace only so much outgoing traffic in a month, 5 GB when this was written. Four people close together use up to 50 KB a second, and a first visit about 1 MB.
+- It serves the `site/generator.js` and `site/climber.js` that are committed, so commit them after `./build.sh`.
 
 ## How it fits together
 
@@ -106,13 +115,14 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `use.js` | what can be used, and what using it does |
 | `label.js` | the line in the corner: what the view rests on |
 | `link.js` | the line to the server, if there is one |
-| `friends.js` | the others: how they stand, sent and drawn; the arrows to them |
-| `company.js` | what walkers in one world share: things opened, time, wind, animals |
+| `postures.js` | how a body stands, as bytes |
+| `friends.js` | the others, drawn, and the arrows to them |
+| `company.js`, `herds.js` | what walkers in one world share: things opened, time, weather; animals |
 | `pause.js`, `input.js` | pausing, and the pane of settings; keys, mouse and fingers |
 | `game.js` | what happens in each frame, in order; coming to a place |
 | `worlds.js` | rolling a world, the address, saving |
 
-`server/` serves the page and joins those in the same world: `rooms.js` is what they share, `index.js` the connections.
+`server/` serves the page and joins those in the same world: `rooms.js` is what they share, `index.js` the connections, `pages.js` the page.
 
 `climber/` is the body, hands and movement, brought over from Raemon/climbing and funwalking; its README says what is whose.
 

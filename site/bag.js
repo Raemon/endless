@@ -16,7 +16,9 @@ const parcelOf = h => [((h.sd ?? h.site.seed) + (h.turn || 0)) % SPECIMENS, h.i 
 const WEAR = [['belt', 1, 'waist'], ['tool belt', 2, 'waist'], ['satchel', 2, 'shoulder'], ['pack', 4, 'back']];
 const bag = { items: [], /** which specimen of each tool */ looks: {}, at: 0, worn: { waist: null, shoulder: null, back: null } }, room = () => 1 + Object.values(bag.worn).reduce((n, k) => n + (k === null ? 0 : WEAR[k][1]), 0), full = () => bag.items.length + (job ? 1 : 0) >= room();
 const has = id => bag.items.includes(id), inHand = () => bag.items[bag.at] ?? null; let held = null, heldId = null, cool = 0, pulse = false;
-async function show() { const id = inHand(); pips(); if (id === heldId) return; heldId = id; held?.removeFromParent(); held = null; if (id === null) return; const m = await giftMesh(id, bag.looks[id] ||= newLook()); if (heldId !== id) return; m.scale.setScalar(.2); m.position.set(0, -.045, -.1); m.rotation.set(-1.2, 0, 0); m.castShadow = true; body.figure.hands.hands[1].hand.add(m); held = m; }
+async function show() { const id = inHand(); pips(); if (id === heldId) return; heldId = id; held?.removeFromParent(); held = null; if (id === null) return; const m = await giftMesh(id, bag.looks[id] ||= newLook()); if (heldId !== id) return; m.castShadow = true; body.figure.hands.hands[1].hand.add(inGrip(m)); held = m; }
+/** How a tool sits in the right hand, and how a parcel hangs from the left. */
+const inGrip = m => { m.scale.setScalar(.2); m.position.set(0, -.045, -.1); m.rotation.set(-1.2, 0, 0); return m; }, underArm = m => { m.scale.setScalar(.7); m.position.set(0, -.2, 0); m.rotation.set(0, 0, 0); return m; };
 /** Which triangles of each piece of the climber's clothes are straps, by what must be found before they show. The rest is the clothes themselves. */
 const STRAPS = { shell: [['bag', 20340, 23688], ['bag', 24012, 27360], ['bag', 27684, 32040]], harness: [['waist', 6324, Infinity]] };
 const WHOLE = { pack: 'back', rack: 'bag', sash: 'waist' };
@@ -43,20 +45,20 @@ async function carryParcel() {
   const m = parcel = new THREE.Mesh(new THREE.BufferGeometry(), M.thing), look = m.userData.look = job.look, { geometry } = await giftMesh(WRAPPED, look); m.geometry = geometry; m.castShadow = true;
 }
 function holdParcel() {
-  if (!parcel) return; const own = body.view.isFirstPerson, to = own ? cam : body.figure.hands.hands[0].hand; if (parcel.parent !== to) { to.add(parcel); parcel.scale.setScalar(own ? .36 : .7); if (own) { parcel.position.set(-.44, -.4, -.72); parcel.rotation.set(.12, .5, 0); } else { parcel.position.set(0, -.2, 0); parcel.rotation.set(0, 0, 0); } }
+  if (!parcel) return; const own = body.view.isFirstPerson, to = own ? cam : body.figure.hands.hands[0].hand; if (parcel.parent !== to) { to.add(parcel); if (own) { parcel.scale.setScalar(.36); parcel.position.set(-.44, -.4, -.72); parcel.rotation.set(.12, .5, 0); } else underArm(parcel); }
   parcel.visible = !bird && playing && !dying && (limb.mode === 'loco' || !own); if (own) parcel.position.y = -.4 + sin(time * 7) * .006 * min(1, hypot(me.vx, me.vz));
 }
 /** Leaves a tool lying, for whoever comes by. */
-const layDown = (id, x, y, z, look = newLook()) => { const tag = floor(random() * 1e15).toString(36); if (live) laid.set(tag, { thing: [id, x, y, z, look], until: time + 900 }); tell('lay', tag, [id, x, y, z, look]); return lie(tag, id, x, y, z, look); };
-async function lie(tag, id, x, y, z, look) { const m = await here(giftMesh(id, look)); if (live && !laid.has(tag)) return; const h = { act: 'take', d: id, look, tag, r: 3.4, x, y: y + .9, z }, t = tempAdd(m, x, y + .9, z, 900, () => { m.rotation.y += dt * .8; m.position.y = y + .9 + sin(time * 1.6) * .08; }); t.what = [TOOLS[id]]; t.hot = h; h.temp = t; return t; }
+function layDown(...thing) { const [id, x, y, z, look = newLook()] = thing, tag = floor(random() * 1e15).toString(36); layForAll(tag, [id, x, y, z, look]); return lie(tag, id, x, y, z, look); }
+async function lie(tag, id, x, y, z, look) { const m = await here(giftMesh(id, look)); if (hasCompany && (!laid.has(tag) || lyingAs(tag))) return; const h = { act: 'take', d: id, look, tag, r: 3.4, x, y: y + .9, z }, t = tempAdd(m, x, y + .9, z, 900, () => { m.rotation.y += dt * .8; m.position.y = y + .9 + sin(time * 1.6) * .08; }); t.what = [TOOLS[id]]; t.hot = h; h.temp = t; return t; }
 /** Something they do not have yet, if there is anything. */
 const reward = (x, y, z, seed) => { const free = [...TOOLS.keys()].filter(i => !has(i)); if (free.length) layDown(free[abs(seed) % free.length], x, y, z); };
 const setDown = () => { const id = bag.items.splice(bag.at, 1)[0]; bag.at = max(0, min(bag.at, bag.items.length - 1)); layDown(id, me.x + sin(me.yaw) * .5, me.y - .1, me.z + cos(me.yaw) * .5, bag.looks[id]); };
 function take(h) {
   if (full()) { if (!bag.items.length) { refuse(); return; } setDown(); }
-  bag.items.push(h.d); bag.looks[h.d] = lookOf(h); bag.at = bag.items.length - 1; if (heldId === h.d) heldId = null; Snd.note(5, .2, .4, 1); Snd.note(9, .16, .4, 1, .1); if (h.temp) { tempKill(h.temp); taken(h.tag); } else gone(h); show();
+  bag.items.push(h.d); bag.looks[h.d] = lookOf(h); bag.at = bag.items.length - 1; if (heldId === h.d) heldId = null; Snd.note(5, .2, .4, 1); Snd.note(9, .16, .4, 1, .1); if (h.temp) { tempKill(h.temp); takeForAll(h.tag); } else gone(h); show();
 }
-const mark = h => h.site.key + h.act + h.p.map(v => v.toFixed(1)), gone = h => { const s = h.site; open_(mark(h)); s.hots = s.hots.filter(q => q !== h); const m = nearestPart(s, h.act === 'wear' ? 'carrier' : 'gift', h.p); if (m) { m.visible = false; m.userData.gone = true; } };
+const mark = h => h.site.key + h.act + h.p.map(v => v.toFixed(1)), gone = h => { const s = h.site; openForAll(mark(h)); s.hots = s.hots.filter(q => q !== h); const m = nearestPart(s, h.act === 'wear' ? 'carrier' : 'gift', h.p); if (m) { m.visible = false; m.userData.gone = true; } };
 const nearestPart = (s, n, p) => (s.named[n] || []).reduce((a, m) => { const d = hypot(m.position.x - p[0], m.position.z - p[2], m.position.y - p[1]); return d < 1 && (!a || d < a.d) ? { m, d } : a; }, null)?.m;
 const gain = d => { const [, more, where] = WEAR[d], old = bag.worn[where]; return more - (old === null ? 0 : WEAR[old][1]); };
 function wear(h) { if (gain(h.d) <= 0) return; bag.worn[WEAR[h.d][2]] = h.d; gone(h); Snd.puff(700, .2, .3, 2); pips(); }
@@ -89,8 +91,12 @@ function ripple() { const w = waveNow; if (!w) return; w.t += dt; U.uRing.value.
 let job = null, person = null, aimAt = null; const aiming = every(.5);
 /** Places come with their errand worked out. A loose parcel's has to be asked for: it is null until the answer comes. */
 function errandOf(h) { if (h.e === undefined) { h.e = null; Gen.ask('errand', h.i ?? h.site.i, h.j ?? h.site.j, h.sd ?? h.site.seed, h.turn || 0).then(r => { h.e = r.errand; }); } return h.e; }
+/** Turns an arrow on the screen towards a spot on the map. */
+const pointTo = (svg, x, z, big = 1) => { svg.style.transform = `rotate(${atan2(x - me.x, me.z - z) + me.yaw}rad) scale(${big})`; };
+/** The parcels of a place are gone. */
+const sentOff = s => { s.sent = true; s.named.parcel?.forEach(m => { m.visible = false; }); };
 function errands() {
-  $('aim').toggleAttribute('hidden', !aimAt); if (aimAt) $('aim').style.transform = `rotate(${atan2(aimAt[0] - me.x, me.z - aimAt[1]) + me.yaw}rad)`;
+  $('aim').toggleAttribute('hidden', !aimAt); if (aimAt) pointTo($('aim'), ...aimAt);
   if (aiming()) { const s = job && sites.get(job.i + ',' + job.j), x = s && !s.wait ? s.x : job && job.i * CELL, z = s && !s.wait ? s.z : job && job.j * CELL; aimAt = !job || s && !s.wait && hypot(x - me.x, z - me.z) < 45 ? null : [x, z];
     if (job && s && !s.wait && !job.met) { job.met = true; waitHere(s, job); } }
 }
@@ -101,10 +107,10 @@ async function waitHere(s, j) {
 /** Takes on an errand, with its parcel; whatever other parcels were offered beside it are gone. */
 function accept(h) {
   if (!job && full()) { refuse(); return; } const { i, j } = errandOf(h), s = h.site; job = { i, j, from: s?.key, look: parcelOf(h) }; aiming.now(); Snd.note(4, .15, 0, 0); Snd.note(8, .12, 0, 0, .12); pips();
-  if (s) { s.sent = true; s.named.parcel.forEach(m => { m.visible = false; }); } else temp.filter(t => t.hot?.act === 'errand').forEach(tempKill);
+  if (s) sentOff(s); else temp.filter(t => t.hot?.act === 'errand').forEach(tempKill);
 }
 async function deliver(h) {
-  const j = h.job, t = h.temp; j.done = true; if (j.from) open_(j.from + 'sent'); if (job === j) job = null; aiming.now(); pips(); Snd.chord(1); wave(h.x, h.z, .6); const a = me.yaw; reward(h.x - cos(a) * 3, h.y - 1.3, h.z + sin(a) * 3, h.s.seed);
+  const j = h.job, t = h.temp; j.done = true; if (j.from) openForAll(j.from + 'sent'); if (job === j) job = null; aiming.now(); pips(); Snd.chord(1); wave(h.x, h.z, .6); const a = me.yaw; reward(h.x - cos(a) * 3, h.y - 1.3, h.z + sin(a) * 3, h.s.seed);
   t.hot = null; t.what = ['person'];
   for (const turn of [0, 1]) { const what = { i: h.s.i, j: h.s.j, sd: abs(h.s.seed + 77) % 4e9, turn }, look = parcelOf(what), m = await here(giftMesh(WRAPPED, look)), sd = (turn ? 1 : -1), x = h.x + cos(a) * sd * 1.5 - sin(a) * .9, z = h.z - sin(a) * sd * 1.5 - cos(a) * .9, y = surf(x, z); m.castShadow = true; m.rotation.y = random() * 3; const b = tempAdd(m, x, y, z, 900, () => {}); b.what = wrapOf(look); b.hot = { act: 'errand', r: 3, x, y: y + .4, z, ...what, temp: b }; errandOf(b.hot); }
 }

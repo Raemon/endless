@@ -80,25 +80,24 @@ const shadeTip = (q, d) => { const a = d / .66 * PI, y = .9 * sin(a); return [-c
 const shadeOn = (q, d) => { if (!(d >= .02 && d < .64)) return false; const t = shadeTip(q, d); return hypot(t[0] - q.spot[0], t[1] - q.spot[1]) < q.wide; };
 function shadeLook(q, s) { const d = wrapTo(day, 1), m = q.n.sunmark[0]; m.rotation.y += dt * (q.done ? .5 : .05); if (!q.done && playing && hypot(me.x - s.x - q.foot[0], me.z - s.z - q.foot[1]) < 30 && shadeOn(q, d)) solve(q); }
 
-/* ---- What somebody else has turned: `told` is how a working stands, as a number or some, and `follow` has it stand so ---- */
-const setTold = { told: q => q.set, follow: (q, v) => { q.set = v; } };
+/* ---- What somebody else has turned: `told` is how a working stands, where that is not its `set`, `follow` has it stand so, and `most` is one more than each part of it may be ---- */
+const toldOf = q => WORK[q.how].told?.(q) ?? q.set, isBelow = (v, most) => Number.isInteger(v) && v >= 0 && v < most;
 /** Wheels go the shorter way round. */
 function followLock(q, v) { v.forEach((to, i) => { const n = q.m[i], by = wrapTo(to - q.set[i], n); q.turn[i] += (by > n / 2 ? by - n : by) / n; }); q.set = v; }
-/** A state for another working, or for none, is not taken. */
-function follow(q, v) {
-  const w = WORK[q.how]; if (!w.follow || q.done) return; const was = w.told(q); if (Array.isArray(was) ? !Array.isArray(v) || v.length !== was.length || !v.every(n => Number.isInteger(n) && n >= 0) : !Number.isInteger(v) || v < 0) return; w.follow(q, v, q.s);
-}
-const lockWork = { start: startLock, press: turnLock, told: q => q.set, follow: followLock };
+const canStandSo = (q, v) => { const was = toldOf(q), { most } = WORK[q.how]; return Array.isArray(was) ? Array.isArray(v) && v.length === was.length && v.every((n, i) => isBelow(n, most(q, i))) : isBelow(v, most(q)); };
+function follow(q, v) { const w = WORK[q.how]; if (w.follow && !q.done && canStandSo(q, v)) w.follow(q, Array.isArray(v) ? v.slice() : v, q.s); }
+const setAs = most => ({ most, follow: (q, v) => { q.set = v; } });
+const lockWork = { start: startLock, press: turnLock, follow: followLock, most: (q, i) => q.m[i] };
 /** What each kind of working does when a place is set up, when a hand is laid on it, and in every frame near it; what the hand does, in a word; and which of its parts the hand is on, as `PART` in label.js names them. */
 const WORK = {
-  wheels: { ...lockWork, look: wheelsLook, verb: 'turn', part: 'dial' }, figure: { ...lockWork, look: figureLook, verb: 'turn', part: 'tile' }, rings: { start: (q, s) => { startLock(q); q.rings = true; ringWalls(q, s); }, press: turnRings, follow: (q, v, s) => { followLock(q, v); ringWalls(q, s); }, look: ringsLook, verb: 'turn', part: 'lever' },
-  mirrors: { start: startMirrors, press: turnMirror, told: q => q.set, follow: (q, v, s) => { q.set = v; castBeam(q, s); }, look: mirrorsLook, verb: 'turn', part: 'mirror' }, flow: { start: startFlow, press: turnGate, ...setTold, look: flowLook, verb: 'turn', part: 'gate' }, bells: { start: startBells, press: strike, told: q => [q.last, q.far], follow: (q, v) => { if (v[0] >= q.tune.length) return; ring(v[0], .24 * hush(q)); q.swing[v[0]] = time; q.last = v[0]; q.far = v[1]; }, look: bellsLook, verb: 'strike', part: 'bell', always: true },
-  tally: { start: startTally, press: count, ...setTold, look: tallyLook, verb: 'turn', part: 'crank' }, scales: { start: startScales, press: weigh_, ...setTold, look: scalesLook, verb: 'lift', part: 'stone' }, shade: { look: shadeLook },
-  push: { press: q => { Snd.puff(150, .3, .6, 1); solve(q); }, verb: 'push', part: 'slab' }, latch: { press: q => { Snd.puff(700, .2, .1, 4); solve(q, true); }, verb: 'lift', part: 'latch' },
-  cairn: { press: q => { Snd.puff(300, .3, .5, 1); solve(q, true); }, verb: 'move', part: 'cairn' }, slab: { press: q => { Snd.puff(150, .3, .7, 1); solve(q, true); }, verb: 'push', part: 'lid' }, earth: { press: q => { Snd.puff(300, .25, .5); solve(q, true); }, verb: 'dig', part: 'heap' },
+  wheels: { ...lockWork, look: wheelsLook, verb: 'turn', part: 'dial' }, figure: { ...lockWork, look: figureLook, verb: 'turn', part: 'tile' }, rings: { start: (q, s) => { startLock(q); q.rings = true; ringWalls(q, s); }, press: turnRings, most: lockWork.most, follow: (q, v, s) => { followLock(q, v); ringWalls(q, s); }, look: ringsLook, verb: 'turn', part: 'lever' },
+  mirrors: { start: startMirrors, press: turnMirror, most: q => 2 ** q.mirrors.length, follow: (q, v, s) => { q.set = v; castBeam(q, s); }, look: mirrorsLook, verb: 'turn', part: 'mirror' }, flow: { start: startFlow, press: turnGate, ...setAs(() => 2), look: flowLook, verb: 'turn', part: 'gate' }, bells: { start: startBells, press: strike, told: q => [q.last, q.far], most: q => max(q.tune.length + 1, q.n.bell.length), follow: (q, [i, far]) => { if (!q.n.bell[i]) return; if (isInEarshot(q)) ring(i); q.swing[i] = time; q.last = i; q.far = far; }, look: bellsLook, verb: 'strike', part: 'bell', always: true },
+  tally: { start: startTally, press: count, ...setAs(q => q.m), look: tallyLook, verb: 'turn', part: 'crank' }, scales: { start: startScales, press: weigh_, ...setAs(() => 2), look: scalesLook, verb: 'lift', part: 'stone' }, shade: { look: shadeLook },
+  push: { press: q => { Snd.puff(150, .3, .6, 1); solve(q); }, verb: 'push', part: 'slab' }, latch: { small: true, press: q => { Snd.puff(700, .2, .1, 4); solve(q); }, verb: 'lift', part: 'latch' },
+  cairn: { small: true, press: q => { Snd.puff(300, .3, .5, 1); solve(q); }, verb: 'move', part: 'cairn' }, slab: { small: true, press: q => { Snd.puff(150, .3, .7, 1); solve(q); }, verb: 'push', part: 'lid' }, earth: { small: true, press: q => { Snd.puff(300, .25, .5); solve(q); }, verb: 'dig', part: 'heap' },
 };
 const verbWork = (q, i) => { const w = WORK[q.how]; return !w.verb || !w.always && settled(q) ? '' : q.how === 'scales' && q.set[i] ? 'lower' : w.verb; };
-function workOn(s, k, i) { const q = s.secrets[k], w = WORK[q.how]; if (!w.always && settled(q)) return; w.press(q, i, s); if (w.told && !q.done) worked(q.key, w.told(q)); }
+function workOn(s, k, i) { const q = s.secrets[k], w = WORK[q.how]; if (!w.always && settled(q)) return; w.press(q, i, s); if (w.follow && !q.done) worked(q.key, structuredClone(toldOf(q))); }
 
 /** Sets up the secrets of a place that has just come. The first goes by the place's own key, so that old saves still know it. */
 function startSecrets(s) {
@@ -106,7 +105,7 @@ function startSecrets(s) {
     q.key = s.key + (k ? '#' + k : ''); q.s = s; q.k = k; q.done = opened.has(q.key); q.fall = q.done ? 1 : 0; q.n_ = q.n; q.high = q.tall; q.n = {}; q.veiled = []; q.boxes = null; q.wait = s.waits.filter(w => w[0] === k).map(([, on, ...b]) => ({ on: !!on, b: [s.x + b[0], s.y + b[1], s.z + b[2], s.x + b[3], s.y + b[4], s.z + b[5], 3] }));
   });
   for (const n in s.named) for (const m of s.named[n]) { const k = m.userData.p.s; const v = m.userData.p.v; if (k !== undefined) { const q = s.secrets[k]; (q.n[n] ||= []).push(m); if (FIDDLY.has(n)) { if (!q.small) s.grp.add(q.small = new THREE.Group()); q.small.add(m); } } if (v !== undefined) s.secrets[v].veiled.push(m); }
-  for (const q of s.secrets) { WORK[q.how].start?.(q, s); if (works.has(q.key) && q.how !== 'bells') follow(q, works.get(q.key)); if (q.small) q.small.visible = false; } showSecrets(s, true);
+  for (const q of s.secrets) { WORK[q.how].start?.(q, s); if (works.has(q.key) && !WORK[q.how].always) follow(q, works.get(q.key)); if (q.small) q.small.visible = false; } showSecrets(s, true);
 }
 /** What is solid about a secret now: a door until it is done, a bridge once it is. Kept only while someone is near. */
 function firm(s, q, near = q.near) { q.near = near; if (q.boxes) { ground.take(q.boxes); q.boxes = null; } if (!near) return; const b = [...q.wait.filter(w => w.on === q.done).flatMap(w => w.b), ...(q.solid || [])]; if (b.length) q.boxes = ground.addBoxes(new Float64Array(b)); }
@@ -116,6 +115,6 @@ function secretsLook(s, d) {
   for (const q of s.secrets) { if (q.done !== q.fall > .999) { q.fall = q.done ? min(1, mix(q.fall, 1.04, 1 - exp(-dt * .9))) : 0; showSecrets(s); } const near = d < s.r + 45 && hypot(s.x + q.p[0] - me.x, s.z + q.p[2] - me.z) < 40; if (q.small) q.small.visible = near; if (near || d < s.r + 45 && !q.small) WORK[q.how].look?.(q, s); }
 }
 /** Done: the door goes, for good. Small things make less of it. */
-function solve(q, small, far) {
-  if (q.done) return; q.done = true; open_(q.key); const { s } = q, x = s.x + q.p[0], z = s.z + q.p[2]; if (far) ; else if (small) { Snd.note(2, .12, 0, 1); Snd.note(6, .1, 0, 1, .12); } else { Snd.chord(); wave(x, z, .8); } for (const l of q.lights || []) l.off = false; firm(s, q); labelling.now();
+function solve(q, isSilent) {
+  if (q.done) return; q.done = true; openForAll(q.key); const { s } = q, x = s.x + q.p[0], z = s.z + q.p[2]; if (!isSilent) { if (WORK[q.how].small) { Snd.note(2, .12, 0, 1); Snd.note(6, .1, 0, 1, .12); } else { Snd.chord(); wave(x, z, .8); } } for (const l of q.lights || []) l.off = false; firm(s, q); labelling.now();
 }

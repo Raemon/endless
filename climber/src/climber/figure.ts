@@ -23,7 +23,7 @@ export class Figure {
     this.climbers.select(look);
   }
 
-  /** The paint of the climber's clothes once more, for somebody else's: each needs its own, which knows the ground they stand on. */
+  /** Another's clothes need their own paint, which knows the ground they stand on. */
   paint(): Material {
     const { ClimberPaint } = PA as unknown as { ClimberPaint: { material(three: unknown, uniforms: object): Material } };
     return ClimberPaint.material((globalThis as unknown as { THREE: unknown }).THREE, this.uniforms);

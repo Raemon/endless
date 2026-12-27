@@ -1,83 +1,279 @@
-// The others, as they are seen. Each sends how their own body stands, joint by joint, some times a second; here a copy of the climber's body is
-// put in those postures, a moment late, so that there is always a next one to move towards. So hands lie on the very holds they were laid on.
+// The others: a copy of the climber's body, put in the postures they send, a moment late so that there is a next one to move to.
+const friends = new Map();
+const LATE = 220, FAR_HEAD = 18, OUT_OF_SIGHT = 480, JUMP = 25, SAME_SPOT = 14;
+const DEEDS = { hang: 'climbing', mantle: 'climbing', wallrun: 'running', swim: 'swimming', dead: 'fallen', sit: 'sitting' }, LYING = new Set(['swim', 'dead']);
+const NOTHING_WORN = { waist: null, shoulder: null, back: null };
 
-/** The joints that are sent: those that hang from nothing, with where they are, and those that only turn on another. In the same order for everybody. */
-const joints = (() => {
-  let all = null; return () => {
-    if (all) return all; const { body: B, hands: H, climbers } = body.figure, kit = climbers.active, turning = [];
-    for (const h of H.hands) h.inner.traverse(o => { if (o.isGroup && o !== h.inner) turning.push(o); });
-    return all = { loose: [B.chest, B.pelvis, B.head, ...B.legs.flatMap(g => [g.thigh, g.shin, g.foot]), ...H.hands.flatMap(h => [h.hand, h.fore, h.upper])], turning: [...turning, kit.tail, kit.sash, kit.rack, kit.pack, kit.neck, ...kit.legs.flatMap(l => [l.thigh, l.shin])] };
-  };
-})();
-const MODES = ['loco', 'hang', 'mantle', 'wallrun', 'swim', 'dead', 'sit'], DEEDS = { hang: 'climbing', mantle: 'climbing', wallrun: 'running', swim: 'swimming', dead: 'fallen', sit: 'sitting' };
+/** Everybody who can be seen here, this one first, paused or not. */
+const walkers = () => [me, ...[...friends.values()].filter(f => f.isSeen)];
 
-/* ---- A posture as bytes: when, where, doing what; then the loose joints, then the turning ones, if anyone is near enough to see them ---- */
-const HEAD = 30, LOOSE = 10, TURN = 4, ROOT2 = Math.SQRT1_2;
-/** A turn in four bytes: the largest of its four parts is left out, and the others say what it was. */
-function packTurn(v, at, { x, y, z, w }) { const q = [x, y, z, w]; let big = 0; for (let i = 1; i < 4; i++) if (abs(q[i]) > abs(q[big])) big = i; const s = q[big] < 0 ? -1 : 1; let bits = big; for (let i = 0; i < 4; i++) if (i !== big) bits = bits * 1024 + clamp(round((q[i] * s / ROOT2 + 1) * 511.5), 0, 1023); v.setUint32(at, bits); }
-function unpackTurn(v, at, out) { let bits = v.getUint32(at), sum = 0; const big = bits >>> 30, q = [0, 0, 0, 0]; for (let i = 3; i >= 0; i--) if (i !== big) { q[i] = ((bits & 1023) / 511.5 - 1) * ROOT2; bits >>>= 10; sum += q[i] * q[i]; } q[big] = sqrt(max(0, 1 - sum)); return out.set(...q); }
-const spotNow = new Vector3(), turnNow = new THREE.Quaternion();
-/** How they stand now; `detail` is 0 for only where, 1 for the body, 2 for the fingers too. */
-function posture(detail) {
-  const { loose, turning } = joints(), p = limb.pos, v = new DataView(new ArrayBuffer(HEAD + (detail > 0 ? loose.length * LOOSE : 0) + (detail > 1 ? turning.length * TURN : 0)));
-  v.setFloat64(0, p.x); v.setFloat64(8, p.y); v.setFloat64(16, p.z); v.setUint32(24, performance.now()); v.setUint8(28, MODES.indexOf(me.sit ? 'sit' : limb.mode)); v.setUint8(29, detail); let at = HEAD;
-  if (detail > 0) for (const o of loose) { const root = loose.indexOf(o) < 9 ? body.figure.body.root : body.figure.hands.root; spotNow.copy(o.position).applyQuaternion(root.quaternion).add(root.position); [spotNow.x - p.x, spotNow.y - p.y, spotNow.z - p.z].forEach((d, i) => v.setInt16(at + i * 2, clamp(round(d * 2000), -32767, 32767))); packTurn(v, at + 6, turnNow.copy(root.quaternion).multiply(o.quaternion)); at += LOOSE; }
-  if (detail > 1) for (const o of turning) { packTurn(v, at, o.quaternion); at += TURN; }
-  return v.buffer;
+const farFrom = f => hypot(f.x - me.x, f.z - me.z);
+const nearestFriend = () => [...friends.values()].filter(f => f.isSeen).sort((a, b) => farFrom(a) - farFrom(b))[0];
+
+/** Never the yellow of an errand. */
+const hueOf = id => wrapTo(.18 + wrapTo(id * .381966, 1) * .89, 1);
+
+/* ---- Coming and going ---- */
+
+function befriend(id, gear = null, turn = 0) {
+  if (friends.has(id)) return;
+  const f = { id, gear, turn, get away() { return !this.turn; }, x: 0, y: 0, z: 0, vx: 0, vz: 0, sit: 0, mode: 'loco', isSeen: false, postures: [], arrow: arrowFor(id), grp: put(new THREE.Group(), 0, 0, 0) };
+  f.grp.visible = false;
+  friends.set(id, f);
+  countFriends();
 }
-/** Someone's posture has come, with their number in front. */
+
+function part(f) {
+  f.isGone = true;
+  friends.delete(f.id);
+  f.paint?.dispose();
+  drop(f.grp);
+  f.arrow.remove();
+  countFriends();
+}
+
+function countFriends() {
+  $('folk').setAttribute('aria-label', `${friends.size} others`);
+  offerJoin();
+}
+
+/* ---- Arrows towards them ---- */
+
+function arrowFor(id) {
+  const svg = $('arrow').content.firstElementChild.cloneNode(true);
+  svg.style.color = `hsl(${round(hueOf(id) * 360)} 80% 70%)`;
+  $('folk').append(svg);
+  return svg;
+}
+
+function pointArrow(f) {
+  const d = farFrom(f);
+  f.arrow.toggleAttribute('hidden', d < SAME_SPOT && abs(f.y - me.y) < SAME_SPOT);
+  f.arrow.classList.toggle('away', f.away);
+  pointTo(f.arrow, f.x, f.z, mix(1, .7, smooth(60, 1500, d)));
+}
+
+/* ---- What comes from them ---- */
+
 function stoodSo(data) {
-  const f = friends.get(new DataView(data).getUint32(0, true)); if (!f || data.byteLength < 4 + HEAD) return; const v = new DataView(data, 4), detail = v.getUint8(29), { loose, turning } = joints(); if (v.byteLength !== HEAD + (detail > 0 ? loose.length * LOOSE : 0) + (detail > 1 ? turning.length * TURN : 0)) return;
-  const s = { t: v.getUint32(24), x: v.getFloat64(0), y: v.getFloat64(8), z: v.getFloat64(16), mode: MODES[v.getUint8(28)], at: null, turns: null, bends: null }; if (![s.x, s.y, s.z].every(Number.isFinite)) return; let at = HEAD;
-  if (detail > 0) { s.at = []; s.turns = []; for (let i = 0; i < loose.length; i++, at += LOOSE) { s.at.push(new Vector3(v.getInt16(at), v.getInt16(at + 2), v.getInt16(at + 4)).divideScalar(2000)); s.turns.push(unpackTurn(v, at + 6, new THREE.Quaternion())); } }
-  if (detail > 1) { s.bends = []; for (let i = 0; i < turning.length; i++, at += TURN) s.bends.push(unpackTurn(v, at, new THREE.Quaternion())); }
-  const slip = performance.now() - s.t; f.slip = f.slip === undefined || abs(slip - f.slip) > 5000 ? slip : min(slip, f.slip + .5); // how far apart the two clocks are, going by the quickest that came
-  const last = f.snaps[f.snaps.length - 1]; if (last && s.t < last.t && last.t - s.t < 5000) return; if (last && (s.t < last.t || hypot(s.x - last.x, s.y - last.y, s.z - last.z) > 25)) f.snaps.length = 0; f.snaps.push(s); if (f.snaps.length > 40) f.snaps.shift();
-  if (f.snaps.length === 1) { Object.assign(f, { x: s.x, y: s.y, z: s.z, seen: true }); offerJoin(); }
+  const f = friends.get(new DataView(data).getUint32(0, true)), p = readPosture(new DataView(data, 4));
+  if (!f || !p) return;
+
+  matchClocks(f, p.sentAt);
+  const last = f.postures.at(-1);
+  if (last && p.sentAt <= last.sentAt) return;
+  if (last && hypot(p.x - last.x, p.y - last.y, p.z - last.z) > JUMP) f.postures.length = 0;
+  f.postures.push(p);
+  if (f.postures.length > 40) f.postures.shift();
+  if (!f.isSeen) firstSeen(f, p);
 }
+
+/** The clocks differ by the quickest delivery; that may creep up, as clocks drift. */
+function matchClocks(f, sentAt) {
+  const slip = performance.now() - sentAt;
+  f.slip = min(slip, (f.slip ?? Infinity) + .5);
+}
+
+function firstSeen(f, { x, y, z }) {
+  Object.assign(f, { x, y, z, isSeen: true });
+  offerJoin();
+}
+
+/* ---- What they are told of this one ---- */
+
+const sending = { next: 0 };
+
+function showMyself() {
+  if (!live || !playing || performance.now() < sending.next) return;
+  const [gap, detail] = howOften(nearestFriend());
+  sending.next = performance.now() + gap;
+  line.send(posture(detail));
+}
+
+/** To nobody, only so that Render does not put the server to sleep under a lone walker. */
+function howOften(nearest) {
+  if (!nearest) return friends.size ? [1000, ONLY_WHERE] : [5000, ONLY_WHERE];
+  const d = farFrom(nearest);
+  return d < 50 ? [110, WITH_FINGERS] : d < 420 ? [140, WITH_BODY] : [1000, ONLY_WHERE];
+}
+
+/** Whoever comes while this one is away sees them as they were left. */
+const showLastPosture = () => { if (live) line.send(posture(WITH_FINGERS)); };
+
+/* ---- Every frame ---- */
+
+function seeFriends() {
+  mindTheLine();
+  tellGear();
+  showMyself();
+  for (const f of friends.values()) if (f.isSeen) moveFriend(f);
+}
+
+function moveFriend(f) {
+  const [a, b, k] = posturesNow(f);
+  moveAlong(f, a, b, k);
+  pointArrow(f);
+
+  f.grp.visible = !!a.loose && farFrom(f) < OUT_OF_SIGHT;
+  if (!f.grp.visible) return;
+  if (!f.loose) embody(f);
+  bendJoints(f, a, b, k);
+  dressFor(f, farFrom(f));
+}
+
+/** The posture just past, the one to come, and how far it is from the one to the other. */
+function posturesNow(f) {
+  const { postures } = f, now = performance.now() - f.slip - LATE;
+  while (postures.length > 1 && postures[1].sentAt <= now) postures.shift();
+  const [a, b = a] = postures;
+  return [a, b, a === b ? 0 : clamp((now - a.sentAt) / (b.sentAt - a.sentAt), 0, 1)];
+}
+
+function moveAlong(f, a, b, k) {
+  const seconds = max(.05, (b.sentAt - a.sentAt) / 1000);
+  Object.assign(f, { x: mix(a.x, b.x, k), y: mix(a.y, b.y, k), z: mix(a.z, b.z, k), vx: (b.x - a.x) / seconds, vz: (b.z - a.z) / seconds, mode: a.mode, sit: +(a.mode === 'sit') });
+  shift(f.grp, f.x, f.z);
+  f.grp.position.y = f.y;
+}
+
+function bendJoints(f, a, b, k) {
+  const next = b.loose ? b : a;
+  f.loose.forEach((o, i) => {
+    o.position.lerpVectors(a.loose[i].at, next.loose[i].at, k);
+    o.quaternion.slerpQuaternions(a.loose[i].turn, next.loose[i].turn, k);
+  });
+  if (!a.turning) return;
+  const nextTurning = b.turning ?? a.turning;
+  f.turning.forEach((o, i) => o.quaternion.slerpQuaternions(a.turning[i], nextTurning[i], k));
+}
+
+function dressFor(f, distance) {
+  const isNear = distance < FAR_HEAD;
+  for (const o of f.head) o.visible = isNear;
+  f.farHead.visible = !isNear;
+  if (isNear) blink(f);
+  if (distance < 60) f.coat.fit({ chest: f.loose[CHEST], pelvis: f.loose[PELVIS] });
+  f.paint.userData.floor.value = f.y + min(...FEET.map(i => f.loose[i].position.y)) - .09;
+}
+
+const blink = f => { f.face.morphTargetInfluences[2] = smooth(.12, .02, abs(wrapTo(time + f.id * 1.7, 4.3) - 2)); };
 
 /* ---- A body for each ---- */
-/** Seen from here on, a head is a few dots high, and this one has a thousandth of the triangles. */
-const FAR_HEAD = 18, farHead = (() => { let g = null; return () => { if (g) return g; const at = [], nor = [], col = [], c = new Color(); for (const [r, y, z, hex] of [[.094, .012, -.022, 0xf6cbb1], [.108, .034, .018, 0x9a3812]]) { const s = new THREE.SphereGeometry(r, 12, 9).toNonIndexed(); s.translate(0, y, z); at.push(...s.attributes.position.array); nor.push(...s.attributes.normal.array); c.set(hex); for (let i = 0; i < s.attributes.position.count; i++) col.push(c.r, c.g, c.b); } g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color3', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('glow', new THREE.BufferAttribute(new Float32Array(at.length / 3), 1)); g.userData.shared = true; return g; }; })();
-const bare = { waist: null, shoulder: null, back: null }, hueOf = id => wrapTo(id * .381966 + .02, 1);
+
 function embody(f) {
-  const { figure } = body, { climbers } = figure, kit = climbers.active, classic = new Set(climbers.classic), ours = new Set(skins.filter(o => !classic.has(o))), kitted = new Set(kit.meshes), of = new Map(), { loose, turning } = joints(), paint = f.paint = dress(figure.paint());
-  const copy = (o, to) => { for (const c of o.children) { if (c.isMesh ? !ours.has(c) : !c.isGroup) continue; const n = c.isMesh ? new THREE.Mesh(c.geometry, kitted.has(c) ? paint : c.material) : new THREE.Group(); n.name = c.name; n.rotation.order = c.rotation.order; n.position.copy(c.position); n.quaternion.copy(c.quaternion); n.scale.copy(c.scale); of.set(c, n); if (c.isMesh) { c.geometry.userData.shared = true; castsIn(n, 0, 1).castShadow = n.receiveShadow = true; } to.add(n); copy(c, n); } };
-  for (const o of loose) { const g = new THREE.Group(); g.scale.copy(o.scale); of.set(o, g); f.grp.add(g); copy(o, g); }
-  f.loose = loose.map(o => of.get(o)); f.turning = turning.map(o => of.get(o)); f.meshes = kit.meshes.map(o => of.get(o)); f.face = of.get(kit.face); f.head = [kit.face, kit.hair, kit.tail, ...kit.eyes].map(o => of.get(o)); f.far = castsIn(new THREE.Mesh(farHead(), M.thing), 0, 1); f.far.castShadow = f.far.receiveShadow = true; f.loose[2].add(f.far);
-  // the coat bends with the waist, and is of their own colour; straps show only what they carry
-  for (const m of f.meshes) { const part = m.name.split('/')[1]; if (!STRAPS[part]) continue; const was = m.geometry, own = {}; for (const k of part === 'shell' ? ['position', 'normal', 'color'] : []) own[k] = was.attributes[k].clone(); m.geometry = twin(was, own); m.geometry.userData.all = was.userData.all ||= was.index.array.slice(); if (part === 'shell') { dye(own.color, hueOf(f.id)); f.coat = Object.assign(Object.create(Object.getPrototypeOf(kit.jacket)), kit.jacket, { geometry: m.geometry }); m.frustumCulled = false; } }
-  strapOn(f.meshes, bare); if (f.gear) equip(f);
+  const { loose, turning } = joints(), kit = body.figure.climbers.active, copies = new Map(), copyOf = o => copies.get(o);
+  f.paint = dress(body.figure.paint());
+  for (const o of loose) f.grp.add(copyLimb(o, copies, f.paint));
+
+  Object.assign(f, { loose: loose.map(copyOf), turning: turning.map(copyOf), meshes: kit.meshes.map(copyOf), face: copyOf(kit.face), head: [kit.face, kit.hair, kit.tail, ...kit.eyes].map(copyOf) });
+  f.farHead = shaded(new THREE.Mesh(farHead(), M.thing));
+  f.loose[SKULL].add(f.farHead);
+  ownClothes(f, kit);
+  equip(f);
 }
-/** Turns a cloth to another hue, keeping its light and shade. */
-function dye({ array: a }, hue) { const c = new Color(), hsl = {}; for (let i = 0; i < a.length; i += 3) { c.setRGB(a[i], a[i + 1], a[i + 2]).getHSL(hsl); c.setHSL(hue, clamp(hsl.s, .3, .62), hsl.l); a[i] = c.r; a[i + 1] = c.g; a[i + 2] = c.b; } }
+
+const shaded = m => { castsIn(m, 0, 1).castShadow = m.receiveShadow = true; return m; };
+
+/** Not what is in the hands, nor the clothes of the rig's plain figure. */
+const isWorn = o => skins.includes(o) && !body.figure.climbers.classic.includes(o);
+
+function copyLimb(o, copies, paint) {
+  const copy = o.isMesh ? copyMesh(o, paint) : new THREE.Group();
+  copy.rotation.order = o.rotation.order;
+  copy.position.copy(o.position);
+  copy.quaternion.copy(o.quaternion);
+  copy.scale.copy(o.scale);
+  copies.set(o, copy);
+  for (const c of o.children) if (c.isMesh ? isWorn(c) : c.isGroup) copy.add(copyLimb(c, copies, paint));
+  return copy;
+}
+
+function copyMesh(o, paint) {
+  const copy = shaded(new THREE.Mesh(o.geometry, body.figure.climbers.active.meshes.includes(o) ? paint : o.material));
+  o.geometry.userData.shared = true;
+  copy.name = o.name;
+  return copy;
+}
+
+/** Straps show what they carry; and the coat bends with their waist, and is of their colour. */
+function ownClothes(f, kit) {
+  for (const m of f.meshes) {
+    const part = m.name.split('/')[1];
+    if (STRAPS[part]) ownStraps(m, part === 'shell' ? ['position', 'normal', 'color'] : []);
+    if (part === 'shell') ownCoat(f, m, kit.jacket);
+  }
+}
+
+function ownStraps(m, owned) {
+  const { geometry: was } = m;
+  m.geometry = twin(was, Object.fromEntries(owned.map(k => [k, was.attributes[k].clone()])));
+  m.geometry.userData.all = was.userData.all ||= was.index.array.slice();
+}
+
+function ownCoat(f, m, jacket) {
+  m.frustumCulled = false; // its bounds would be those of a coat that hangs straight
+  dye(m.geometry.attributes.color.array, hueOf(f.id));
+  f.coat = Object.assign(Object.create(Object.getPrototypeOf(jacket)), jacket, { geometry: m.geometry });
+}
+
+function dye(rgb, hue) {
+  const c = new Color(), hsl = {};
+  for (let i = 0; i < rgb.length; i += 3) {
+    c.fromArray(rgb, i).getHSL(hsl);
+    c.setHSL(hue, clamp(hsl.s, .3, .62), hsl.l).toArray(rgb, i);
+  }
+}
+
+/** A head is most of the body's triangles, and from FAR_HEAD metres a few dots high. */
+const farHead = once(() => {
+  const face = paintedBall(.094, .012, -.022, 0xf6cbb1), hair = paintedBall(.108, .034, .018, 0x9a3812);
+  const both = k => Float32Array.from([...face[k], ...hair[k]]);
+  const g = madeGeom({ pos: both('pos'), nor: both('nor'), col: both('col'), glow: new Float32Array(both('pos').length / 3), ball: [0, .03, 0, .15] });
+  g.userData.shared = true;
+  return g;
+});
+
+function paintedBall(radius, y, z, hex) {
+  const { position, normal } = new THREE.SphereGeometry(radius, 12, 9).toNonIndexed().translate(0, y, z).attributes, { r, g, b } = new Color(hex);
+  return { pos: position.array, nor: normal.array, col: Array.from({ length: position.count }, () => [r, g, b]).flat() };
+}
 
 /* ---- What they carry ---- */
-const isLook = l => Array.isArray(l) && l.length === 3 && l.every(Number.isInteger), gearNow = () => { const id = inHand(); return [id, bag.looks[id] ?? null, job?.look ?? null, bag.worn.waist, bag.worn.shoulder, bag.worn.back]; };
-let gearTold = ''; const gearing = every(.5); function tellGear() { if (!live || !gearing()) return; const g = gearNow(), s = JSON.stringify(g); if (s === gearTold) return; gearTold = s; tell('gear', g); }
-async function equip(f) {
-  if (!f.loose) return; const n = f.dressed = (f.dressed || 0) + 1, [id, look, wrapped, waist, shoulder, back] = f.gear, worn = v => Number.isInteger(v) && v >= 0 && v < WEAR.length ? v : null; strapOn(f.meshes, { waist: worn(waist), shoulder: worn(shoulder), back: worn(back) });
-  const [tool, load] = await Promise.all([Number.isInteger(id) && id >= 0 && id < TOOLS.length && isLook(look) ? giftMesh(id, look) : null, isLook(wrapped) ? giftMesh(WRAPPED, wrapped) : null]); if (n !== f.dressed || f.gone) return; f.held?.forEach(m => m.removeFromParent()); f.held = [tool, load].filter(Boolean);
-  if (tool) { tool.scale.setScalar(.2); tool.position.set(0, -.045, -.1); tool.rotation.set(-1.2, 0, 0); f.loose[12].add(tool); } if (load) { load.scale.setScalar(.7); load.position.set(0, -.2, 0); f.loose[9].add(load); } for (const m of f.held) castsIn(m, 0, 1).castShadow = true;
+
+const isLook = l => Array.isArray(l) && l.length === 3 && l.every(Number.isInteger);
+const gearing = every(.5);
+let gearTold = '';
+
+function tellGear() {
+  if (!live || !gearing()) return;
+  const id = inHand(), { waist, shoulder, back } = bag.worn, gear = [id, bag.looks[id] ?? null, job?.look ?? null, waist, shoulder, back];
+  if (JSON.stringify(gear) === gearTold) return;
+  gearTold = JSON.stringify(gear);
+  tell('gear', gear);
 }
 
-/* ---- Coming, going, and every frame ---- */
-function befriended(id, gear = null, away = true) { if (friends.has(id)) return; const f = { id, gear, away, snaps: [], x: 0, y: 0, z: 0, vx: 0, vz: 0, sit: 0, mode: 'loco', seen: false, grp: put(new THREE.Group(), 0, 0, 0) }; f.grp.visible = false; friends.set(id, f); f.arrow = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); f.arrow.setAttribute('viewBox', '0 0 18 18'); f.arrow.innerHTML = '<path d="M9 1 15 16 9 12.5 3 16Z"/>'; f.arrow.style.fill = `hsl(${round(hueOf(id) * 360)} 75% 68%)`; f.arrow.style.display = 'none'; $('folk').append(f.arrow); offerJoin(); }
-function parted(f) { f.gone = true; friends.delete(f.id); f.paint?.dispose(); drop(f.grp); f.arrow.remove(); offerJoin(); }
-/** Everybody who walks here, this one first: what startles an animal, or stands in the way. */
-const walkers = () => { const all = [me]; for (const f of friends.values()) if (f.seen && !f.away) all.push(f); return all; };
-/** Behind the newest posture by so many milliseconds. */
-const LAG = 170, sending = { next: 0 };
-function befriend() {
-  tellGear(); if (live && playing && performance.now() >= sending.next) { let d = Infinity; for (const f of friends.values()) if (f.seen) d = min(d, hypot(f.x - me.x, f.z - me.z)); const [gap, detail] = d < 50 ? [75, 2] : d < 420 ? [120, 1] : friends.size ? [900, 0] : [5000, 0]; sending.next = performance.now() + gap; line.send(posture(detail)); }
-  for (const f of friends.values()) if (f.seen) stand(f);
+async function equip(f) {
+  if (!f.loose) return;
+  const [id, look, parcelLook, ...worn] = f.gear ?? [], [waist, shoulder, back] = worn.map(v => isIndex(v, WEAR) ? v : null);
+  strapOn(f.meshes, f.gear ? { waist, shoulder, back } : NOTHING_WORN);
+
+  const asked = f.gear;
+  const [tool, load] = await Promise.all([isIndex(id, TOOLS) && isLook(look) && giftMesh(id, look), isLook(parcelLook) && giftMesh(WRAPPED, parcelLook)]);
+  if (f.isGone || f.gear !== asked) return;
+  f.held?.forEach(m => m.removeFromParent());
+  f.held = [tool, load].filter(Boolean).map(shaded);
+  if (tool) f.loose[RIGHT_HAND].add(inGrip(tool));
+  if (load) f.loose[LEFT_HAND].add(underArm(load));
 }
-function stand(f) {
-  const { snaps } = f, now = performance.now() - f.slip - LAG; while (snaps.length > 1 && snaps[1].t <= now) snaps.shift(); const a = snaps[0], b = snaps[1] || a, k = b === a ? 0 : clamp((now - a.t) / (b.t - a.t), 0, 1), px = f.x, pz = f.z;
-  f.x = mix(a.x, b.x, k); f.y = mix(a.y, b.y, k); f.z = mix(a.z, b.z, k); f.mode = a.mode; f.sit = a.mode === 'sit' ? 1 : 0; const v = hypot(b.x - a.x, b.z - a.z) / max(.05, (b.t - a.t) / 1000); f.vx = b === a ? 0 : (b.x - a.x) / max(1e-3, hypot(b.x - a.x, b.z - a.z)) * v; f.vz = b === a ? 0 : (b.z - a.z) / max(1e-3, hypot(b.x - a.x, b.z - a.z)) * v;
-  const d = hypot(f.x - me.x, f.z - me.z), up = f.y - me.y; f.arrow.style.display = d > 14 || abs(up) > 14 ? '' : 'none'; f.arrow.style.opacity = f.away ? .35 : mix(1, .6, smooth(60, 1500, d)); f.arrow.style.transform = `rotate(${atan2(f.x - me.x, me.z - f.z) + me.yaw}rad)`;
-  if (!a.at || d > 480) { f.grp.visible = false; return; } if (!f.loose) embody(f); f.grp.visible = true; shift(f.grp, f.x, f.z); f.grp.position.y = f.y;
-  const c = b.at ? b : a; f.loose.forEach((o, i) => { o.position.lerpVectors(a.at[i], c.at[i], k); o.quaternion.slerpQuaternions(a.turns[i], c.turns[i], k); }); if (a.bends) { const e = c.bends || a.bends; f.turning.forEach((o, i) => { o.quaternion.slerpQuaternions(a.bends[i], e[i], k); }); }
-  const near = d < FAR_HEAD; for (const o of f.head) o.visible = near; f.far.visible = !near; if (near) f.face.morphTargetInfluences[2] = smooth(.12, .02, abs(wrapTo(time + f.id * 1.7, 4.3) - 2)); if (d < 60) f.coat.fit({ chest: f.loose[0], pelvis: f.loose[1] });
-  f.paint.userData.floor.value = min(f.loose[5].position.y, f.loose[8].position.y) + f.y - .09;
+
+/* ---- Looked at ---- */
+
+const deedOf = f => f.away ? 'away' : DEEDS[f.mode] || (hypot(f.vx, f.vz) > .3 ? 'walking' : 'standing');
+
+function rayFriends() {
+  for (const f of friends.values()) {
+    if (!f.grp.visible) continue;
+    const reach_ = .3 + .002 * farFrom(f), at = (LYING.has(f.mode) ? [.4] : [.4, 1, 1.55]).map(up => near(f.x, f.y + up, f.z, reach_)).filter(t => t > 0);
+    if (at.length) found(min(...at), 'person', deedOf(f));
+  }
 }

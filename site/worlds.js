@@ -10,16 +10,17 @@ async function begin(w, from) {
   await Promise.race([meetUp(toHash(w)), wait(5000)]);
   Object.assign(safe, { x, y: from?.y ?? groundH(x, z), z }); me.yaw = from?.yaw ?? 0; show(); requestAnimationFrame(frame); await arrive(x, max(groundH(x, z), from?.y ?? -999) + .02, z);
   for (let i = 0; i < 80 && [...sites.values()].some(s => s.wait && hypot(s.x - x, s.z - z) < 160); i++) { siting.now(); siteStream(); await wait(25); } settle(true);
-  $('go').disabled = false; goLabel(); offerJoin();
+  $('go').disabled = false; goLabel(); offerJoin(); showLine();
 }
-$('go').onclick = () => { if (toHash(draft) !== toHash(world)) { goTo(draft); return; } Snd.start(); Snd.region(moodNow.seed); walked = true; resume(); };
+$('go').onclick = () => { if (toHash(draft) !== toHash(world)) { goTo(draft); return; } setOut(); };
+function setOut() { Snd.start(); Snd.region(moodNow.seed); walked = true; resume(); }
 const goTo = w => { location.hash = toHash(w); location.reload(); };
 /* Rolling a world: see what it would be like before going there. */
 let draft, peeks = 0, walked = !!saved; const goLabel = () => { $('go').textContent = toHash(draft) !== toHash(world) ? 'Go' : walked ? 'Continue' : 'Start'; };
 async function preview() {
   const n = ++peeks, q = await Gen.peek(draft.seed, draft.laws); if (n !== peeks) return; $('wname').textContent = q.name;
   q.laws.forEach((v, i) => { const e = $('law' + i); e.value = round(v * 100); e.parentElement.classList.toggle('set', draft.laws[i] >= 0); });
-  if (!$('go').disabled) goLabel();
+  if (!$('go').disabled) goLabel(); offerJoin();
 }
 $('laws').innerHTML = LAWS.map(([, n], i) => `<label><b>${n}</b><input type="range" id="law${i}" min="0" max="100"></label>`).join('');
 LAWS.forEach((_, i) => { $('law' + i).oninput = e => { draft = { seed: draft.seed, laws: draft.laws.map((v, k) => k === i ? e.target.value / 100 : v) }; preview(); }; });

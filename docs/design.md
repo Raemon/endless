@@ -76,13 +76,13 @@ Questions asked while building, and what was decided. If you disagree with an an
 
 **How much memory does it take?** In a steep world at Auto, the page's process holds about 530 MB on a phone and 630 on a desktop, of which each worker's generator has 30 to 75, and the graphics card another 420 and 640. The largest single thing is the album of far trees, 157 MB at every setting. `tests/memory.py` and `tests/climb.py` hold the page's process under a gigabyte.
 
-**How do several people walk in one world?** The generator already gives everybody the same country from the same address, so only what people do to it is sent. The address is the room: whoever opens it is in it, and an unknown seed is as good as a closed door. The server keeps a list of keys, some numbers and the time, and passes on the rest without reading it. It has no rules of the game in it, so the game can change without it. (`server/rooms.js`, `company.js`)
+**How do several people walk in one world?** The generator already gives everybody the same country from the same address, so only what people do to it is sent. The address is the room. The server keeps some keys, some numbers and the time, and passes on the rest unread; it knows no rules of the game. (`server/rooms.js`, `company.js`)
 
-**What if the server forgets?** It keeps everything in memory, and a free one is put to sleep. But each walker's own save has all the keys they have heard of, and on meeting they tell them. So a world is put together again from what those who come back to it remember. This is why what is opened can never be shut again, and why the state of a puzzle is sent whole and not turn by turn: it does no harm to hear either twice.
+**What if the server forgets?** It keeps everything in memory, and a free one sleeps. But each walker's save has the keys of all they have heard of, and on meeting they tell those the server did not name. That is why what is opened can never be shut again, and why the state of a puzzle is sent whole and not turn by turn. If two turn it at once, the last to reach the server is right for both.
 
-**How does one see somebody else climb?** Their page sends where the joints of their body are, about thirteen times a second when somebody is near, and a copy of the climber's body is put so, 170 ms late. Working the body out again here from what they pressed would need their holds, their springs and their random numbers. Further off fingers are left out, and beyond four hundred metres all but the place. A head is three quarters of the body's triangles, so from eighteen metres it is a plain one. (`friends.js`)
+**How does one see somebody else climb?** Their page sends where the joints of their body are, nine times a second to whoever is near, and a copy of the climber's body is put so, 220 ms late. Working the body out again from what they pressed would need their holds, their springs and their random numbers. The server sends those far away or paused only where somebody is, and seldom, for all it sends is counted by Render. A head is over two thirds of the body's triangles, so from eighteen metres it is a plain one. (`postures.js`, `friends.js`)
 
-**Who moves the animals?** Whoever came upon a herd minds it, and tells the others four times a second where it is and what it is about; the others' copies walk there on their own legs. Everyone near can startle it. When its keeper leaves or pauses, the eldest of those near takes over, and if two think a herd theirs, the elder is right. An animal's looks come from the herd's number. (`company.js`)
+**Who moves the animals?** Whoever came upon a herd minds it, and tells the others four times a second where it is and what it is about; the others' copies walk there on their own legs. Everyone awake can startle it. When its keeper leaves or pauses, whoever near by has been awake longest takes over. An animal's looks come from the herd's number. (`herds.js`)
 
 ## Where things go
 
@@ -92,7 +92,7 @@ What the code has settled on, so that the next thing is done as the last was.
 
 **How does something come and go?** `put` places a thing in the world. `drop` takes it away for good, and lets go of its shapes on the graphics card. A shape that several use comes from `keep`, which remembers the last few and marks them as shared, so that `drop` leaves them be. A shape that borrows another's numbers is a `twin`, and lets go only of its own; the rest leaves the card when nobody remembers the shape it came from. What is only here for a while goes in with `tempAdd`. Whoever puts things on the stage also says, with `onLeaving`, how they are cleared when somebody goes somewhere else entirely; `travel` knows nothing of them. (`stage.js`, `look.js`)
 
-**What time is it?** `time`, in seconds, which stands still during a pause. `every` is for what happens now and then, `later` and `until` for what happens after a while. Only what is about the page itself goes by the browser's clock: loading, the mouse, the pane, fading the sound.
+**What time is it?** `time`, in seconds, which stands still during a pause. `every` is for what happens now and then, `later` and `until` for what happens after a while. Only what is about the page itself, or comes over the line, goes by the browser's clock, for that carries on during a pause: loading, the mouse, the pane, fading the sound.
 
 **How is the generator asked?** `Gen.ask` goes to a worker. If the answer matters only where somebody is now, wrap it: `await here(Gen.ask(…))` never comes back if they have left since, so nobody has to check. `Gen.now` answers at once and may take long; see above.
 
@@ -101,6 +101,8 @@ What the code has settled on, so that the next thing is done as the last was.
 **How does something become usable?** The generator, or something left lying, offers a `hot`: an action, a spot and a reach. A row in `ACT` says what E would do to it, what it is called, and does it. Looking, the label and the hand all read that row. A puzzle is a row in `WORK`. (`use.js`, `puzzles.js`)
 
 **What do materials share?** `matter` puts our own light, air and noise into every one. What two shaders both need (`frosted`, `facing`, `painted`, `depthOnly`) is written once, in `look.js` or `green.js`.
+
+**How is something shared?** Say it with `tell` and hear it with `onWord`; both do nothing alone. Open or take something only through `openForAll`. Ask `walkers()` who is in the way or might be startled, not `me`. A new puzzle needs a `follow` and a `most` in its row of `WORK`. Check whatever is heard before using it, since a stranger may have said it. (`company.js`)
 
 **What is saved?** Where somebody is and where they last rested, what they carry and wear, their errand, the time of day, and the keys of what they have opened or taken. Settings are kept apart, in `settings.js`. All else comes from the seed, so a key must be made from the place and never from the order things were loaded in. (`save` in `worlds.js`)
 

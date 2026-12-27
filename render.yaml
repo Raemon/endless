@@ -8,3 +8,6 @@ services:
     buildCommand: npm ci --prefix server
     startCommand: node server/index.js
     healthCheckPath: /healthz
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths: [site/**, server/**, render.yaml]

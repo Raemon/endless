@@ -1,18 +1,57 @@
-// The line to the others. Whoever opens the same address walks in the same world, if the page came from a server that can join them (server/);
-// anywhere else nobody is there, `live` stays false, and everything below does nothing. What is said goes as [kind, ...]; `onWord` says what is made of it.
-const words = new Map(), onWord = (kind, f) => { words.set(kind, f); }, hasCompany = !!document.querySelector('meta[name=company]');
-let line = null, live = false, myId = 0, tries = 0;
-/** Everybody else in this world by number, friends.js has what they look like. */
-const friends = new Map();
+// The line to the others. Without a server that can join them (server/), `live` stays false and `tell` does nothing.
+const BUILD = document.querySelector('meta[name=company]')?.content, hasCompany = !!BUILD;
+const OLD_BUILD = 4001, LONGEST_SILENCE = 40_000;
+
+let line = null, live = false, isOutdated = false, tries = 0, heardAt = 0;
+
+const words = new Map(), onWord = (kind, f) => { words.set(kind, f); };
 const tell = (...word) => { if (live) line.send(JSON.stringify(word)); };
-/** Calls the server, and again whenever the line breaks, but not while nobody is playing: a page left open need not keep a server up. Comes back once this world is as the others have it. */
-const meetUp = address => new Promise(ok => {
-  if (!hasCompany) { ok(); return; }
+
+const areNumbers = (...v) => v.every(Number.isFinite);
+const isIndex = (v, list) => Number.isInteger(v) && v >= 0 && v < list.length;
+
+const lineTo = address => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/walk?w=${address}&build=${BUILD}`;
+
+/** Resolves once in step with the others, or once it is clear that nobody answers. */
+const meetUp = address => new Promise(done => {
+  if (!hasCompany) return done();
+
   const call = () => {
-    const l = line = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/walk?w=${address}`); l.binaryType = 'arraybuffer';
-    l.onmessage = ({ data }) => { try { if (typeof data === 'string') { const [kind, ...said] = JSON.parse(data); if (kind === 'ready') { live = true; tries = 0; words.get('ready')(); ok(); } else words.get(kind)?.(...said); } else stoodSo(data); } catch (e) { console.warn('Not understood', e); } };
-    l.onclose = () => { if (live) { live = false; words.get('alone')(); } ok(); again(); };
+    tries++;
+    line = new WebSocket(lineTo(address));
+    line.binaryType = 'arraybuffer';
+    line.onmessage = ({ data }) => { heardAt = performance.now(); hearWord(data, done); };
+    line.onclose = ({ code }) => { isOutdated ||= code === OLD_BUILD; lineBroke(); done(); callWhilePlaying(); };
   };
-  const again = () => { setTimeout(() => { if (playing) call(); else again(); }, min(30, 2 ** tries++) * 1000 * (.75 + random() * .5)); };
+
+  const callWhilePlaying = () => {
+    if (isOutdated) return;
+    const pause_ = playing ? min(30, 2 ** tries) * 1000 * (.75 + random() * .5) : 1000;
+    setTimeout(() => playing ? call() : callWhilePlaying(), pause_);
+  };
+
   call();
 });
+
+function hearWord(data, done) {
+  try {
+    if (typeof data !== 'string') return stoodSo(data);
+    const [kind, ...said] = JSON.parse(data);
+    if (kind === 'ready') { live = true; tries = 0; done(); }
+    words.get(kind)?.(...said);
+  } catch (e) { console.warn('Not understood', e); }
+}
+
+function lineBroke() {
+  live = false;
+  words.get('alone')();
+}
+
+/** A line can die without a word. The server says the time every fifteen seconds, so a long silence is the end of it. */
+function mindTheLine() {
+  if (!live || performance.now() - heardAt < LONGEST_SILENCE) return;
+  const { onclose } = line;
+  line.onclose = line.onmessage = null;
+  line.close();
+  onclose({ code: 0 });
+}

@@ -25,9 +25,9 @@ function weather() {
 function lightning() {
   const a = random() * 6.28, r = 120 + random() * 650, cx = me.x + sin(a) * r, cz = me.z + cos(a) * r; let best = null; for (let i = 0; i < 14; i++) { const x = cx + (random() - .5) * 150, z = cz + (random() - .5) * 150, q = spotAt(x, z), t = q.h + (random() < q.woods ? 16 : 0); if (!best || t > best.t) best = { x, z, t, y: q.h, tree: t > q.h + 1, level: q.level }; }
   for (const s of sites.values()) if (s.tall > 9 && !s.wait && hypot(s.x - cx, s.z - cz) < 160) { const t = s.y + s.tall; if (t > best.t) best = { x: s.x, z: s.z, t, y: s.y }; }
-  strike(best); tell('say', 'strike', best);
+  boltAt(best); tell('say', 'strike', best);
 }
-function strike(best) {
+function boltAt(best) {
   const d = hypot(best.x - me.x, best.z - me.z); W.flash = 1.6 * smooth(1400, 100, d) + .35; const n = 11, p = []; let x = best.x + (random() - .5) * 60, z = best.z + (random() - .5) * 60; for (let i = 0; i <= n; i++) { const t = i / n; p.push([mix(x, best.x, t) + (i % n ? (random() - .5) * 17 : 0), mix(best.t + 330, best.t, t), mix(z, best.z, t) + (i % n ? (random() - .5) * 17 : 0)]); }
   const pos = []; for (let i = 0; i < n; i++) for (const [ax, az] of [[.5, 0], [0, .5]]) { const [A, B] = [p[i], p[i + 1]], q = (v, s) => [v[0] - best.x + ax * s, v[1], v[2] - best.z + az * s]; pos.push(...q(A, -1), ...q(A, 1), ...q(B, 1), ...q(A, -1), ...q(B, 1), ...q(B, -1)); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); const mt = new THREE.MeshBasicMaterial({ color: new Color(9, 10, 14), side: 2, transparent: true }); tempAdd(new THREE.Mesh(g, mt), best.x, 0, best.z, .34, t => { mt.opacity = (sin(t.t * 90) * .5 + .5) * (1 - t.t / .34); });
   later(d / 340, () => Snd.thunder(clamp(1.1 - d / 1100, .15, 1), d)); alarm(best.x, best.z, 260, 'thunder'); if (best.tree && best.y > best.level) later(.5, () => fire(best.x, best.z, best.y));
@@ -58,12 +58,13 @@ function startle(x, y, z, by, n = 14) { const a = atan2(x - by.x, z - by.z) + (r
 const beasts = [], herds = [], herding = every(4, 3);
 const bestiary = keep(16, async (i, j, role, kin) => { const r = await Gen.ask('fauna', i, j, role, kin); return { ...r.json, geo: r.parts.map(p => p && madeGeom(p)) }; }), fauna = (id, role, kin) => bestiary(...id.split(',').map(Number), role, kin);
 const legIK = (b, l, hx, hy, hz, fx, fy, fz) => { const dx = fx - hx, dy = fy - hy, dz = fz - hz, L = b.L, d = min(hypot(dx, dy, dz), L * 1.995), yaw = atan2(dx, dz + 1e-6), flat = hypot(dx, dz), base = atan2(flat, -dy), k = Math.acos(clamp(d / (2 * L), -1, 1)) * (l.z > 0 ? 1 : -1); l.up.position.set(hx, hy, hz); l.up.rotation.set(-(base + k), yaw, 0); const kx = hx + sin(yaw) * sin(base + k) * L, ky = hy - cos(base + k) * L, kz = hz + cos(yaw) * sin(base + k) * L; l.lo.position.set(kx, ky, kz); l.lo.rotation.set(-(base - k), yaw, 0); };
+const newHerd = (f, tag, from, x, z, more) => { const h = { f, tag, from, x, z, all: [], mode: 'graze', goal: { x, z }, t: 5, thirst: random() * .7, tired: 0, fright: null, dir: 0, id: random(), ...more }; herds.push(h); return h; };
 async function gatherHerds() {
   if (!playing || travelling || !herding()) return;
   for (let i = herds.length; i--;) { const h = herds[i]; if (hypot(h.x - me.x, h.z - me.z) > 420) { h.all.forEach(b => { drop(b.g); beasts.splice(beasts.indexOf(b), 1); }); h.gone = true; herds.splice(i, 1); } }
-  const id = moodNow.id, role = herds.filter(h => !h.f.role).length < 2 ? 0 : herds.some(h => h.f.role) ? -1 : 1; if (role < 0) return; const kin = floor(random() * 3), f = await here(fauna(id, role, role ? 0 : kin));
+  const id = moodNow.id, role = herds.filter(h => !h.f.role).length < 2 ? 0 : herds.some(h => h.f.role) ? -1 : 1; if (role < 0) return; const from = [id, role, role ? 0 : floor(random() * 3)], f = await here(fauna(...from));
   const spot = scout(14, me.x, me.z, 95, 150, q => isOpen(q, .6, .4, role ? 2 : .5) && q.temp > .1, me.yaw + PI, herds.length ? 2 * PI : 2); if (!spot) return; // the first of all are where the eye is
-  const h = { f, tag: floor(random() * 4e9), from: [id, role, role ? 0 : kin], x: spot.x, z: spot.z, all: [], mode: f.role ? 'move' : 'graze', goal: { x: spot.x + 30, z: spot.z + 30 }, t: 5 + random() * 15, thirst: random() * .7, tired: 0, fright: null, dir: random() * 6.28, id: random() }; herds.push(h);
+  const h = newHerd(f, floor(random() * 4e9), from, spot.x, spot.z, { mode: f.role ? 'move' : 'graze', goal: { x: spot.x + 30, z: spot.z + 30 }, t: 5 + random() * 15, dir: random() * 6.28 });
   for (let i = 0; i < f.count; i++) { const a = random() * 6.28, d = sqrt(random()) * (4 + f.size * 2.2) * sqrt(f.count / 4); h.all.push(beast(f, h, spot.x + sin(a) * d, spot.z + cos(a) * d, i)); }
 }
 /** The same numbers in the same order for the same `seed`, wherever they are drawn. */
@@ -80,9 +81,9 @@ function beast(f, h, x, z, i) {
 function alarm(x, z, r, why, by) { for (const h of herds) { if (h.by) continue; const d = hypot(h.x - x, h.z - z); if (d < r * .55) flee(h, x, z, why, by); else if (d < r) heed(h, x, z, why, by); } if (why === 'stone') for (let i = roost.length; i--;) if (hypot(roost[i].x - x, roost[i].z - z) < r * .6) startle(roost[i].x, roost[i].y + 8, roost.splice(i, 1)[0].z, { x, z }); }
 const heed = (h, x, z, why, by) => { if (h.mode === 'flee') return; if (h.mode !== 'alert') { h.back = h.mode; h.mode = 'alert'; h.t = 2.5 + random() * 3; } h.fright = { x, z, why, by }; }, flee = (h, x, z, why, by) => { h.mode = 'flee'; h.t = 6 + random() * 4; h.fright = { x, z, why, by }; const a = atan2(h.x - x, h.z - z); h.dir = a + (random() - .5) * .5; };
 function findWater(h) { let best = null; for (let i = 0; i < 16; i++) { const a = i * .3927 + h.id, s = spotAt(h.x, h.z); if (s.bank < 4) return { x: h.x, z: h.z }; for (const d of [30, 60, 100, 150, 220, 300]) { const x = h.x + sin(a) * d, z = h.z + cos(a) * d, q = spotAt(x, z); if (q.bank < 5 || q.h < q.level + .3) { if (!best || d < best.d) best = { x: h.x + sin(a) * (d - 6), z: h.z + cos(a) * (d - 6), d }; break; } } } return best; }
-const QUIET = w => { const v = hypot(w.vx, w.vz); return w.sit > .5 ? .35 : v < .5 ? .6 : v > 7 ? 1.7 : 1; };
+const loudness = w => { const v = hypot(w.vx, w.vz); return w.sit > .5 ? .35 : v < .5 ? .6 : v > 7 ? 1.7 : 1; };
 /** Which walker troubles a herd most, and how far off that is, as if they walked: nearer if they run, further if they sit. */
-const scariest = h => { let who = me, least = Infinity; const skirt = h.f.role ? 0 : h.f.size; for (const w of walkers()) { const d = (hypot(h.x - w.x, h.z - w.z) - skirt) / QUIET(w); if (d < least) { least = d; who = w; } } return [who, least]; };
+const scariest = h => { let who = me, least = Infinity; const skirt = h.f.role ? 0 : h.f.size; for (const w of walkers()) { if (w.away) continue; const d = (hypot(h.x - w.x, h.z - w.z) - skirt) / loudness(w); if (d < least) { least = d; who = w; } } return [who, least]; };
 function mind(h) { // one decision for the group
   h.t -= dt; const f = h.f, y = sunY(), lead = h.all.find(b => !b.dead); if (!lead) return; let cx = 0, cz = 0, n = 0; for (const b of h.all) if (!b.dead) { cx += b.x; cz += b.z; n++; } h.x = cx / n; h.z = cz / n; if (h.by) return; const [who, dm] = scariest(h);
   h.thirst += dt * (1 / 260) * (1 + U.uDay.value * moodNow.t);
@@ -99,21 +100,25 @@ function mind(h) { // one decision for the group
 }
 const open = (h, r = 70) => { const { x, z } = scout(10, h.x, h.z, 25, r, q => isOpen(q, .5, .45, .55), h.dir, 4) || h; return { x, z }; };
 const dead = [];
-function kill(b, h) { if (b.h.by) tell('say', 'kill', b.h.tag, b.h.all.indexOf(b)); b.dead = true; h.mode = 'eat'; h.t = 75; h.goal = { x: b.x, z: b.z }; const f = flock({ x: b.x, y: b.y + 34, z: b.z, n: 7, r: 13, speed: .22, dark: 1, big: 1.25 }); dead.push({ x: b.x, z: b.z, y: b.y + 32, f, until: time + 300 }); for (let i = 0; i < 3; i++) Snd.note(-6 + i, .05, 0, 0, i * .2); }
+function kill(b, h) { if (b.h.by) tell('say', 'kill', b.h.tag, b.h.all.indexOf(b)); h.mode = 'eat'; h.t = 75; h.goal = { x: b.x, z: b.z }; fall(b); }
+/** It is dead, and the crows see it. */
+function fall(b) { b.dead = true; const f = flock({ x: b.x, y: b.y + 34, z: b.z, n: 7, r: 13, speed: .22, dark: 1, big: 1.25 }); dead.push({ x: b.x, z: b.z, y: b.y + 32, f, until: time + 300 }); for (let i = 0; i < 3; i++) Snd.note(-6 + i, .05, 0, 0, i * .2); }
 function animals() {
   shareHerds(); gatherHerds(); for (const h of herds) mind(h); for (let i = dead.length; i--;) if (dead[i].until < time || dead[i].f.dead) { dead[i].f.kill(); dead.splice(i, 1); }
   for (const b of beasts) { const px = b.x, pz = b.z, pd = b.dir; move(b); if (me.ride === b) { const da = b.dir - pd, rx = me.x - px, rz = me.z - pz; me.x = b.x + rx * cos(da) + rz * sin(da); me.z = b.z - rx * sin(da) + rz * cos(da); me.yaw += da; } }
   drawHerds();
 }
+/** How they hold themselves, whoever minds them. */
+const HOLDS = { flee: { up: .1 }, chase: { up: -.35 }, stalk: { up: -.45, crouch: .3 }, alert: { up: .22 }, rest: { crouch: .6 }, eat: { nod: 1 }, drink: { nod: 1 }, graze: { nod: 1 } };
 function move(b) {
   const f = b.f, h = b.h, k = b.k; b.t += dt; const dx = me.x - b.x, dz = me.z - b.z, d = hypot(dx, dz);
   if (b.dead) { b.fallen = min(1, (b.fallen || 0) + dt * 2.2); b.sp = 0; b.g.rotation.set(0, b.dir, b.fallen * 1.45, 'YXZ'); b.g.position.y = b.y + b.r * .5 * b.fallen; return; }
-  let w = b.dir, v = 0, nod = 0, crouch = 0, up = 0; const m = h.mode, tx = h.x + b.ox * .8, tz = h.z + b.oz * .8;
-  if (h.by) ({ w, v, nod, crouch, up } = ledBy(b, d)); else
-  if (m === 'flee') { w = h.dir + sin(b.t * 1.3 + b.ox) * .22; v = f.run * (.88 + .14 * sin(b.ox * 7)) * min(1, k / f.size + .25); up = .1; } else if (m === 'chase' && h.mark) { w = atan2(h.mark.x - b.x, h.mark.z - b.z); v = f.run * smooth(-1, 3, h.t); up = -.35; } else if (m === 'stalk') { w = atan2(h.prey.x - b.x + b.ox, h.prey.z - b.z + b.oz); v = f.walk * .75; crouch = .3; up = -.45; } else if (m === 'eat') { const e = hypot(h.goal.x - b.x, h.goal.z - b.z); w = atan2(h.goal.x - b.x, h.goal.z - b.z); v = e > 1.3 ? f.walk : 0; nod = e < 1.8 ? 1 : 0; }
-  else if (m === 'alert') { const q = h.fright; w = atan2(q.x - b.x, q.z - b.z); if (abs(angTo(b.dir, w)) < 1.1) w = b.dir; up = .22; b.look = clamp(angTo(b.dir, atan2(q.x - b.x, q.z - b.z)), -1.2, 1.2); } else if (m === 'water' || m === 'move') { const gx = h.goal.x + b.ox * .45, gz = h.goal.z + b.oz * .45, e = hypot(gx - b.x, gz - b.z); if (e > 2) { w = atan2(gx - b.x, gz - b.z) + sin(b.t * .4 + b.ox) * .25; v = f.walk * (1.05 + min(.6, e * .01)); } } else if (m === 'drink') { const s = b.t % 9; nod = s < 6.5 ? 1 : 0; } else if (m === 'rest') { crouch = f.role || U.uNight.value > .5 ? .62 : .5 * (b.ox > 0 ? 1 : 0); }
+  const m = h.mode; let w = b.dir, v = 0, nod = 0, { up = 0, crouch = 0 } = HOLDS[m] || {}; const tx = h.x + b.ox * .8, tz = h.z + b.oz * .8;
+  if (h.by) ({ w, v, nod } = ledBy(b)); else
+  if (m === 'flee') { w = h.dir + sin(b.t * 1.3 + b.ox) * .22; v = f.run * (.88 + .14 * sin(b.ox * 7)) * min(1, k / f.size + .25); } else if (m === 'chase' && h.mark) { w = atan2(h.mark.x - b.x, h.mark.z - b.z); v = f.run * smooth(-1, 3, h.t); } else if (m === 'stalk') { w = atan2(h.prey.x - b.x + b.ox, h.prey.z - b.z + b.oz); v = f.walk * .75; } else if (m === 'eat') { const e = hypot(h.goal.x - b.x, h.goal.z - b.z); w = atan2(h.goal.x - b.x, h.goal.z - b.z); v = e > 1.3 ? f.walk : 0; nod = e < 1.8 ? 1 : 0; }
+  else if (m === 'alert') { const q = h.fright; w = atan2(q.x - b.x, q.z - b.z); if (abs(angTo(b.dir, w)) < 1.1) w = b.dir; } else if (m === 'water' || m === 'move') { const gx = h.goal.x + b.ox * .45, gz = h.goal.z + b.oz * .45, e = hypot(gx - b.x, gz - b.z); if (e > 2) { w = atan2(gx - b.x, gz - b.z) + sin(b.t * .4 + b.ox) * .25; v = f.walk * (1.05 + min(.6, e * .01)); } } else if (m === 'drink') { const s = b.t % 9; nod = s < 6.5 ? 1 : 0; } else if (m === 'rest') { crouch = f.role || U.uNight.value > .5 ? .62 : .5 * (b.ox > 0 ? 1 : 0); }
   else { b.wait -= dt; if (b.wait < 0) { b.wait = 3 + random() * 7; b.go = random() < .45; b.aim = atan2(tx + (random() - .5) * 12 - b.x, tz + (random() - .5) * 12 - b.z); } if (b.go) { w = b.aim; v = f.walk * .5; } nod = !b.go || sin(b.t) > -.2 ? 1 : 0; if (b.t % 17 < 2) nod = 0; }
-  if (m !== 'alert') b.look *= exp(-dt * 3);
+  if (m === 'alert') b.look = clamp(angTo(b.dir, atan2(h.fright.x - b.x, h.fright.z - b.z)), -1.2, 1.2); else b.look *= exp(-dt * 3);
   if (v > .1) { for (const o of h.all) if (o !== b && !o.dead) { const ex = b.x - o.x, ez = b.z - o.z, e = hypot(ex, ez), s = (k + o.k) * .75; if (e < s && e > .01) w += clamp(angTo(w, atan2(ex, ez)), -1, 1) * (1 - e / s) * .8; } const ax = b.x + sin(b.dir) * (k + 3), az = b.z + cos(b.dir) * (k + 3); if ((b.probe = (b.probe || 0) - dt) < 0) { b.probe = .25; const q = spotAt(ax, az); b.bar = q.h < q.level - .3 || q.slope > 1.1; if (b.bar && m === 'flee') h.dir += .8; } if (b.bar) { w = b.dir + 1.6 * dt * 40 * .1 + .9; v *= .55; } }
   const turnK = (k > 4 ? .7 : 2.6) * (v > 4 ? 1.3 : 1); if (v > .05 || m === 'alert') b.dir += clamp(angTo(b.dir, w), -1, 1) * dt * turnK; b.sp = mix(b.sp, v, min(1, dt * (v > b.sp ? 2.6 : 1.7))); b.x += sin(b.dir) * b.sp * dt; b.z += cos(b.dir) * b.sp * dt;
   const near = d < 70, g0 = near ? groundH(b.x, b.z) : farH(b.x, b.z); b.y = mix(b.y, g0, min(1, dt * (k > 4 ? 2.5 : 9))); b.crouch = mix(b.crouch, crouch, min(1, dt * 1.6)); b.nod = mix(b.nod, nod, min(1, dt * 2.2)); b.up = mix(b.up, up, min(1, dt * 4));

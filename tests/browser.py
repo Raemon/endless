@@ -23,8 +23,8 @@ HELP="""window.H={wait:ms=>new Promise(r=>setTimeout(r,ms)),key:(c,d)=>dispatchE
  /** Stands so far from a thing, on one side of it, and looks at it. Gives what would be used. */
  face:(h,d,a)=>{const m=walk.me;walk.place(h.x+Math.sin(a)*d,h.y-1.15,h.z+Math.cos(a)*d);walk.settle(true);for(let i=0;i<8;i++)walk.tick(.02);m.yaw=Math.atan2(m.x-h.x,m.z-h.z);m.pitch=Math.atan2(h.y-(m.y+1.62),Math.hypot(m.x-h.x,m.z-h.z));for(let i=0;i<4;i++)walk.tick(.03);return walk.hot}}"""
 class T:
-    def __init__(s,seed=7,w=960,h=600,touch=False,laws='',init=''):
-        s.p=sync_playwright().start(); s.b=s.p.chromium.launch(args=['--use-angle=swiftshader','--enable-webgl','--ignore-gpu-blocklist','--enable-unsafe-swiftshader'])
+    def __init__(s,seed=7,w=960,h=600,touch=False,laws='',init='',url=None,beside=None): # from the server at `url`, if given; in the same browser as `beside`
+        s.p=beside.p if beside else sync_playwright().start(); s.b=beside.b if beside else s.p.chromium.launch(args=['--use-angle=swiftshader','--enable-webgl','--ignore-gpu-blocklist','--enable-unsafe-swiftshader'])
         s.c=s.b.new_context(viewport={'width':w,'height':h},has_touch=touch,is_mobile=touch); s.g=s.c.new_page(); s.err=[]
         s.g.on('console',lambda m:s.err.append(m.text[:1500]) if m.type in('error','warning') else None); s.g.on('pageerror',lambda e:s.err.append('PAGE '+str(e)+(e.stack or '')[:500]))
         def r(route):
@@ -33,10 +33,11 @@ class T:
                 f=u.split('w.test/')[1].split('#')[0] or 'index.html'
                 try: route.fulfill(path=SITE+'/'+f)
                 except Exception: route.fulfill(status=404)
+            elif url and u.startswith(url): route.continue_()
             else: route.abort()
         s.g.route('**/*',r)
         s.g.add_init_script("window.requestAnimationFrame=()=>0;"+UNLOCKED+init)
-        s.g.goto('http://w.test/#w%d%s'%(seed,laws))
+        s.g.goto((url or 'http://w.test/')+'#w%d%s'%(seed,laws))
         try: s.g.wait_for_function("!document.getElementById('go').disabled",timeout=150000,polling=200)
         except Exception as e: print('NOT READY',s.err[:6]); raise
         s.ev(HELP)
