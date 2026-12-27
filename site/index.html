@@ -26,13 +26,16 @@ button.small{min-height:36px;font-size:15px;padding:0 16px}#title .row{margin-bo
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 button{font:700 18px/1 Alegreya,Georgia,serif;min-height:48px;padding:0 24px;border:0;border-radius:999px;background:var(--sun);color:var(--deep);cursor:pointer}
 button.alt{background:#fffaf026;color:var(--ink);backdrop-filter:blur(6px)}
-#dread[aria-pressed=true]{background:#6a141a}button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{opacity:.75;cursor:progress}
+#title::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(to top,#050203f5,#0a0406e0 55%,#0a0406b8);opacity:0;transition:opacity 1.2s}#title.haunted::before{opacity:1}
+#world .row{margin:0 0 .3em}#world h2{margin:0}#mode{display:flex;margin:0;padding:3px;border:0;border-radius:999px;background:#fffaf01f}#mode label{padding:6px 16px;border-radius:999px;font-size:16px;line-height:1.2;cursor:pointer}#mode input{position:absolute;opacity:0;pointer-events:none}
+#mode label:has(:checked){background:var(--ink);color:var(--deep);text-shadow:none}#mode label:has(#horror:checked){background:#7a161d;color:var(--ink)}#mode label:has(:focus-visible){outline:2px solid #fff;outline-offset:2px}
+button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{opacity:.75;cursor:progress}
 </style>
 <main id="title">
   <h1>The long way round</h1>
-  <section id="world" aria-label="This world"><h2 id="wname">&nbsp;</h2>
+  <section id="world" aria-label="This world"><div class="row"><h2 id="wname">&nbsp;</h2><fieldset id="mode"><label><input type="radio" name="mode" id="calm" checked>Calm</label><label><input type="radio" name="mode" id="horror">Horror</label></fieldset></div>
     <details><summary>Laws</summary><div id="laws"></div><button id="loose" class="alt small">Random</button></details></section>
-  <div class="row"><button id="go" disabled>Loading</button><button id="new" class="alt">New world</button><button id="dread" class="alt" aria-pressed="false">Horror</button><button class="alt invite" hidden>Invite</button><button id="join" class="alt" hidden>Join</button></div>
+  <div class="row"><button id="go" disabled>Loading</button><button id="new" class="alt">New world</button><button class="alt invite" hidden>Invite</button><button id="join" class="alt" hidden>Join</button></div>
   <dl class="keys mouse"><div><dt>W A S D</dt><dd>move</dd></div><div><dt>Shift</dt><dd>run</dd></div><div><dt>Space</dt><dd>jump</dd></div><div><dt>Ctrl</dt><dd>crouch</dd></div><div><dt>Clicks</dt><dd>hands</dd></div><div><dt>Ctrl</dt><dd>on a wall, let go</dd></div><div><dt>E</dt><dd>use</dd></div><div><dt>Q</dt><dd>tool</dd></div><div><dt>R</dt><dd>next tool</dd></div><div><dt>Z</dt><dd>sit</dd></div><div><dt>V</dt><dd>view</dd></div><div><dt>M</dt><dd>mute</dd></div><div><dt>Esc</dt><dd>pause</dd></div></dl>
   <dl class="keys thumbs"><div><dt>Left thumb</dt><dd>move</dd></div><div><dt>Right thumb</dt><dd>look</dd></div><div><dt>Tap</dt><dd>use, hold</dd></div></dl>
 </main>
@@ -101,10 +104,14 @@ button.alt{background:#fffaf026;color:var(--ink);backdrop-filter:blur(6px)}
 <script src="life.js"></script>
 <script src="day.js"></script>
 <script src="haunt.js"></script>
+<script src="rot.js"></script>
+<script src="creep.js"></script>
+<script src="dread.js"></script>
 <script src="bag.js"></script>
 <script src="walk.js"></script>
 <script src="puzzles.js"></script>
 <script src="fiends.js"></script>
+<script src="writhe.js"></script>
 <script src="use.js"></script>
 <script src="postures.js"></script>
 <script src="friends.js"></script>

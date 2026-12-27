@@ -8,7 +8,7 @@ use crate::spray::{self, Bloom, Cut, Drawing};
 use crate::world::Region;
 
 /// How many individuals there are of each kind of tree, how many kinds of shrub and herb a region has, and how many individuals of each of those.
-pub const POOL: usize = 8; /** the individual of each kind of tree that has died standing */ pub const DEAD: usize = 8; pub const KINS: usize = 3; pub const EACH: usize = 2;
+pub const POOL: usize = 8; /** the individual of each kind of tree that has died standing */ pub const DEAD: usize = 8; /** older than any that lives */ pub const DEAD_AGE: f32 = 1.5; pub const KINS: usize = 3; pub const EACH: usize = 2;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Stock { Spire, Pine, Column, Round, Vase, Slender, Weeping, Layered, Umbrella, Giant, Palm, TreeFern, Gnarled, Candelabra, Dragon, Bottle, Stilt, Cane, Snag, /* shrubs */ Bush, Thorn, Brake, Rosette, Heath, Reed, Cushion, Broom, Fallen, /* herbs */ Meadow, Tussock, Spikes, Ferns, Heads, Broadleaf, Caps }

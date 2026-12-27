@@ -19,7 +19,14 @@ function survey() {
   roots.forEach(([x, z]) => show(T, x, z));
   for (const [k, n] of nodes) { if (n.g && n.g.visible !== up.has(k)) { n.g.visible = !n.g.visible; for (const q of n.in) q.v.due = true; } if (!seen.has(k) && !up.has(k) && !n.busy) { fell(n); nodes.delete(k); } }
 }
-function fell(n) { if (!n.g) return; lies[n.l].delete(lieAt(n.x, n.z)); under = null; for (const q of n.in) { q.v.of.delete(q); q.v.due = true; } n.in = []; drop(n.g); for (const s of n.uses) { s.uses--; if (!n.l) s.near--; } for (const e of n.worn) e.uses--; n.uses = []; n.worn = []; n.g = null; if (n.l === 0) trunkDue = true; }
+function fell(n) { if (!n.g) return; lies[n.l].delete(lieAt(n.x, n.z)); under = null; releasePlants(n); drop(n.g); n.g = null; if (n.l === 0) trunkDue = true; }
+/** Lets go of a square's plants. */
+function releasePlants(n) {
+  for (const q of n.in) { q.v.of.delete(q); q.v.due = true; }
+  for (const s of n.uses) { s.uses--; if (!n.l) s.near--; }
+  for (const e of n.worn) e.uses--;
+  Object.assign(n, { in: [], uses: [], worn: [] });
+}
 const surveying = every(.25);
 function stream(now) { if (now) surveying.now(); if (surveying()) survey(); while (want.length && inflight < Gen.size() * 2) load(want.shift()); for (let i = now ? 9 : 2; i-- && queue.length;) pose(queue.shift()); for (const v of groves.values()) if (v.due) sow(v); }
 async function load({ l, x, z, k }) {
@@ -36,11 +43,18 @@ function kindOf(i, j, slot, one) { const k = `${i},${j},${slot},${one}`; let s =
 async function grown(s) { const share = s.share = leafShare(), r = await Gen.ask('species', s.i, s.j, s.slot, s.one, share); if (s.share !== share) return s.ready; const old = s.geo; s.geo = leafGeom(r); s.mean = r.mean; s.r = r.radius; s.bare = r.bare; s.called = r.called; s.top = r.hi[1]; if (old) { for (const v of groves.values()) if (v.s === s && v.im) { uproot(v); v.im = null; v.room = 0; v.due = true; } old.dispose(); } return s; }
 /** The setting for trees has changed: those in sight are grown again, and stand as they were until they have been. */
 function regrow() { surveying.now(); const share = leafShare(); for (const s of kinds.values()) if (s.slot < 5 && s.share !== share) s.ready = grown(s); }
+/** Resolves when a plant can be drawn: up close with its leaves, further off as its picture. */
+async function readyToDraw(s, near) {
+  await s.ready;
+  if (near) await s.leaf?.ready; else if (!s.pic) await posed(s);
+}
+const leavesOf = s => s.slot < 5 ? sheets.of(s.i, s.j, s.slot, s.kin, true) : null;
 async function plant(n) {
-  for (const d of n.stands) {
-    const s = d.kind = kindOf(d.i, d.j, d.slot, d.one), near = !n.l; s.uses++; n.uses.push(s); let leaf = null;
-    if (near) { s.near++; if (s.slot < 5) { s.leaf = leaf = sheets.of(s.i, s.j, s.slot, s.kin, true); leaf.uses++; n.worn.push(leaf); } } await s.ready; if (!n.g) return;
-    if (near) { await leaf?.ready; if (!n.g) return; } else if (!s.pic) { await posed(s); if (!n.g) return; }
+  const { stands } = n;
+  for (const d of stands) {
+    const s = d.kind = kindOf(d.i, d.j, d.slot, d.one), near = !n.l; s.uses++; n.uses.push(s);
+    if (near) { s.near++; const leaf = s.leaf = leavesOf(s); if (leaf) { leaf.uses++; n.worn.push(leaf); } }
+    await readyToDraw(s, near); if (!n.g || n.stands !== stands) return; // gone, or planted again
     const v = near ? nearGrove(s, n.x >> 1, n.z >> 1) : farGrove(min(n.l, 3)), q = { n, d, v }; v.of.add(q); v.due = true; n.in.push(q);
   }
   if (kinds.size > 130) for (const [k, s] of kinds) if (s.uses <= 0 && s.geo && !s.posing) { if (s.pic) album.free(s.pic); s.geo.dispose(); kinds.delete(k); }

@@ -40,6 +40,9 @@ const Gen = (() => {
       coast: () => { g.coast(); return JSON.parse(text()); },
       haunted: (x, z, r, phase, i, j) => (g.haunted(x, z, r, phase, i, j), {}),
       horror: seed => { g.horror(seed); const json = JSON.parse(text()), mesh = floats(0); let o = 0; return { json, parts: json.bones.map(b => shape.creased(mesh.subarray(o * VERTEX.n, (o += b.n) * VERTEX.n), .3)) }; },
+      crowns: () => (g.crowns(), { map: raw() }),
+      hearth: () => (g.hearth(), { pit: shape.creased(floats(0), .3), flame: shape.creased(floats(1), .3) }),
+      replanted: (...square) => { const { stands, lie } = run.chunk(...square); return { stands, lie }; },
       growth: (kind, seed) => (g.growth(kind, seed), { mesh: shape.creased(floats(0), .3) }),
       person: (i, j, seed) => (g.person(i, j, seed), { mesh: shape.creased(floats(0)) }),
       /** The spot itself, or with `tries`, somewhere near it that is dry, not steep, and out of the woods if that can be had. And how high it is. */
@@ -54,7 +57,7 @@ const Gen = (() => {
   const api = {}, waiting = new Map();
   let crew = [], local, next = 0;
   /** What a world would be like: its name and its laws. Any law given as less than 0 is left to the seed. */
-  api.peek = async (seed, laws) => { const w = await (api.spare ||= wrap(bytes, SHARED)); w.g.init(seed, ...laws); w.g.world(); return JSON.parse(w.text()); };
+  api.peek = async (seed, laws, haunted) => { const w = await (api.spare ||= wrap(bytes, SHARED)); w.g.init(seed, ...laws); if (haunted) w.g.flood(); w.g.world(); return JSON.parse(w.text()); };
   api.start = async (seed, laws) => {
     const { g, run, text, spot } = await wrap(bytes, SHARED);
     g.init(seed, ...laws);

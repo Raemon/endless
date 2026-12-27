@@ -1,96 +1,263 @@
-//! The haunted wood, in worlds that are set to have one: where it stands, how far it has crept, and the coast one starts from.
-//! site/haunt.js works out the same depth from the same numbers, on the page and in its shaders: change `depth`, `glade` and `ripe` in both.
+//! The haunted wood, in worlds that are set to have one: where it stands, and the coast one starts from.
+//! What sets its outline is in shared.rs, for site/haunt.js works out the same.
 use crate::flora::{self, Stock::*};
 use crate::noise::*;
+use crate::shared::wood::*;
 use crate::world::{Point, World, REGION};
+use std::f64::consts::{PI, TAU};
 
-/// How far the wood reaches from its heart on the first morning, and how wide the open ground is between it and the start, in metres.
-pub const FIRST: f64 = 170.; const OPEN: f64 = 95.;
-/// How far its edge strays in and out.
-#[cfg(test)] const STRAY: f32 = 40.;
+/// Metres of open ground between the start and the wood on the first morning.
+const OPEN: f64 = 95.;
 
-/// The wood: its heart, how far it reaches from there, what sets its outline apart from another's, and the region whose trees it is made of.
+/// Never less sea than this, or some worlds would have no coast to start from.
+const SEA: f32 = 0.4;
+const COASTAL: usize = 4;
+
+/* ---- The wood ---- */
+
 #[derive(Clone, Copy, Debug)]
-pub struct Haunt { pub x: f64, pub z: f64, pub r: f32, pub phase: f32, pub home: (i32, i32) }
+pub struct Haunt { pub x: f64, pub z: f64, pub r: f32, pub phase: f32, /** the region whose trees it has */ pub home: (i32, i32) }
+
 impl Haunt {
+    fn from_heart(&self, x: f64, z: f64) -> (f32, f32) { ((x - self.x) as f32, (z - self.z) as f32) }
+
     /// Metres in from its edge; less than nothing outside.
-    pub fn depth(&self, x: f64, z: f64) -> f32 { let (u, v, p) = ((x - self.x) as f32, (z - self.z) as f32, self.phase); self.r + 26. * (u / 47. + p).sin() * (v / 59. + p * 1.3).cos() + 14. * ((u + v) / 23. + p * 2.1).sin() - u.hypot(v) }
-    /// Clearings, 0 to 1. There is none at its heart.
-    pub fn glade(&self, x: f64, z: f64) -> f32 { let (u, v, p) = ((x - self.x) as f32, (z - self.z) as f32, self.phase); smooth(0.7, 0.86, (u / 29. + p).sin() * (v / 34. + p * 1.7).sin()) * smooth(30., 60., u.hypot(v)) }
-    /// How wooded it makes a place.
+    pub fn depth(&self, x: f64, z: f64) -> f32 {
+        let ((u, v), p) = (self.from_heart(x, z), self.phase);
+        let bays = BAY * (u / BAY_U + p).sin() * (v / BAY_V + p * BAY_TURN).cos();
+        let ripples = RIPPLE * ((u + v) / RIPPLE_UV + p * RIPPLE_TURN).sin();
+        self.r + bays + ripples - u.hypot(v)
+    }
+
+    pub fn glade(&self, x: f64, z: f64) -> f32 {
+        let ((u, v), p) = (self.from_heart(x, z), self.phase);
+        let open = (u / GLADE_U + p).sin() * (v / GLADE_V + p * GLADE_TURN).sin();
+        smooth(GLADE_FROM, GLADE_FULL, open) * smooth(HEART_FROM, HEART_FULL, u.hypot(v))
+    }
+
+    pub fn is_in(&self, x: f64, z: f64) -> bool { self.depth(x, z) > 0. }
     pub fn wood(&self, x: f64, z: f64) -> f32 { smooth(0., 40., self.depth(x, z)) * (1. - self.glade(x, z)) }
-    /// How much of its height a tree there has: those at the edge have only just come up.
+
+    /// How deep in, 0 to 1, for what gets thicker towards the heart.
+    pub fn deep(&self, x: f64, z: f64) -> f32 { smooth(40., 120., self.depth(x, z)) * (1. - self.glade(x, z)) }
+
+    /// New trees come up small at the edge.
     pub fn ripe(&self, x: f64, z: f64) -> f32 { mix(0.3, 1., smooth(0., 55., self.depth(x, z))) }
 }
 
-/// Where one starts, and the wood nearby.
-pub struct Coast { pub x: f64, pub z: f64, /** which way the wood is */ pub yaw: f64, pub wood: Haunt, /** how many of its wishes had to be given up to find it */ pub lax: u32 }
+/// Whether trees of the wood can stand somewhere, 0 to 1, by its slope, water and buildings.
+pub fn bears_trees(p: &Point, ny: f32) -> f32 {
+    smooth(0.55, 0.75, ny) * smooth(p.level + 0.3, p.level + 1., p.h) * smooth(0., 8., p.edge)
+}
 
-/// Trees for a wood nobody should go into.
-fn dark(w: &mut World, i: i32, j: i32) -> usize { let r = w.region(i, j); (0..3).filter(|s| matches!(flora::species(&r, *s, 0).stock, Spire | Pine | Round | Slender | Weeping | Gnarled | Giant | Layered | Vase | Snag)).count() }
-/// The nearest region that has them.
-fn home(w: &mut World, x: f64, z: f64) -> (i32, i32) {
-    let (ci, cj) = ((x / REGION).round() as i32, (z / REGION).round() as i32); let mut best = (0, (ci, cj));
-    for r in 0..14i32 { for i in -r..=r { for j in -r..=r { if i.abs().max(j.abs()) != r { continue; } let n = dark(w, ci + i, cj + j); if n == 3 { return (ci + i, cj + j); } if n > best.0 { best = (n, (ci + i, cj + j)); } } } }
+/// The same for all the ground the wood can ever reach, as a square map of bytes about its heart.
+pub fn crowns(w: &mut World, at: Haunt) -> Vec<u8> {
+    let n = CROWNS as usize;
+    let step = (BREADTH / CROWNS) as f64;
+    let (x0, z0) = (at.x - BREADTH as f64 / 2., at.z - BREADTH as f64 / 2.);
+    let spots: Vec<Point> = (0..(n + 1) * (n + 1)).map(|k| w.point(x0 + ((k % (n + 1)) as f64 + 0.5) * step, z0 + ((k / (n + 1)) as f64 + 0.5) * step, 20.)).collect();
+    (0..n * n).map(|k| crown(&spots, k / n * (n + 1) + k % n, n + 1, step as f32)).collect()
+}
+
+fn crown(spots: &[Point], k: usize, row: usize, step: f32) -> u8 {
+    let p = &spots[k];
+    let slope = (spots[k + 1].h - p.h).hypot(spots[k + row].h - p.h) / step;
+    (bears_trees(p, 1. / (1. + slope * slope).sqrt()) * 255.) as u8
+}
+
+/* ---- The coast ---- */
+
+/// `lax`: how many of its wishes had to be given up to find it.
+pub struct Coast { pub x: f64, pub z: f64, pub yaw: f64, pub wood: Haunt, pub lax: u32 }
+
+/// Before anything is asked about the land, or two copies of the generator would disagree.
+pub fn flood(w: &mut World) {
+    w.laws.sea = w.laws.sea.max(SEA);
+    if !w.laws.forms.contains(&COASTAL) { w.laws.forms[5] = COASTAL; }
+}
+
+const GAP: f64 = 80.;
+const FARTHEST: i32 = 260;
+
+/// Goes out from the middle of the world in rings, and is less choosy the further it has gone.
+pub fn find(w: &mut World) -> Coast {
+    let phase = chance(w.seed, 0, 0, 611) * 6.283;
+    let mut best = nowhere(w, phase);
+    for ring in 0..FARTHEST {
+        search(w, ring, phase, &mut best);
+        if best.lax == 0 || ring as u32 > 20 * best.lax { break; }
+    }
+    with_trees(w, best)
+}
+
+/// Stops at the first that wants for nothing.
+fn search(w: &mut World, ring: i32, phase: f32, best: &mut Coast) {
+    for (i, j) in around(ring) {
+        for c in shores(w, i as f64 * GAP, j as f64 * GAP, phase) { if c.lax < best.lax { *best = c; } }
+        if best.lax == 0 { return; }
+    }
+}
+
+fn around(ring: i32) -> impl Iterator<Item = (i32, i32)> {
+    (-ring..=ring).flat_map(move |i| (-ring..=ring).map(move |j| (i, j))).filter(move |(i, j)| i.abs().max(j.abs()) == ring)
+}
+
+/// For a world with no sea to be found at all.
+fn nowhere(w: &mut World, phase: f32) -> Coast {
+    let mut x = 0.;
+    while w.raw(x, 0., 30.).h < 2. { x += 40.; }
+    Coast { x, z: 0., yaw: 0., wood: wood_from(x, 0., 0., phase), lax: 99 }
+}
+
+fn wood_from(x: f64, z: f64, inland: f64, phase: f32) -> Haunt {
+    let to = FIRST as f64 + OPEN;
+    Haunt { x: x + inland.sin() * to, z: z + inland.cos() * to, r: FIRST, phase, home: (0, 0) }
+}
+
+/* ---- Choosing a shore ---- */
+
+fn is_sea(p: &Point) -> bool { p.h < -0.8 && p.level <= 0.01 }
+
+fn shores(w: &mut World, x: f64, z: f64, phase: f32) -> Vec<Coast> {
+    if !(0.4..14.).contains(&w.raw(x, z, 60.).h) { return vec![]; }
+    let Some(sea) = way_to_open_water(w, x, z) else { return vec![] };
+    let Some((x, z)) = beach(w, x, z, sea) else { return vec![] };
+    [0., 0.4, -0.4, 0.8, -0.8].iter().filter_map(|turn| settle(w, x, z, sea + PI + turn, phase)).collect()
+}
+
+fn way_to_open_water(w: &mut World, x: f64, z: f64) -> Option<f64> {
+    let far = [70., 120., 180., 260., 360.];
+    let mut best = (3, None);
+    for k in 0..16 {
+        let a = k as f64 / 16. * TAU;
+        let wet = far.iter().filter(|d| is_sea(&w.raw(x + a.sin() * **d, z + a.cos() * **d, 60.))).count();
+        if wet > best.0 { best = (wet, Some(a)); }
+    }
     best.1
 }
 
-/// A haunted world begins on a coast, so its sea never stands lower than this, whatever its laws say, and there is always some coastal country dealt.
-/// Said once, before anything is asked about the land.
-const SEA: f32 = 0.4; const COASTAL: usize = 4;
-pub fn flood(w: &mut World) { w.laws.sea = w.laws.sea.max(SEA); if !w.laws.forms.contains(&COASTAL) { w.laws.forms[5] = COASTAL; } }
-const WAYS: usize = 16;
-fn is_sea(p: &Point) -> bool { p.h < -0.8 && p.level <= 0.01 }
-/// Looks out from the middle of the world, ring after ring, for a shore with the sea on one side and room for a wood on the other.
-pub fn find(w: &mut World) -> Coast {
-    const GAP: f64 = 80.; let phase = chance(w.seed, 0, 0, 611) * 6.283;
-    let mut spare: Option<Coast> = None;
-    for ring in 0..260i32 {
-        for i in -ring..=ring { for j in -ring..=ring {
-            if i.abs().max(j.abs()) != ring { continue; } let (x, z) = (i as f64 * GAP, j as f64 * GAP); let h = w.raw(x, z, 60.).h; if !(0.4..14.).contains(&h) { continue; }
-            // the way to the most open water
-            let mut sea = (0, 0.); for k in 0..WAYS { let a = k as f64 / WAYS as f64 * std::f64::consts::TAU; let n = [70., 120., 180., 260., 360.].iter().filter(|d| { let p = w.raw(x + a.sin() * **d, z + a.cos() * **d, 60.); is_sea(&p) }).count(); if n > sea.0 { sea = (n, a); } }
-            if sea.0 < 4 { continue; }
-            for turn in [0., 0.4, -0.4, 0.8, -0.8] { if let Some(c) = settle(w, x, z, sea.1, sea.1 + std::f64::consts::PI + turn, phase) { if c.lax == 0 { return with_trees(w, c); } if spare.as_ref().is_none_or(|s| c.lax < s.lax) { spare = Some(c); } } }
-        } }
-        // the further off, the less it is choosy
-        if let Some(c) = &spare { if ring as u32 > 20 * c.lax { return with_trees(w, spare.unwrap()); } }
-    }
-    // a world with no shore at all, for all that was seen of it: somewhere dry
-    let (mut x, z) = (0., 0.); while w.raw(x, z, 30.).h < 2. { x += 40.; } with_trees(w, Coast { x, z, yaw: 0., wood: Haunt { x, z: z + FIRST + OPEN, r: FIRST as f32, phase, home: (0, 0) }, lax: 99 })
+/// Down to the water's edge, and a few strides back up.
+fn beach(w: &mut World, x: f64, z: f64, sea: f64) -> Option<(f64, f64)> {
+    let along = |d: f64| (x + sea.sin() * d, z + sea.cos() * d);
+    let edge = (-15..50).map(|k| k as f64 * 4.).find(|d| { let (x, z) = along(*d); w.point(x, z, 6.).h <= 0.4 })?;
+    if edge <= -60. { return None; }
+    let (x, z) = [10., 14., 18., 24., 30., 38.].iter().map(|back| along(edge - back)).find(|(x, z)| is_good_to_stand(w, *x, *z))?;
+    let is_by_the_sea = [20., 30., 40., 50.].iter().any(|d| is_sea(&w.point(x + sea.sin() * d, z + sea.cos() * d, 6.)));
+    is_by_the_sea.then_some((x, z))
 }
-fn with_trees(w: &mut World, mut c: Coast) -> Coast { c.wood.home = home(w, c.wood.x, c.wood.z); c }
 
-/// A start by the water's edge near a spot, with a wood `inland` of it, if the land allows.
-fn settle(w: &mut World, x: f64, z: f64, sea: f64, inland: f64, phase: f32) -> Option<Coast> {
-    // down to the water, and a few strides back
-    let mut d = -60.; while d < 200. && w.point(x + sea.sin() * d, z + sea.cos() * d, 6.).h > 0.4 { d += 4.; } if d >= 200. || d <= -60. { return None; }
-    let mut at = None; for back in [10., 14., 18., 24., 30., 38.] { let (x, z) = (x + sea.sin() * (d - back), z + sea.cos() * (d - back)); let p = w.point(x, z, 6.); let s = [(3., 0.), (-3., 0.), (0., 3.), (0., -3.)].iter().map(|(a, b)| (w.point(x + a, z + b, 6.).h - p.h).abs() / 3.).fold(0., f32::max); if p.h > 1.3 && p.h > p.level + 0.8 && p.h < 9. && s < 0.45 && p.edge > 2. { at = Some((x, z)); break; } } let (sx, sz) = at?; if ![20., 30., 40., 50.].iter().any(|d| is_sea(&w.point(sx + sea.sin() * d, sz + sea.cos() * d, 6.))) { return None; } // it was a pond
-    let to = FIRST + OPEN; let wood = Haunt { x: sx + inland.sin() * to, z: sz + inland.cos() * to, r: FIRST as f32, phase, home: (0, 0) };
-    // is the wood's ground dry, and gentle enough for trees and feet?
-    let (mut dry, mut soft, mut all) = (0, 0, 0); for a in -5..=5 { for b in -5..=5 { let (u, v) = (a as f64 * 30., b as f64 * 30.); if u.hypot(v) > FIRST - 10. { continue; } let (x, z) = (wood.x + u, wood.z + v); let p = w.raw(x, z, 30.); all += 1; if p.h > p.level + 0.8 && p.temp > 0.2 { dry += 1; let s = (w.raw(x + 6., z, 30.).h - p.h).hypot(w.raw(x, z + 6., 30.).h - p.h) / 6.; if s < 0.62 { soft += 1; } } } }
-    let (dry, soft) = (dry as f32 / all as f32, soft as f32 / all as f32); if dry < 0.7 || soft < 0.5 { return None; }
-    // and can one walk there?
-    let mut last = w.point(sx, sz, 6.).h; let (mut steep, mut wet) = (0, 0); for k in 1..=40 { let t = k as f64 * 5.; let p = w.point(sx + inland.sin() * t, sz + inland.cos() * t, 6.); steep += ((p.h - last).abs() / 5. > 0.7) as u32; wet += (p.h < p.level - 0.3) as u32; last = p.h; }
-    if steep + wet > 6 { return None; }
-    let lax = (dry < 0.9) as u32 + (soft < 0.75) as u32 + (steep > 1) as u32 + (wet > 0) as u32 + { let p = w.point(sx, sz, 6.); 2 * (w.woods(sx, sz, &p, 1.) > 0.3) as u32 }; // the sea is to be seen from there, and not through trees
-    Some(Coast { x: sx, z: sz, yaw: (sx - wood.x).atan2(sz - wood.z), wood, lax })
+fn is_good_to_stand(w: &mut World, x: f64, z: f64) -> bool {
+    let p = w.point(x, z, 6.);
+    if p.h < 1.3 || p.h < p.level + 0.8 || p.h > 9. || p.edge < 2. { return false; }
+    [(3., 0.), (-3., 0.), (0., 3.), (0., -3.)].iter().all(|(a, b)| (w.point(x + a, z + b, 6.).h - p.h).abs() < 1.35)
 }
-/// What the page is told.
-pub fn json(c: &Coast) -> String { let h = &c.wood; format!("{{\"x\":{},\"z\":{},\"yaw\":{},\"lax\":{},\"wood\":{{\"x\":{},\"z\":{},\"r\":{},\"phase\":{},\"i\":{},\"j\":{}}}}}", c.x, c.z, c.yaw, c.lax, h.x, h.z, h.r, h.phase, h.home.0, h.home.1) }
+
+fn settle(w: &mut World, x: f64, z: f64, inland: f64, phase: f32) -> Option<Coast> {
+    let wood = wood_from(x, z, inland, phase);
+    let (dry, soft) = ground_for_trees(w, &wood);
+    let (steep, wet) = way_there(w, x, z, inland);
+    if dry < 0.7 || soft < 0.5 || steep + wet > 6 { return None; }
+
+    let p = w.point(x, z, 6.);
+    let is_hidden = w.woods(x, z, &p, 1.) > 0.3; // the sea should be seen from there
+    let lax = [dry < 0.9, soft < 0.75, steep > 1, wet > 0, is_hidden, is_hidden].iter().filter(|x| **x).count() as u32;
+    Some(Coast { x, z, yaw: (x - wood.x).atan2(z - wood.z), wood, lax })
+}
+
+/// What share of the wood's ground is dry, and what share is gentle as well.
+fn ground_for_trees(w: &mut World, wood: &Haunt) -> (f32, f32) {
+    let spots: Vec<(f64, f64)> = (0..121).map(|k| ((k % 11 - 5) as f64 * 30., (k / 11 - 5) as f64 * 30.)).filter(|(u, v)| u.hypot(*v) < FIRST as f64 - 10.).collect();
+    let (mut dry, mut soft) = (0, 0);
+    for (u, v) in &spots {
+        let (x, z) = (wood.x + u, wood.z + v);
+        let p = w.raw(x, z, 30.);
+        if p.h < p.level + 0.8 || p.temp < 0.2 { continue; }
+        dry += 1;
+        soft += ((w.raw(x + 6., z, 30.).h - p.h).hypot(w.raw(x, z + 6., 30.).h - p.h) < 3.7) as usize;
+    }
+    (dry as f32 / spots.len() as f32, soft as f32 / spots.len() as f32)
+}
+
+/// How many steep and how many wet steps there are on the way to the wood.
+fn way_there(w: &mut World, x: f64, z: f64, inland: f64) -> (usize, usize) {
+    let steps: Vec<Point> = (0..=40).map(|k| k as f64 * 5.).map(|d| w.point(x + inland.sin() * d, z + inland.cos() * d, 6.)).collect();
+    let steep = steps.windows(2).filter(|s| (s[1].h - s[0].h).abs() > 3.5).count();
+    (steep, steps.iter().filter(|p| p.h < p.level - 0.3).count())
+}
+
+/* ---- Choosing its trees ---- */
+
+fn with_trees(w: &mut World, mut c: Coast) -> Coast {
+    c.wood.home = home(w, c.wood.x, c.wood.z);
+    c
+}
+
+/// The nearest region all of whose trees are of kinds that make a dark wood, or most of them.
+fn home(w: &mut World, x: f64, z: f64) -> (i32, i32) {
+    let (ci, cj) = ((x / REGION).round() as i32, (z / REGION).round() as i32);
+    let mut best = (0, (ci, cj));
+    for (i, j) in (0..14).flat_map(around) {
+        let dark = dark_trees(w, ci + i, cj + j);
+        if dark > best.0 { best = (dark, (ci + i, cj + j)); }
+        if dark == 3 { break; }
+    }
+    best.1
+}
+
+fn dark_trees(w: &mut World, i: i32, j: i32) -> usize {
+    let r = w.region(i, j);
+    let is_dark = |slot: &usize| matches!(flora::species(&r, *slot, 0).stock, Spire | Pine | Round | Slender | Weeping | Gnarled | Giant | Layered | Vase | Snag);
+    (0..3).filter(is_dark).count()
+}
+
+/* ---- Telling the page ---- */
+
+pub fn json(c: &Coast) -> String {
+    let h = &c.wood;
+    let wood = format!("{{\"x\":{},\"z\":{},\"phase\":{},\"i\":{},\"j\":{}}}", h.x, h.z, h.phase, h.home.0, h.home.1);
+    format!("{{\"x\":{},\"z\":{},\"yaw\":{},\"lax\":{},\"wood\":{wood}}}", c.x, c.z, c.yaw, c.lax)
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    /// Whatever the world, and one in five here is as dry and hot as can be, one starts beside the sea with the wood a short walk away, and neither is under water.
-    #[test] fn every_world_has_its_coast_and_wood() {
-        let (mut far, mut lax) = (vec![], [0; 8]);
-        for seed in 0..200u32 {
-            let mut w = World::rolled(seed.wrapping_mul(2654435761), &if seed % 5 == 4 { [-1., -1., 0.95, 0.03, 0., -1., -1., -1.] } else { [-1.; 8] }); flood(&mut w); let c = find(&mut w); assert!(c.lax < 8, "seed {seed}: no shore"); lax[c.lax as usize] += 1; far.push(c.x.hypot(c.z) as u32);
-            let p = w.point(c.x, c.z, 0.); assert!(p.h > p.level + 0.5 && p.h < 10., "seed {seed}: start at {} m", p.h);
-            let sea = (0..32).any(|k| { let a = k as f64 / 32. * 6.2832; [20., 30., 40., 50., 60.].iter().any(|d| is_sea(&w.point(c.x + a.sin() * d, c.z + a.cos() * d, 6.))) }); assert!(sea, "seed {seed}: no sea within sixty metres");
-            let edge = (0..300).find(|k| { let t = *k as f64; c.wood.depth(c.x - c.yaw.sin() * t, c.z - c.yaw.cos() * t) > 0. }).unwrap(); assert!((40..150).contains(&edge), "seed {seed}: {edge} m to the wood"); assert!(c.wood.depth(c.x, c.z) < -STRAY / 2.);
+    const WORLDS: u32 = 200;
+    const HOT_DRY_AND_NO_SEA: [f32; 8] = [-1., -1., 0.95, 0.03, 0., -1., -1., -1.];
+
+    fn world(n: u32) -> World {
+        let mut w = World::rolled(n.wrapping_mul(2654435761), if n % 5 == 4 { &HOT_DRY_AND_NO_SEA } else { &[-1.; 8] });
+        flood(&mut w);
+        w
+    }
+
+    fn sees_the_sea(w: &mut World, c: &Coast) -> bool {
+        (0..32).map(|k| k as f64 / 32. * TAU).any(|a| [20., 30., 40., 50., 60.].iter().any(|d| is_sea(&w.point(c.x + a.sin() * d, c.z + a.cos() * d, 6.))))
+    }
+
+    fn metres_to_wood(c: &Coast) -> f64 {
+        (0..300).map(|k| k as f64).find(|t| c.wood.is_in(c.x - c.yaw.sin() * t, c.z - c.yaw.cos() * t)).unwrap()
+    }
+
+    #[test] fn every_world_starts_by_the_sea_with_the_wood_near() {
+        let mut lax = [0; 8];
+        for n in 0..WORLDS {
+            let mut w = world(n);
+            let c = find(&mut w);
+            let p = w.point(c.x, c.z, 0.);
+            assert!(p.h > p.level + 0.5 && p.h < 10., "world {n} starts at {} m", p.h);
+            assert!(sees_the_sea(&mut w, &c), "world {n} has no sea within sixty metres");
+            assert!((40. ..150.).contains(&metres_to_wood(&c)), "world {n} has {} m to the wood", metres_to_wood(&c));
+            lax[c.lax as usize] += 1;
         }
-        far.sort(); println!("metres from the middle of the world: median {}, most {}; wishes given up: {lax:?}", far[100], far[199]);
+        println!("wishes given up: {lax:?}");
+    }
+
+    #[test] fn most_of_the_wood_has_crowns_over_it() {
+        let mut w = world(7);
+        let c = find(&mut w);
+        let map = crowns(&mut w, c.wood);
+        let near = map.iter().enumerate().filter(|(k, _)| { let n = CROWNS as usize; (k % n).abs_diff(n / 2) < 15 && (k / n).abs_diff(n / 2) < 15 }).map(|(_, v)| *v as f32 / 255.);
+        let mean = near.sum::<f32>() / 841.;
+        assert!(mean > 0.6, "only {mean}");
     }
 }

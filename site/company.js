@@ -107,10 +107,12 @@ onWord('take', (_, tag) => removeLaid(tag));
 
 const clock = { day: 0, at: 0, pace: 0, asked: -1 };
 
+const clockDay = () => clock.day + (performance.now() - clock.at) / 1000 * clock.pace;
+
 function passDay(rate) {
   if (!live) return day + dt * rate;
   if (abs(rate - clock.asked) > 1e-4) { clock.asked = rate; tell('pace', rate); }
-  return clock.day + (performance.now() - clock.at) / 1000 * clock.pace;
+  return clockDay();
 }
 
 function setClock(now, pace) {

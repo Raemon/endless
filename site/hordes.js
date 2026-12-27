@@ -1,8 +1,10 @@
 // Horrors in company: see minding.js. Everybody meets the same ones, but each page asks only for its own walker whether they are caught.
-const fiendsOut = every(.12), MOST_MET = 12, FARTHEST_MET = 200;
+const fiendsOut = every(.12), MOST_MET = 16, FARTHEST_MET = 200;
 const fiendOf = seed => fiends.find(f => f.seed === seed);
 
+/** On the title page and in the pane the mind of them stands still, and is not to be told. */
 function shareFiends() {
+  if (!playing) return;
   for (const f of fiends) if (isMineNow(f)) Object.assign(f, { by: 0, led: null });
   if (!live) return;
 
@@ -15,19 +17,26 @@ function shareFiends() {
 const isFiend = ([seed, mode, after, ...at]) => Number.isInteger(seed) && seed >= 0 && seed < 4e9 && Object.hasOwn(ABOUT, mode) && Number.isInteger(after) && at.length === 5 && areNumbers(...at);
 
 onWord('fiends', (id, all) => {
-  if (!wood || travelling || !friends.has(id) || !all.every(isFiend)) return;
+  if (!wood || travelling || (friends.get(id)?.away ?? true) || !all.every(isFiend)) return;
   for (const one of all) hearOfFiend(id, one);
 });
 
 function hearOfFiend(id, [seed, mode, after, x, z, dir, sp, t]) {
-  const f = fiendOf(seed) ?? meetFiend(seed, x, z);
-  if (!f || isMineByAge(f, id)) return;
+  const met = fiendOf(seed);
+  if (met && isMineByAge(met, id)) return;
+  const f = met ?? meetFiend(seed, x, z);
+  if (!f || !isBelievable(f, mode)) return;
   if (f.j && f.mode !== mode) soundOf(f, mode);
-  Object.assign(f, { by: id, heard: performance.now(), mode, after, t, led: { x, z, dir, sp } });
+  Object.assign(f, { by: id, heard: performance.now(), mode, after, t, led: { x, z, dir, sp: clamp(sp, 0, f.j?.run ?? 0) } });
+  if (mode === 'seize') f.heldUntil = time + GRIP;
 }
 
+/** Nobody is seized out of nowhere. */
+const isBelievable = (f, mode) => mode !== 'seize' || HUNTING.has(f.mode);
+
 function meetFiend(seed, x, z) {
-  if (!playing || fiends.length >= MOST_MET || !isNear(me, { x, z }, FARTHEST_MET)) return null;
+  const d = farOff(me, { x, z });
+  if (!playing || fiends.length >= MOST_MET || d > FARTHEST_MET || d < NEAREST) return null;
   return spawn(seed, x, z);
 }
 
