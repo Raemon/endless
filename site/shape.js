@@ -1,6 +1,6 @@
 // Turns what the generator makes into what the page can use as it is: normals, bounds, blocks sorted into squares, boxes to stand on.
 // It runs in the workers: gen.js hands them the source of `shaping`, so nothing in here can see the page, THREE, or anything outside it but `SHARED`, which it is given.
-const shaping = ({ BLOCK, PLANT, VERTEX, PACK: [AXIS, SOLID, ROOM, NAME], MATTER, GREEN, POOL, DEAD, KINS, EACH }) => {
+const shaping = ({ BLOCK, PLANT, VERTEX, PACK: [AXIS, SOLID, ROOM, NAME], MATTER, GREEN, POOL, DEAD, DEAD_AGE, KINS, EACH }) => {
   /** What a block's packed number says; `sites::pack` in the generator writes it. */
   const REACH = 128, GLASS = MATTER.indexOf('glass'), unpack = k => ({ mat: k % AXIS, axis: Math.floor(k % SOLID / AXIS), solid: Math.floor(k % ROOM / SOLID), piece: Math.floor(k / NAME) });
   /** A sphere round points that lie `step` numbers apart: middle xyz, radius. */
@@ -32,12 +32,12 @@ const shaping = ({ BLOCK, PLANT, VERTEX, PACK: [AXIS, SOLID, ROOM, NAME], MATTER
   };
   /** Which individual of its kind a plant is; one in some has died standing, and is the last. A square of 192 metres has a few out of a pool, the next square others. Its turn is as good as a random number. */
   const mixed = (a, b, c) => { let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c, 1274126177); h = Math.imul(h ^ h >>> 15, 0x2c1b3c6d); return (h ^ h >>> 13) >>> 0; };
-  const oneOf = (x, z, turn, slot, lod) => { const tree = slot < 3, i = Math.floor(x / 192), j = Math.floor(z / 192), one = (mixed(i, j, slot) + Math.floor(turn * 977) % (tree ? 3 : 2) * (tree ? 1 : 2)) % (tree ? POOL : KINS * EACH); return lod > 1 ? one % (lod > 2 ? 1 : 3) : tree && Math.floor(turn * 7919) % 13 === 0 && mixed(i, j, 9) % 3 === slot ? DEAD : one; };
+  const oneOf = (x, z, turn, slot, lod, age) => { if (slot < 3 && age === DEAD_AGE) return DEAD; const tree = slot < 3, i = Math.floor(x / 192), j = Math.floor(z / 192), one = (mixed(i, j, slot) + Math.floor(turn * 977) % (tree ? 3 : 2) * (tree ? 1 : 2)) % (tree ? POOL : KINS * EACH); return lod > 1 ? one % (lod > 2 ? 1 : 3) : tree && Math.floor(turn * 7919) % 13 === 0 && mixed(i, j, 9) % 3 === slot ? DEAD : one; };
   /** The plants of a square whose corner is at x0, z0, sorted into stands of one kind. In the closest squares `at` holds a matrix for each; further off, where only their
    * pictures are drawn, a place and a height. `own` is what sets one apart from the rest: a random number, its age, how the wind has bent it, its breadth.
    * `spots` are the ones to bump into: x, y, z, scale. */
   const stands = (p, lod, x0, z0) => {
-    const by = new Map(), out = []; for (let q = 0; q < p.length; q += PLANT.n) { const slot = p[q + PLANT.slot], k = `${p[q + PLANT.i]},${p[q + PLANT.j]},${slot},${oneOf(x0 + p[q], z0 + p[q + 2], p[q + PLANT.turn], slot, lod)}`; let l = by.get(k); if (!l) by.set(k, l = []); l.push(q); }
+    const by = new Map(), out = []; for (let q = 0; q < p.length; q += PLANT.n) { const slot = p[q + PLANT.slot], k = `${p[q + PLANT.i]},${p[q + PLANT.j]},${slot},${oneOf(x0 + p[q], z0 + p[q + 2], p[q + PLANT.turn], slot, lod, p[q + PLANT.age])}`; let l = by.get(k); if (!l) by.set(k, l = []); l.push(q); }
     for (const [k, l] of by) {
       const [i, j, slot, one] = k.split(',').map(Number), rock = slot > 4, at = new Float32Array(l.length * (lod ? 4 : 16)), own = new Float32Array(l.length * 4), spots = !lod && slot !== 3 && slot !== 4 ? new Float32Array(l.length * 4) : null; let lo = 1e9, hi = -1e9, big = 0;
       l.forEach((q, n) => {

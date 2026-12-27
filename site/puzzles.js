@@ -2,7 +2,7 @@
 // these are the same rules, so change both together. `q` is one secret of a place `s`; `q.n` are the pieces that work it, by name.
 /** Right already, with the door about to go: nothing more can be turned. */
 const settled = q => q.done || q.solving, solveSoon = q => { q.solving = true; later(.7, () => solve(q)); };
-const eased = k => 1 - exp(-dt * k), held_ = (q, i) => q.held?.[0] === i ? exp(-(time - q.held[1]) * 6) * sin(time * 50) * .02 : 0;
+const held_ = (q, i) => q.held?.[0] === i ? exp(-(time - q.held[1]) * 6) * sin(time * 50) * .02 : 0;
 
 /* ---- Wheels, and everything else that turns by steps and carries others round with it ---- */
 function startLock(q) { if (q.done) q.set.fill(0); q.turn = q.set.map((v, i) => v / q.m[i]); }
