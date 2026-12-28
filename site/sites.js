@@ -12,6 +12,7 @@ function settle(now) {
     if (!b.boxes && d < SOLID) { if (budget-- > 0) harden(b); else settling.after(.03); } else if (d > SOFT) soften(b); };
   for (const s of sites.values()) { if (!s.blocks) continue; for (const b of s.blocks) each(b); const near = hypot(s.x - me.x, s.z - me.z) < s.r + 30; if (near) for (const l of s.lights) { const d = hypot(l[0] - me.x, l[1] - me.y, l[2] - me.z); if (d < 26 && !l.off) lamps_.push([d, l]); }
     if (!!s.stone !== near) { if (near) s.stone = ground.addBoxes(s.sol); else { ground.take(s.stone); s.stone = null; } } for (const q of s.secrets) { const by = near || hypot(s.x + q.p[0] - me.x, s.z + q.p[2] - me.z) < 30; if (!!q.near !== by) firm(s, q, by); } }
+  if (hearth) { const d = hypot(hearth.x - me.x, hearth.y - me.y, hearth.z - me.z); if (d < 26) lamps_.push([d, hearth.light]); }
   lamps_.sort((a, b) => a[0] - b[0]); for (let i = 0; i < 6; i++) { const l = lamps_[i]?.[1]; lit6[i] = l || null; }
 }
 const lit6 = Array(6).fill(null);

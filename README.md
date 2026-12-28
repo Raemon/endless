@@ -18,7 +18,7 @@ No build is needed; `site/` is a static page.
 python3 -m http.server -d site 8000
 ```
 
-Then open http://localhost:8000. It needs WebGL 2. The address holds the world: `#w12345` is a seed, and `#w12345.r90.x80` is the same seed with relief at 90% and strangeness at 80%. The letters are `r` relief, `c` cliffs, `h` warmth, `m` rain, `s` sea, `p` people, `a` age, `x` strangeness; the sliders on the title page set them. `.n1` at the end makes it a haunted world, as does the Horror button.
+Then open http://localhost:8000. It needs WebGL 2. The address holds the world: `#w12345` is a seed, and `#w12345.r90.x80` is the same seed with relief at 90% and strangeness at 80%. The letters are `r` relief, `c` cliffs, `h` warmth, `m` rain, `s` sea, `p` people, `a` age, `x` strangeness; the sliders on the title page set them. `.n1` at the end makes it a haunted world, as does choosing Horror on the title page.
 
 | Key | Does |
 | --- | --- |
@@ -37,7 +37,7 @@ You start able to carry one thing. Belts, satchels and packs are out there. If a
 
 There are on-screen controls for touch.
 
-**Horror** is another way to play any world. You start on a coast, with a wood a short walk inland. The further in, and the more days go by, the worse it is, and it creeps outward. Things come out of the dark, by night or under the thickest trees, and hunt. They will not go into light: daylight, a clearing, a lamp, a fire. If one catches you, you come back at the last place you rested.
+**Horror** is another way to play any world. You start on a coast, with a wood a short walk inland. The further in, and the more days go by, the worse it is, and it creeps outward. Things come out of the dark, by night or under the thickest trees, and hunt. They will not go into light: daylight, a lamp, a fire, and by day a clearing. The fire you start by never goes out. If one catches you, you wake at dawn at the last place you rested; in company, whatever the hour.
 
 Nothing in the world explains itself in words. The small line in the bottom left says what the middle of the view rests on, how far off it is and what the place is called, and what E would do to it. Dots in the bottom right are what you have room for: filled, in hand (yellow), a parcel (square), with an arrow towards whoever is waiting for it.
 
@@ -89,7 +89,7 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `habit.rs` | how a world, a region, a species and one plant or person each bend what they are made by |
 | `flora.rs`, `shoot.rs`, `spray.rs` | which plants grow where, how one grows, how its leaves and flowers are drawn |
 | `fauna.rs`, `creatures.rs` | animals; people and birds |
-| `haunt.rs`, `horrors.rs` | in a haunted world: the coast one starts on, the wood and how far it has come; what walks there and what grows there |
+| `haunt.rs`, `horrors.rs`, `heads.rs`, `growths.rs` | in a haunted world: the coast one starts on, and the wood; what walks there; what grows there, and the fire |
 | `rocks.rs`, `tools.rs` | loose stones; the Makers' tools, and parcels |
 | `words.rs` | names, and where errands go |
 | `tex.rs`, `mesh.rs`, `noise.rs` | close-up materials, mesh building, noise and chance |
@@ -112,7 +112,8 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `herd.js` | drawing animals, each with its own build and coat |
 | `life.js` | weather, animals, birds, fire, rolling stones |
 | `day.js` | time of day, the mood of the country, light |
-| `haunt.js`, `fiends.js` | in a haunted world: how dark and how corrupted a spot is, how that looks, and the wood's creeping; what comes out of the dark, and how it hunts |
+| `haunt.js`, `rot.js`, `creep.js`, `dread.js` | in a haunted world: how dark and how corrupted a spot is; how that looks; the wood's creeping, and what comes up in it; light, sounds and the fire |
+| `fiends.js`, `writhe.js` | what comes out of the dark there, and how it hunts; how its body moves |
 | `bag.js` | carrying, wearing and using tools; errands |
 | `walk.js` | the body: walking, climbing, falling |
 | `puzzles.js` | acting out the puzzles, and what they open |

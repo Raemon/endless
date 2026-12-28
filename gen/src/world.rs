@@ -1,5 +1,5 @@
 //! The land: provinces with their own geology, rock worn into gullies, rivers that find their way downhill, and where things stand.
-use crate::haunt::Haunt;
+use crate::haunt::{bears_trees, Haunt};
 use crate::laws::Laws;
 use crate::mesh::{hex, lerp, mul, V3};
 use crate::noise::*;
@@ -390,7 +390,7 @@ impl World {
     /// How wooded a place is, 0 to 1. Trees like shelter, water and not being on cliffs.
     pub fn woods(&self, x: f64, z: f64, p: &Point, ny: f32) -> f32 {
         let own = self.own_woods(x, z, p, ny);
-        match &self.haunt { None => own, Some(h) => mix(own, h.wood(x, z) * smooth(0.55, 0.75, ny) * smooth(p.level + 0.3, p.level + 1., p.h), smooth(-6., 4., h.depth(x, z))) } // its clearings are its own
+        match &self.haunt { None => own, Some(h) => mix(own, h.wood(x, z) * bears_trees(p, ny), smooth(-6., 4., h.depth(x, z))) } // its clearings are its own
     }
     /// The same, but for any haunted wood.
     pub fn own_woods(&self, x: f64, z: f64, p: &Point, ny: f32) -> f32 {
@@ -421,7 +421,7 @@ impl World {
         let snow = smooth(0.155, 0.075, p.temp + 0.05 * n) * smooth(0.5, 0.72, ny);
         let woods = self.woods(x, z, p, ny); let floor = woods * if self.haunt.is_some_and(|h| h.depth(x, z) > 0.) { 1. } else { smooth(0.15, 0.4, m) };
         let (rock, layers) = self.stone(g, x, z, p.h);
-        let turf = turf0 * (1. - worn) * (1. - snow) * (1. - sand) * (1. - 0.7 * stand / 0.4) * smooth(0.72, 0.86, ny) * (1. - 0.8 * bare) * (1. - 0.55 * floor);
+        let turf = turf0 * (1. - worn) * (1. - snow) * (1. - sand) * (1. - 0.7 * stand / 0.4) * smooth(0.72, 0.86, ny) * (1. - 0.8 * bare) * (1. - 0.55 * floor) * self.haunt.map_or(1., |h| 1. - 0.85 * h.deep(x, z));
         let mut loose = lerp(Self::blend(g, 2), Self::blend(g, 4), smooth(0.2, 0.7, sand)); if p.pan > 0.3 { loose = lerp(loose, [0.72, 0.68, 0.62], p.pan); }
         Cover { grass, rock, loose, bare, sand, snow, floor, wet: smooth(7., 0., p.bank).max(smooth(p.level + 0.8, p.level + 0.1, p.h)), turf, strata: layers, woods }
     }

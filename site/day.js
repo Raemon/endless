@@ -1,11 +1,14 @@
 // The time of day, the mood of the country, and the light they make.
 const pal = Array.from({ length: 13 }, () => new Color(.5, .5, .5)), feeling = every(.4); let moodNow = null;
-let day = .12; const angle = () => { const t = wrapTo(day, 1); return t < .66 ? t / .66 * PI : PI + (t - .66) / .34 * PI; }, sunY = () => U.uSun.value.y;
+let day = .12; const sunY = () => U.uSun.value.y;
+/** Which way the sun stands at a time; how high it is, for how far round; and how much of a night that makes. */
+const angleAt = d => { const t = wrapTo(d, 1); return t < .66 ? t / .66 * PI : PI + (t - .66) / .34 * PI; }, angle = () => angleAt(day);
+const sunAt = (a, out) => out.set(cos(a), .9 * sin(a), .45).normalize(), nightBy = height => 1 - smooth(-.24, .02, height), sunNow = new Vector3(), nightAt = d => nightBy(sunAt(angleAt(d), sunNow).y);
 function readMood(now) { if (now) feeling.now(); if (!feeling()) return; const m = Gen.now.mood(me.x, me.z), first = !moodNow; m.pal.forEach((c, i) => { const p = pal[i], k = now || first ? 1 : .1; p.r = mix(p.r, c[0], k); p.g = mix(p.g, c[1], k); p.b = mix(p.b, c[2], k); }); if (!moodNow || moodNow.id !== m.id) { if (m.w > .6 || first || now) { moodNow = m; Snd.region(m.seed); } } else { moodNow.t = m.t; moodNow.m = m.m; } }
 const rgb = (r, g, b) => new Color(r, g, b), zen = rgb(), hor = rgb(), lit_ = rgb(), ca = rgb(), low = rgb(1, .4, .13), rose = rgb(.95, .42, .3); let shadeT = 0, lampDir = new Vector3(0, 1, 0);
 function light_() {
   let rate = 1 / 840; if (me.sit > .6) rate = 1 / 34; if (pulse && inHand() === SLOW) { rate = 1 / 13; if (random() < dt * 9) Snd.note(floor(day * 60) % 12, .04, 0, 3); }
-  day = passDay(rate); const a = angle(), S = U.uSun.value.set(cos(a), .9 * sin(a), .45).normalize(), y = S.y, up = smooth(-.12, .3, y), sun = smooth(-.035, .06, y), night = 1 - smooth(-.24, .02, y), dusk = smooth(-.24, -.02, y) * smooth(.34, .04, y); U.uNight.value = night; U.uDay.value = smooth(-.1, .12, y);
+  day = passDay(rate); const a = angle(), S = sunAt(a, U.uSun.value), y = S.y, up = smooth(-.12, .3, y), sun = smooth(-.035, .06, y), night = nightBy(y), dusk = smooth(-.24, -.02, y) * smooth(.34, .04, y); U.uNight.value = night; U.uDay.value = smooth(-.1, .12, y);
   zen.copy(pal[9]).multiplyScalar(.82 * up).add(ca.setRGB(.035, .06, .16).multiplyScalar(dusk * .9)).add(ca.setRGB(.0022, .0042, .0125).multiplyScalar(night)); hor.copy(pal[10]).multiplyScalar(.95 * up).lerp(ca.copy(rose).lerp(pal[10], .3).multiplyScalar(.62), dusk * .72 * (1 - night)).add(ca.setRGB(.009, .014, .03).multiplyScalar(night));
   const c = W.cover, grey = (zen.r + zen.g + zen.b) * .22 + (hor.r + hor.g + hor.b) * .17; zen.lerp(ca.setRGB(grey * .92, grey * .97, grey * 1.05), smooth(.45, .95, c) * .9); hor.lerp(ca.setRGB(grey, grey, grey * 1.02), smooth(.5, 1, c) * .75); const dark = 1 - .45 * W.rain; zen.multiplyScalar(dark); hor.multiplyScalar(dark);
   U.uSkyZ.value.copy(zen); U.uSkyH.value.copy(hor); lit_.copy(pal[11]).lerp(low, smooth(.32, -.02, y) * .92).multiplyScalar(sun * (1 - .5 * smooth(.3, .02, y)) * (1 - .93 * smooth(.62, 1, c))); U.uSunC.value.copy(lit_);

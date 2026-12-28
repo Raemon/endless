@@ -1,5 +1,5 @@
 //! The generator. Everything in the world comes from here as plain buffers; the page only draws it.
-pub mod crags; pub mod creatures; pub mod fauna; pub mod flora; pub mod grammar; pub mod grow; pub mod habit; pub mod haunt; pub mod horrors; pub mod house; pub mod kit; pub mod laws; pub mod mesh; pub mod mill; pub mod noise; pub mod outdoors; pub mod people; pub mod places; pub mod plan; pub mod puzzle; pub mod rocks; pub mod roof; pub mod room; pub mod shared; pub mod shoot; pub mod sites; pub mod spray; pub mod tex; pub mod tools; pub mod town; pub mod tricks; pub mod ways; pub mod words; pub mod world;
+pub mod crags; pub mod creatures; pub mod fauna; pub mod flora; pub mod grammar; pub mod grow; pub mod growths; pub mod habit; pub mod haunt; pub mod heads; pub mod horrors; pub mod house; pub mod kit; pub mod laws; pub mod mesh; pub mod mill; pub mod noise; pub mod outdoors; pub mod people; pub mod places; pub mod plan; pub mod puzzle; pub mod rocks; pub mod roof; pub mod room; pub mod shared; pub mod shoot; pub mod sites; pub mod spray; pub mod tex; pub mod tools; pub mod town; pub mod tricks; pub mod ways; pub mod words; pub mod world;
 use mesh::norm;
 use noise::*;
 use std::fmt::Write;
@@ -53,6 +53,9 @@ fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> {
 /// Between what heights there is any rock over a square of the map, in buffer 0; the first is the higher if there is none.
 #[no_mangle] pub extern "C" fn rocky(cx: i32, cz: i32, size: f64) { let s = st(); s.f[0] = s.crag(cx, cz, size).span.to_vec(); }
 
+/// The lattice of close, mostly dead trees deep in a haunted wood.
+const THICKET: u32 = 3; const THICKEST: f32 = 0.75;
+
 /// A square of ground, `size` metres across with `n` cells a side, hung with skirts to hide seams. `lod` 0 is the closest.
 /// Floats: 0 positions, 1 normals, 2 water as x y z depth flowx flowz, 3 plants as shared::PLANT, 4 for each vertex (lod 0 to 2) what `spot` would say, as shared::LIE; the water level is -999 in a salt pan.
 /// Bytes, 16 to a vertex: see world::Cover::bytes.
@@ -98,8 +101,8 @@ fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> {
     let wide = 17usize; let far: Vec<f32> = if lod == 0 { (0..wide * wide).map(|k| s.w.point(x0 + ((k / wide) as f64 - 2.) * 8., z0 + ((k % wide) as f64 - 2.) * 8., 12.).h).collect() } else { vec![] };
     let high = |x: f64, z: f64| { let (u, v) = ((x / 8. + 2.).clamp(0., wide as f64 - 1.01), (z / 8. + 2.).clamp(0., wide as f64 - 1.01)); let k = u as usize * wide + v as usize; let (u, v) = (u.fract() as f32, v.fract() as f32); mix(mix(far[k], far[k + 1], v), mix(far[k + wide], far[k + wide + 1], v), u) };
     let scree = |x: f64, z: f64, ny: f32| { let h = high(x, z); let (gx, gz) = (high(x + 3., z) - high(x - 3., z), high(x, z + 3.) - high(x, z - 3.)); let l = gx.hypot(gz); if l < 0.6 { return 0.; } let (ux, uz) = ((gx / l) as f64, (gz / l) as f64); let (a, b) = (high(x + ux * 7., z + uz * 7.), high(x + ux * 14., z + uz * 14.)); smooth(0.9, 1.5, (a - h) / 7.).max(0.7 * smooth(0.9, 1.5, (b - a) / 7.)) * smooth(0.72, 0.8, ny) };
-    for (gap, kind) in [(5.0f64, 0u32), (2.4, 1), (1.6, 2)] {
-        if keep == 0. || (kind > 0 && lod > 0) { continue; }
+    for (gap, kind) in [(5.0f64, 0u32), (2.4, 1), (1.6, 2), (3.4, THICKET)] {
+        if keep == 0. || (kind > 0 && kind != THICKET && lod > 0) || (kind == THICKET && s.w.haunt.is_none()) { continue; }
         let k = ((96. / gap) as i32) << lod; let gap = size / k as f64; let (i0, j0) = (cx.wrapping_mul(k), cz.wrapping_mul(k));
         for a in 0..k { for b in 0..k {
             let mut g = Rng::new(hash(s.w.seed ^ 5, i0.wrapping_add(a), j0.wrapping_add(b), 71 + kind));
@@ -107,6 +110,7 @@ fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> {
             let (x, z) = ((a as f64 + g.f() as f64) * gap, (b as f64 + g.f() as f64) * gap); let (wx, wz) = (x0 + x, z0 + z);
             let (y, ny) = ground(x, z); let pick = g.f(); let roll = g.f();
             let fallen = if kind == 2 { scree(x, z, ny) * smooth(-0.35, 0.3, noise(s.w.seed ^ 72, wx / 9., wz / 9.)) } else { 0. }; if kind == 2 && roll > 0.8 * fallen { continue; }
+            if kind == THICKET && !s.w.haunt.is_some_and(|h| roll < THICKEST * h.deep(wx, wz)) { continue; }
             let p = s.w.point(wx, wz, if lod > 0 { 40. } else { 6. });
             if p.edge < if kind == 0 { 3. } else { 0.5 } { continue; }
             let mut woods = s.w.woods(wx, wz, &p, ny); let mut t = g.f(); let mut r = &p.g.w[0].0; for (q, w) in &p.g.w { r = q; t -= w; if t <= 0. { break; } }
@@ -117,10 +121,12 @@ fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> {
                 let open = dread.map_or(open, |h| mix(open, 0.3, smooth(10., 60., h.depth(wx, wz)))); if roll > woods * 0.95 * smooth(-0.42, 0.22, open) { continue; }
                 let pick = pick * 0.5 + 0.5 * smooth(-0.6, 0.6, noise(s.w.seed ^ 69, wx / 58., wz / 58.)); slot = if pick < 0.53 { 0 } else if pick < 0.76 { 1 } else { 2 }; }
             else if kind == 2 { if above < 0.2 { continue; } slot = 5; }
+            else if kind == THICKET { if roll > THICKEST * woods { continue; } slot = ((pick * 3.) as usize).min(2); }
             else {
                 let bed = noise(s.w.seed ^ 63, wx / 26., wz / 26.);
                 let shrub = 0.05 * ff + 0.16 * woods * smooth(0.95, 0.5, woods) + if form == 9 { 0.3 * smooth(-0.2, 0.3, bed) } else { 0. } + if form == 7 { 0.5 * smooth(1.2, 0.1, above.abs()) } else { 0. } + if m < 0.28 { 0.05 } else { 0. };
                 let herb = 0.3 * ff * smooth(0.05, 0.42, bed) * (1. - woods * 0.8) + 0.02;
+                let deep = dread.map_or(0., |h| h.deep(wx, wz)); let (shrub, herb) = (shrub + 0.26 * deep, herb * (1. - 0.8 * deep));
                 let stone = 0.012 + 0.09 * smooth(0.93, 0.76, ny) + 0.05 * smooth(9., 0., p.bank) + if form == 9 || form == 8 { 0.02 } else { 0. };
                 if roll < stone { slot = 5; } else if roll < stone + shrub { slot = 3; } else if roll < stone + shrub + herb { slot = 4; } else { continue; }
                 if slot != 5 && (ny < 0.8 || (above < 0.35 && !(form == 7 && slot == 3 && above > -0.7)) || p.temp < 0.16) { continue; }
@@ -132,6 +138,7 @@ fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> {
             let mut sc = match slot { 0..=2 => mix(0.42, 1.24, age.sqrt()) * g.r(0.84, 1.12) * mix(0.6, 1., smooth(0.14, 0.3, p.temp)) * big, 3 => g.r(0.7, 1.35), 4 => g.r(0.7, 1.3), _ if kind == 2 => { let q = g.f(); 0.09 + 0.3 * q * q + 2.1 * q.powi(14) } // mostly small, seldom a boulder
                 _ => { let q = g.f(); 0.18 + 0.5 * q + 2.4 * q.powi(9) } };
             if let (Some(h), 0..=3) = (&dread, slot) { sc *= h.ripe(wx, wz); }
+            let age = if kind == THICKET { sc *= g.r(0.5, 0.85); if g.yes(0.93) { flora::DEAD_AGE } else { age } } else { age };
             let mut lift = 0.; if slot == 5 { lift = -0.22 * sc; if feature == 2 && sc > 0.55 && g.yes(0.6) { sc *= 1.8; lift = g.r(2., 16.); } } // hanging stones
             s.f[3].extend_from_slice(&[x as f32, y + lift, z as f32, g.r(0., 6.283), sc, slot as f32, cell.0 as f32, cell.1 as f32, age, wind]);
         } }
@@ -187,12 +194,18 @@ fn lattice(w: &mut World, x0: f64, z0: f64, step: f64, n: usize) -> Vec<Point> {
 #[no_mangle] pub extern "C" fn gift(id: usize, form: u32, i: i32, j: i32) { let s = st(); let h = tools::people(&mut s.w, i, j); let mut m = mesh::Mesh::new(); if id < tools::TOOLS.len() { tools::tool(&mut m, id, &h, form); } else { tools::parcel(&mut m, &h, form); } s.f[0] = m.v; }
 /// Where one starts in a haunted world, and its wood, as text.
 #[no_mangle] pub extern "C" fn coast() { let s = st(); haunt::flood(&mut s.w); s.txt = haunt::json(&haunt::find(&mut s.w)); }
+/// Gives the land the sea a haunted world has.
+#[no_mangle] pub extern "C" fn flood() { haunt::flood(&mut st().w); }
+/// Where trees of the haunted wood can stand, as haunt::crowns says, in bytes.
+#[no_mangle] pub extern "C" fn crowns() { let s = st(); if let Some(h) = s.w.haunt { s.b = haunt::crowns(&mut s.w, h); } }
 /// From now on the haunted wood is this one, and reaches so far.
 #[no_mangle] pub extern "C" fn haunted(x: f64, z: f64, r: f32, phase: f32, i: i32, j: i32) { let w = &mut st().w; haunt::flood(w); w.haunt = Some(haunt::Haunt { x, z, r, phase, home: (i, j) }); }
 /// One of what walks there: its shape in buffer 0, bone after bone, and its bones and manners in the text. The number alone says what it is.
 #[no_mangle] pub extern "C" fn horror(seed: u32) { let s = st(); let h = horrors::build(seed); s.f[0] = h.mesh.v; s.txt = h.json; }
 /// Something that has grown in the corrupted ground, about a metre high.
-#[no_mangle] pub extern "C" fn growth(kind: usize, seed: u32) { st().f[0] = horrors::growth(kind, seed).v; }
+#[no_mangle] pub extern "C" fn growth(kind: usize, seed: u32) { st().f[0] = growths::growth(kind, seed).v; }
+/// The fire one starts by: its pit in buffer 0, its flame in buffer 1.
+#[no_mangle] pub extern "C" fn hearth() { let s = st(); let (pit, flame) = growths::hearth(); s.f[0] = pit.v; s.f[1] = flame.v; }
 /// Somebody who lives round a cell.
 #[no_mangle] pub extern "C" fn person(i: i32, j: i32, seed: u32) { let s = st(); let h = tools::people(&mut s.w, i, j); s.f[0] = creatures::person(&h, seed).v; }
 
