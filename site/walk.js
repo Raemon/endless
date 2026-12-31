@@ -16,6 +16,7 @@ function stride() {
   let fx = (key.KeyD || key.ArrowRight ? 1 : 0) - (key.KeyA || key.ArrowLeft ? 1 : 0) + stick.x, fz = (key.KeyW || key.ArrowUp ? 1 : 0) - (key.KeyS || key.ArrowDown ? 1 : 0) - stick.y; const l = hypot(fx, fz); if (l > 1) { fx /= l; fz /= l; } if (l > .15 || press.jump || limb.mode === 'hang') me.sit = 0;
   const run = !!(key.ShiftLeft || key.ShiftRight) || hypot(stick.x, stick.y) > .93, crouch = !!(key.KeyC || key.ControlLeft || key.ControlRight || key.crouch);
   Climb.TUNE.runSpeed = has(GREAVES) ? 15 : 6.2; const glide = has(FEATHER) && !limb.onGround && limb.mode === 'loco' && key.Space && limb.vel.y < 0; if (glide) { limb.vel.y = max(limb.vel.y, -2.3); const k = 1 - exp(-dt * 1.4); limb.vel.x = mix(limb.vel.x, -sin(me.yaw) * 13, k); limb.vel.z = mix(limb.vel.z, -cos(me.yaw) * 13, k); }
+  if (isUnderground() && !Rocks.isFirm(me.x, me.y + .1, me.z)) return;
   body.advance({ forward: fz, right: fx, run, jump: !!key.Space, crouch, pressed: { ...press, hands: [...press.hands] } }, dt, cam.aspect); press.jump = press.crouch = press.letGo = false; press.hands = [false, false];
   const p = limb.pos; if (limb.mode === 'loco' && !limb.crouched) bumped(p, .3, offTrunk);
   if (limb.onGround || limb.mode === 'swim') Object.assign(safe, { x: p.x, y: p.y, z: p.z });

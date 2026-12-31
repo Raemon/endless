@@ -1,6 +1,6 @@
 """Measures how long the main thread is kept busy, frame by frame, in real time: through a town, across country, and arriving somewhere new.
 
-  python3 frames.py [seed] [part ...] [--json file] [--profile] [--laws .r80.c90]        parts: town country travel (all, unless named)
+  python3 frames.py [seed] [part ...] [--json file] [--profile] [--laws .r80.c90]        parts: town country travel (these, unless named); and in a world to climb, with --laws .u1: mountain cave
 
 Pictures are not painted: every WebGL draw is counted and dropped, because painting them here in software would swamp the rest. So this says
 nothing about the graphics card, but everything the page itself does is timed, uploads and shader compiles included as far as they hold it up.
@@ -70,5 +70,11 @@ if 'country' in parts:
     measure('country',50,"walk.bag.items=[2];const m=walk.me,each=bench.along([[m.x+2000,m.z+900]]);H.key('KeyW',1);H.key('ShiftLeft',1)")
 if 'travel' in parts:
     settle(); measure('travel',12,"const m=walk.me;let went=false;const each=n=>{if(n===30&&!went){went=true;walk.travel(m.x+4100,m.z-3300)}}")
+if 'mountain' in parts: # up from the shore toward the summit at a run, past whatever is in the way
+    settle(); measure('mountain',40,"const m=walk.me,s=.55,each=bench.along([[m.x*(1-s),m.z*(1-s)]]);H.key('KeyW',1);H.key('ShiftLeft',1)")
+if 'cave' in parts: # through every room of the nearest cave, a room every second or so, which is faster than anybody goes
+    t.run("const m=walk.me;window.cave=(await Gen.ask('caves',m.x-600,m.z-600,1200)).filter(c=>c.rooms.length>4)[0];await walk.travel(cave.x,cave.z)"); settle()
+    measure('cave',20,"let at=-1;window.dropped=0;const each=(n,s)=>{const k=Math.min(cave.rooms.length-1,Math.floor(s/1.4)),[x,y,z]=cave.rooms[k];if(k!==at){at=k;walk.place(x,y+.15,z)}else if(walk.me.y<y-9){window.dropped++;walk.place(x,y+.15,z)}walk.me.yaw=n*.03}")
+    print('    fell through the floor %d times'%t.ev('dropped')); assert t.ev('dropped')==0
 if out: json.dump(res,open(out,'w'),indent=1)
 t.end()

@@ -38,6 +38,7 @@ const Gen = (() => {
       fauna: (i, j, role, kin) => (g.fauna(i, j, role, kin), { json: JSON.parse(text()), parts: four(5).map(p => shape.creased(p, .3)) }),
       gift: (id, form, i, j) => (g.gift(id, form, i, j), { mesh: shape.creased(floats(0)) }),
       mountain: () => { g.mountain(); return JSON.parse(text()); },
+      caves: (x0, z0, size) => (g.caves(x0, z0, size), JSON.parse(text())),
       coast: () => { g.coast(); return JSON.parse(text()); },
       haunted: (x, z, r, phase, i, j) => (g.haunted(x, z, r, phase, i, j), {}),
       horror: seed => { g.horror(seed); const json = JSON.parse(text()), mesh = floats(0); let o = 0; return { json, parts: json.bones.map(b => shape.creased(mesh.subarray(o * VERTEX.n, (o += b.n) * VERTEX.n), .3)) }; },

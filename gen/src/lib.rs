@@ -223,6 +223,11 @@ fn hole(s: &mut State, x0: f64, z0: f64, size: f64) {
 #[no_mangle] pub extern "C" fn gift(id: usize, form: u32, i: i32, j: i32) { let s = st(); let h = tools::people(&mut s.w, i, j); let mut m = mesh::Mesh::new(); if id < tools::TOOLS.len() { tools::tool(&mut m, id, &h, form); } else { tools::parcel(&mut m, &h, form); } s.f[0] = m.v; }
 /// Makes it a world to climb. In the text, where its trail begins, and its sections.
 #[no_mangle] pub extern "C" fn mountain() { let s = st(); s.w.raise_mountain(); s.txt = s.w.mountain.as_ref().unwrap().json(); }
+/// The caves and clefts under a square of the map, as text: where each is entered, and the middle of the floor of each of its rooms.
+#[no_mangle] pub extern "C" fn caves(x0: f64, z0: f64, size: f64) {
+    let s = st(); let all: Vec<String> = s.w.caves_near(x0, z0, size).iter().map(|c| { let rooms: Vec<String> = c.plan().iter().map(|(p, _)| format!("[{},{},{}]", c.x + p[0] as f64, p[1], c.z + p[2] as f64)).collect(); format!("{{\"x\":{},\"z\":{},\"asks\":\"{}\",\"rooms\":[{}]}}", c.x, c.z, c.deeds.join(" "), rooms.join(",")) }).collect();
+    s.txt = format!("[{}]", all.join(","));
+}
 /// Where one starts in a haunted world, and its wood, as text.
 #[no_mangle] pub extern "C" fn coast() { let s = st(); haunt::flood(&mut s.w); s.txt = haunt::json(&haunt::find(&mut s.w)); }
 /// Gives the land the sea a haunted world has.

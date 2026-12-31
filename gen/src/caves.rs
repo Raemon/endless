@@ -46,7 +46,7 @@ impl Door {
     }
 }
 
-pub struct Cave { /** where it is entered */ pub x: f64, pub z: f64, /** into the hill */ way: [f32; 2], rooms: Vec<Room>, /** its rooms in the world's directions, about the entrance; heights are the world's */ pub hollows: Vec<Stone>, /** where daylight comes in */ pub mouths: Vec<V3>, /** the open ground it comes out on */ pub out: V3, pub deeds: Vec<&'static str>, /** cut by people, and square */ pub is_ruin: bool }
+pub struct Cave { /** where it is entered */ pub x: f64, pub z: f64, /** into the hill */ way: [f32; 2], rooms: Vec<Room>, /** its rooms in the world's directions, about the entrance; heights are the world's */ pub hollows: Vec<Stone>, /** and what stands there */ pub solids: Vec<Stone>, /** where daylight comes in */ pub mouths: Vec<V3>, /** the open ground it comes out on */ pub out: V3, pub deeds: Vec<&'static str>, /** cut by people, and square */ pub is_ruin: bool }
 
 /// The lie of the hill about an entrance.
 struct Hill<'a> { w: &'a mut World, x: f64, z: f64, way: [f32; 2] }
@@ -55,7 +55,7 @@ impl Hill<'_> {
     fn high(&mut self, u: f32, v: f32) -> f32 { let (x, z) = self.spot(u, v); self.w.point(x, z, 3.2).h }
 }
 
-/// What is hollow in a square of the map: a cave, if it has a cliff that will do, and some clefts.
+/// What is dug or built on a square of the map: a cave, if it has a cliff that will do, and some clefts and ruins.
 pub fn dig(w: &mut World, i: i32, j: i32) -> Vec<Cave> {
     let mut g = Rng::new(hash(w.seed, i, j, 740)); let mut all: Vec<Cave> = vec![];
     let spot = |g: &mut Rng| ((i as f64 + g.r(0.1, 0.9) as f64) * APART, (j as f64 + g.r(0.1, 0.9) as f64) * APART);
@@ -69,7 +69,7 @@ pub fn dig(w: &mut World, i: i32, j: i32) -> Vec<Cave> {
     for _ in 0..12 {
         let (x, z) = spot(&mut g);
         if all.len() > 4 || all.iter().any(|c| (c.x - x).hypot(c.z - z) < FAR + 50.) { continue; }
-        all.extend(cleave(w, &mut g, x, z));
+        all.extend(if g.yes(0.25) { ruin(w, &mut g, x, z) } else { cleave(w, &mut g, x, z) });
     }
     all
 }
@@ -288,11 +288,48 @@ fn cleave(w: &mut World, g: &mut Rng, x: f64, z: f64) -> Option<Cave> {
     Some(finished(&hill, g.u(), false, rooms, mouths, vec!["cleft"]))
 }
 
+/// What is left of a temple on a slope: a wall long and smooth enough to run along, a row of pillars that rises beside it, near enough to each other to be jumped up, some still with a lintel across,
+/// one of those come down so low that one has to crawl, and drums of columns lying about. Walls and pillars go some way into the ground, which has shifted since.
+fn ruin(w: &mut World, g: &mut Rng, x: f64, z: f64) -> Option<Cave> {
+    let h = w.point(x, z, 3.2).h;
+    let [a, b] = [w.point(x + 12., z, 3.2).h - h, w.point(x, z + 12., 3.2).h - h].map(|v| v / 12.);
+    if a.hypot(b) > 0.42 || is_kept(w, x, z) { return None; }
+    let turn = b.atan2(a); let mut hill = Hill { w, x, z, way: [turn.cos(), turn.sin()] };
+    let [c, s] = hill.way; let turned = |[u, y, v]: V3| [c * u - s * v, y, s * u + c * v];
+    let mut solids = vec![];
+    let mut block = |hill: &mut Hill, g: &mut Rng, [u, v]: [f32; 2], [wide, long]: [f32; 2], [from, to]: [f32; 2], askew: f32, smooth: bool| {
+        let y = hill.high(u, v); let mid = [u, y + (from + to) / 2., v]; let half = [wide / 2., (to - from) / 2., long / 2.];
+        let mut faces: Vec<(V3, f32)> = vec![];
+        for q in 0..3 { for e in [-1f32, 1.] { let mut n = [0f32; 3]; n[q] = e; for (k, n) in n.iter_mut().enumerate() { if k != q { *n = g.r(-askew, askew); } } let n = norm(n); let mut at = mid; at[q] += e * half[q]; faces.push((turned(n), dot(n, at))); } }
+        for _ in 0..2 { if g.yes(0.6) { // a corner gone from the top
+            let e = [if g.yes(0.5) { 1. } else { -1. }, 1., if g.yes(0.5) { 1. } else { -1. }]; let n = norm([e[0] * g.r(0.2, 1.), g.r(0.5, 1.), e[2] * g.r(0.2, 1.)]);
+            let at: V3 = std::array::from_fn(|q| mid[q] + e[q] * half[q] - n[q] * g.r(0.15, 0.7)); faces.push((turned(n), dot(n, at)));
+        } }
+        solids.extend(Stone::built(turned(mid), &faces, smooth));
+    };
+    let (long, tall) = (g.r(9., 13.), g.r(3.8, 5.6));
+    block(&mut hill, g, [0., 0.], [1.2, long], [-3., tall], 0.02, true);
+    if g.yes(0.6) { let (more, low) = (g.r(5., 8.), tall * g.r(0.4, 0.8)); block(&mut hill, g, [0., long / 2. + 2.4 + more / 2.], [1.2, more], [-3., low], 0.03, true); }
+    let (n, aside) = (4 + g.n(3), -g.r(3.6, 4.6)); let mut v = -long / 2. - g.r(0., 2.);
+    let mut before: Option<f32> = None;
+    for k in 0..n {
+        let wide = g.r(1.2, 1.7); let up = mix(1.2, tall, k as f32 / (n - 1) as f32) + g.r(-0.15, 0.15);
+        block(&mut hill, g, [aside, v], [wide, wide], [-3., up], 0.03, false);
+        if let Some(from) = before.filter(|_| k > 2 && g.yes(0.5)) { block(&mut hill, g, [aside, (from + v) / 2.], [1.1, v - from + 1.], [up - 0.05, up + 0.6], 0.03, false); }
+        before = Some(v); v += wide + g.r(1.9, 2.6);
+    }
+    // the gate, whose lintel has slipped
+    let gate = v + 2.; for u in [-1.6f32, 1.6] { block(&mut hill, g, [aside + 2. + u, gate], [1., 3.2], [-3., 1.45], 0.02, false); }
+    block(&mut hill, g, [aside + 2., gate], [4.6, 3.4], [1.4, 2.5], 0.03, false);
+    for _ in 0..4 + g.n(4) { let at = [g.r(-9., 5.), g.r(-long, long)]; let size = g.r(0.8, 1.5); let across = size * g.r(1., 1.8); block(&mut hill, g, at, [size, across], [-0.4, size * 0.7], 0.3, false); }
+    let mut all = finished(&hill, 0, true, vec![], vec![[0., h, 0.]], vec!["ruin"]); all.solids = solids; Some(all)
+}
+
 fn finished(hill: &Hill, seed: u32, is_ruin: bool, rooms: Vec<Room>, mouths: Vec<V3>, deeds: Vec<&'static str>) -> Cave {
     let [c, s] = hill.way; let turned = |[u, y, v]: V3| [c * u - s * v, y, s * u + c * v];
     let hollows = rooms.iter().enumerate().flat_map(|(k, r)| { let g = &mut Rng::new(hash(seed, k as i32, 0, 741)); if is_ruin { wrought(r, &turned, g) } else { worn(r, &turned, g) } }).collect();
     let mouths: Vec<V3> = mouths.into_iter().map(turned).collect();
-    Cave { x: hill.x, z: hill.z, way: hill.way, rooms, hollows, out: *mouths.last().unwrap(), mouths, deeds, is_ruin }
+    Cave { x: hill.x, z: hill.z, way: hill.way, rooms, hollows, solids: vec![], out: *mouths.last().unwrap(), mouths, deeds, is_ruin }
 }
 
 impl Cave {
