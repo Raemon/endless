@@ -229,9 +229,9 @@ async function joinOthers() {
   if (!f || travelling) return;
   setOut();
   fadeToSky();
-  const { x, z } = ascent ? footNear(f) : { x: f.x + 1.5, z: f.z + 1.5 };
+  const { x, z } = ascent ? groundNear(f) : { x: f.x + 1.5, z: f.z + 1.5 };
   await travel(x, z, true);
-  if (!ascent) restAt(me.x, me.z);
+  restAt(me.x, me.z);
 }
 
 async function invite(button) {

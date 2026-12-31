@@ -32,8 +32,9 @@ float sunlight(){ vec3 a=vDirectionalShadowCoord[0].xyz; if(inside(a)>0.) return
 float sunlight(){ return 1.; }
 #endif
 /* sun, sky and bounce; thin things let light through; wet things shine */
-vec3 lit(vec3 alb,vec3 n,float ao,float thin,float gloss){ vec3 v=normalize(cameraPosition-vW); float s=sunlight()*(1.-clouds(vW.xz+uLamp.xz/max(uLamp.y,.2)*500.)*.8*(1.-uNight)); float nl=dot(n,uLamp); if(thin>0.) nl=nl>-.4?(nl+.4)/1.4:nl;
-  vec3 sun=uLit*s; vec3 amb=mix(uAmbD,uAmbU,n.y*.5+.5)+uFlash*vec3(.8,.9,1.2)*max(n.y*.5+.5,0.); vec3 c=alb*(sun*max(nl,0.)+amb*ao);
+float inCave=0.; /* how far from daylight, in a cave: no sun comes there, and eyes make out what is close */
+vec3 lit(vec3 alb,vec3 n,float ao,float thin,float gloss){ vec3 v=normalize(cameraPosition-vW); float s=sunlight()*(1.-inCave)*(1.-clouds(vW.xz+uLamp.xz/max(uLamp.y,.2)*500.)*.8*(1.-uNight)); float nl=dot(n,uLamp); if(thin>0.) nl=nl>-.4?(nl+.4)/1.4:nl;
+  vec3 sun=uLit*s; vec3 amb=mix(uAmbD,uAmbU,n.y*.5+.5)+uFlash*vec3(.8,.9,1.2)*max(n.y*.5+.5,0.); vec3 c=alb*(sun*max(nl,0.)+amb*ao); if(inCave>0.) c+=alb*inCave*vec3(.42,.39,.34)*(.12+.88*max(dot(n,v),0.))*(.05+.95*exp(-distance(cameraPosition,vW)*.19));
   if(thin>0.) c+=alb*sun*thin*(max(-nl,0.)*.55+.18+1.3*pow(max(dot(-v,uLamp),0.),5.));
   if(gloss>.01){ vec3 h=normalize(v+uLamp); float nv=max(dot(v,n),.02),nh=max(dot(n,h),0.),a=mix(.55,.05,gloss),d=nh*nh*(a-1.)+1.; float f=.04+.6*pow(1.-nv,5.); float sp=a/(3.14*d*d)*.25/max(mix(nv,1.,.4)*mix(max(nl,.02),1.,.4),.05); c+=sun*max(nl,0.)*min(sp,24.)*(.04+.5*pow(1.-max(dot(v,h),0.),5.))*3.*sqrt(gloss)+gloss*haze(reflect(-v,n))*f*.8*ao; }
   /* lamps and fires close by */
@@ -96,7 +97,7 @@ M.rock = matter('rock', {
       float stay=s.x>1.5||s.y>.85?sheer:s.x<.5&&s.y<.35?.62:.32+.4*sheer; if(unit(id,2u)<stay) break; float t=l*(.32+.36*unit(id,3u)); bool past=(across?p.x-r.x:p.y-r.y)>t; if(across){ if(past){ r.x+=t; r.z-=t; } else r.z=t; } else { if(past){ r.y+=t; r.w-=t; } else r.w=t; } id=stir(id,past?5u:4u); } return r; }`,
   surf: /* glsl */`{ float grain=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))); if(vBorn.x>=0.&&vBorn.x/.9<grain||vBorn.y>=0.&&vBorn.y/.9>=grain) discard;
     vec3 N=normalize(vN); float here=1.-vBorn.z; vec3 P=vec3(vW.x+mod(uOrg.x,3072.),vW.y,vW.z+mod(uOrg.y,3072.)); float D=distance(vW,cameraPosition),near=smoothstep(70.,12.,D); vec3 b=vec3(0.),b1=vec3(0.),b2=vec3(0.); vec4 r1,r2,g1=tx(0.,P.xz/3.); stone(8.,P,N,1./6.,b1,r1); stone(2.,P,N,1./24.,b2,r2);
-    float top=smoothstep(.45,.75,N.y),under=smoothstep(-.1,-.5,N.y); alb=vR.rgb*(vM.w*1.992)*mix(1.,.55+r1.a*.95,near*.8+.1)*(.76+r2.a*.5); b=b1*.6*near+b2*.35*smoothstep(400.,60.,D); ao=vM.y*mix(1.,.75+.4*r1.b,near); gloss=.06;
+    float top=smoothstep(.45,.75,N.y),under=smoothstep(-.1,-.5,N.y); alb=vR.rgb*(vM.w*1.992)*mix(1.,.55+r1.a*.95,near*.8+.1)*(.76+r2.a*.5); b=b1*.6*near+b2*.35*smoothstep(400.,60.,D); ao=vM.y*mix(1.,.75+.4*r1.b,near); inCave=1.-smoothstep(.08,.33,vM.y); gloss=.06;
     if(D<16.){ vec3 b3=vec3(0.); vec4 r3; stone(8.,P+5.,N,1./1.4,b3,r3); float c=smoothstep(16.,5.,D); alb*=mix(1.,.62+r3.a*.76,c*.7); b+=b3*.55*c; }
     /* The stones a face is built of, painted: the same ones, where they will stand when someone is close enough for them to be made. Cracks between them, each of its own shade, lit from above as if it stood out. */
     vec3 lean=vec3(0.); if(vS!=0u){ uint id; vec4 r=piece(vP,id); vec2 q=vP-r.xy+(vec2(r1.b,r2.b)-.5)*.045*near*smoothstep(0.,.1,min(vP.x,vP.y)),w=fwidth(vP),m=min(q,r.zw-q); float px=max(w.x,w.y); bool bare=r.z>1.5||r.w>.85; float own=bare?1.:.86+.28*unit(id,9u),out_=bare?0.:unit(id,6u)<.07?-1.:unit(id,7u)<.4?.3:unit(id,7u)<.7?.6:1.;

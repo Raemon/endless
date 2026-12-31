@@ -9,7 +9,7 @@ type Kept = RigBox & { st: number; slant: number; crimp?: boolean; isGone?: bool
 type Cells = Pick<Map<number, RigBox[]>, "get">;
 type Hash = { grid: Cells; _insert(b: RigBox): void; _unindex(b: RigBox): void };
 /** What a box is, as the generator numbers them. */
-const HOW = { HANDS_AND_FEET: 2, SMOOTH: 3, ROCK: 4, CRIMP: 5, FACE: 6 };
+const HOW = { HANDS_AND_FEET: 2, SMOOTH: 3, ROCK: 4, CRIMP: 5, FACE: 6, PIERCED: 7 };
 /** How far a stone's face is turned from the side its edge is held from, in radians: crags.rs counts it in twentieths, 32 for none. */
 const slantOf = (how: number) => (how < 128 ? 0 : (Math.floor(how / 128) - 32) / 20);
 export const slantOn = ({ L }: RigHold): number => (L as RigLedge & { box: Kept }).box.slant;
@@ -19,6 +19,13 @@ export const isCrimp = ({ L }: RigHold): boolean => !!(L as RigLedge & { box: Ke
 export const isGone = ({ L }: RigHold): boolean => !!(L as RigLedge & { box: Kept }).box.isGone;
 /** Where boxes came or went, and which state of the world that made. */
 type Change = { state: number; x0: number; z0: number; x1: number; z1: number };
+
+/** A square of the map, `PIERCE` metres wide, where the hill is not solid all the way down. */
+type Pierced = RigBox & { square: string };
+const PIERCE = 0.5;
+const squareAt = (x: number, z: number) => `${Math.floor(x / PIERCE + 0.25)},${Math.floor(z / PIERCE + 0.25)}`;
+/** Lower than anything: what the ground is where only boxes say what is solid. */
+const BOTTOMLESS = -950;
 
 type FaceBox = RigBox & { face: RunFace };
 /** While they run along a face, rock that stands out of it by less than this is no bar. */
@@ -51,14 +58,25 @@ export class Ground extends PA.World {
 
   readonly faces = new Faces();
 
-  constructor(readonly floor: Floor) {
+  /** How many cubes of rock say of each square that it is pierced. */
+  private readonly pierced = new Map<string, number>();
+
+  constructor(private readonly hills: Floor) {
     super();
     this.killY = -900;
   }
 
+  readonly floor: Floor = (x, z, y) => (this.pierced.size && this.pierced.has(squareAt(x, z)) ? BOTTOMLESS : this.hills(x, z, y));
+
+  private pierce(square: string, by: 1 | -1) {
+    const count = (this.pierced.get(square) ?? 0) + by;
+    if (count > 0) this.pierced.set(square, count);
+    else this.pierced.delete(square);
+  }
+
   /** Adds boxes given as [x0, y0, z0, x1, y1, z1, how solid] (1 all through, 2 to hands and feet, 3 with no holds,
    * 4 the body of rock: no holds either, and never in the way of a hand's room on what is set into it;
-   * 5 a top with room for fingertips only; or 6, which is no box but a face to run along, from (x0, z0) to (x1, z1), open to the right;
+   * 5 a top with room for fingertips only; or 6, which is no box but a face to run along, from (x0, z0) to (x1, z1), open to the right; or 7, a square where the ground is not the hill's but only what other boxes say;
    * plus 8 for each side that has a top edge to hold, 8 +x, 16 -x, 32 +z, 64 -z, or nothing if any may; and
    * over that, times 128, how far the stone's face is turned from that side, as `slantOf` reads it). */
   addBoxes(all: Float64Array): RigBox[] {
@@ -68,6 +86,13 @@ export class Ground extends PA.World {
       if (how === HOW.FACE) {
         const [x0, y0, z0, x1, y1, z1] = all.subarray(i, i + 6);
         boxes.push({ ...HILL, x0, y0, z0, x1, y1, z1, kind: ROCK, face: this.faces.add(x0, y0, z0, x1, y1, z1) } as FaceBox);
+        continue;
+      }
+      if (how === HOW.PIERCED) {
+        const [x0, y0, z0, x1, y1, z1] = all.subarray(i, i + 6);
+        const square = squareAt((x0 + x1) / 2, (z0 + z1) / 2);
+        this.pierce(square, 1);
+        boxes.push({ ...HILL, x0, y0, z0, x1, y1, z1, kind: ROCK, square } as Pierced);
         continue;
       }
       const box = {
@@ -109,6 +134,10 @@ export class Ground extends PA.World {
     const cells = hash.grid as Map<number, RigBox[]>;
     // The rig leaves an emptied cell in its map, and someone who walks for an hour empties a great many.
     for (const box of boxes) {
+      if ("square" in box) {
+        this.pierce((box as Pierced).square, -1);
+        continue;
+      }
       if ("face" in box) {
         this.faces.take((box as FaceBox).face);
         continue;

@@ -30,8 +30,10 @@ function stride() {
 function jets() {
   for (const s of sites.values()) if (s.jets) s.jets.forEach((j, i) => { const v = s.vents[i], c = (time + i * 2.7) % v[3], up = c < 1.3 ? sin(c / 1.3 * PI) : 0, h = up * v[2] * .75; j.tick(max(.1, h), 2.2, up * .8, 1.1); const d = hypot(s.x + v[0] - me.x, s.z + v[1] - me.z); if (c < dt * 1.5 && d < 90) Snd.puff(500, .3 * (1 - d / 90), 1.3, .5, 1800); if (c < .5 && d < 1.3 && me.y < s.y + 1.5) { limb.vel.y = v[2]; limb.onGround = limb.jumping = false; me.sit = 0; } });
 }
+/** In a cave. */
+const isUnderground = () => me.y < groundH(me.x, me.z) - 1.5;
 const onRock = () => me.y > groundH(me.x, me.z) + .05;
-function footfall(run) { const h = W.here; Snd.step(me.wade || me.water, run ? 1 : 0, onRock() || h && h.slope > .7 ? 'rock' : W.frost > .5 || (h && h.temp < .12) ? 'snow' : pal[4].r > .4 && moodNow.m < .2 ? 'sand' : 'grass'); }
+function footfall(run) { const h = W.here; Snd.step(me.wade || me.water, run ? 1 : 0, onRock() || isUnderground() || h && h.slope > .7 ? 'rock' : W.frost > .5 || (h && h.temp < .12) ? 'snow' : pal[4].r > .4 && moodNow.m < .2 ? 'sand' : 'grass'); }
 function heard(e) {
   const t = e.type; if (t === 'step') footfall(e.speed > 4); else if (t === 'grab') { Snd.puff(e.cls === 2 ? 420 : 900, .17, .07, 2.5); } else if (t === 'release' && !e.quiet) Snd.puff(1500, .05, .05, 4); else if (t === 'land' && e.v > 5) { Snd.puff(140, min(.4, e.v * .02), .25); quake = max(quake, e.hard ? .5 : 0); }
   else if (t === 'mantle') Snd.puff(500, .13, .22, 1.5); else if (t === 'slip') Snd.puff(1100, .16, .3, 1); else if (t === 'exhaust') Snd.puff(260, .2, .3, 1); else if (t === 'lastHand') Snd.puff(1700, .09, .04, 4); else if (t === 'splash') Snd.puff(500, .4, .7, .5); else if (t === 'stroke') Snd.puff(700, .12, .3, 1); else if (t === 'kick' || t === 'wallJump' || t === 'wallrunStart') Snd.puff(300, .16, .1, 2);
@@ -40,7 +42,7 @@ function heard(e) {
 /* ---- The end of a long fall ---- */
 async function fallen() {
   dying = 1; Snd.puff(90, .6, .5, .7); quake = 1; await until(.5); fade(true, '#0a0807', 1.6); await until(1.9);
-  job = null; aiming.now(); if (ascent?.upTo >= 0) reachSection(ascent.upTo); if (!live) day = wood ? nextDawn(day) : day + .22; await travel(rest.x, rest.z, true); dying = 0; pips();
+  job = null; aiming.now(); if (!live) day = wood ? nextDawn(day) : day + .22; await travel(rest.x, rest.z, true); dying = 0; pips();
 }
 
 /** Where a free hand would take hold: a thin strip folded over the very edge, as it is drawn. And how long the hands have left. */
