@@ -46,7 +46,7 @@ impl Door {
     }
 }
 
-pub struct Cave { /** where it is entered */ pub x: f64, pub z: f64, /** into the hill */ way: [f32; 2], rooms: Vec<Room>, /** its rooms in the world's directions, about the entrance; heights are the world's */ pub hollows: Vec<Stone>, /** and what stands there */ pub solids: Vec<Stone>, /** where daylight comes in */ pub mouths: Vec<V3>, /** the open ground it comes out on */ pub out: V3, pub deeds: Vec<&'static str>, /** cut by people, and square */ pub is_ruin: bool }
+pub struct Cave { /** where it is entered */ pub x: f64, pub z: f64, /** into the hill */ pub way: [f32; 2], rooms: Vec<Room>, /** its rooms in the world's directions, about the entrance; heights are the world's */ pub hollows: Vec<Stone>, /** and what stands there */ pub solids: Vec<Stone>, /** where daylight comes in */ pub mouths: Vec<V3>, /** the open ground it comes out on */ pub out: V3, pub deeds: Vec<&'static str>, /** cut by people, and square */ pub is_ruin: bool }
 
 /// The lie of the hill about an entrance.
 struct Hill<'a> { w: &'a mut World, x: f64, z: f64, way: [f32; 2] }
@@ -179,7 +179,7 @@ impl<'a, 'b> Dig<'a, 'b> {
 
     /// A long room with a pit across it: too wide to jump, but with a smooth wall beside it; or else to be jumped.
     fn gallery(&mut self, run: bool) -> Option<()> {
-        let (before, gap, after) = (self.g.r(4.6, 5.6), if run { self.g.r(5.6, 7.) } else { self.g.r(2.6, 3.1) }, self.g.r(2.6, 3.4));
+        let (before, gap, after) = (self.g.r(4.6, 5.6), if run { self.g.r(5., 6.2) } else { self.g.r(2.6, 3.1) }, self.g.r(2.6, 3.4));
         let wide = self.g.r(2.7, 3.4);
         let mut r = self.door.room([-INTO, before + gap + after], wide, [0., self.g.r(4.2, 5.4)]);
         let across = 2 - self.axis(); let side = self.g.n(2);

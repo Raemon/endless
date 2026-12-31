@@ -2,7 +2,7 @@
 // at the furthest they come up out of the hill as one walks (`SINK`); where narrow cubes take the place of a wide one, one dissolves into the other; and the narrowest cubes have only the small stones that faces are
 // built of, each drawn over the wider one as soon as it has come, and those grow out by `ROCKV` in look.js, well within the cubes that have them. The boxes for hands and feet are asked for apart, and only close by.
 const Rocks = (() => {
-  const SIDE = l => 16 * 4 ** l, TOP = 2, FAR = 420, SPLIT = [0, 34, 115], FADE = .9, NEVER = 1e6, CLOSE = 60, NONE = []; // how near a cube of each level is cut in sixty-four; how long one takes to dissolve into the other; and how near a cube does not wait for the rest
+  const SIDE = l => 16 * 4 ** l, TOP = 2, FAR = 420, SPLIT = [0, 34, 115], FADE = .9, NEVER = 1e6, CLOSE = 60, NONE = [], OVER = [2, 16, 9]; // how near a cube of each level is cut in sixty-four; how long one takes to dissolve into the other; how near a cube does not wait for the rest; and how far a stone may reach out of the part of a cube that its middle is in
   const tiles = new Map(), spans = new Map(), surveying = every(.2), handling = every(.03); let busy = 0, want = [], handing = null, arriving = true;
   const fresh = [], SOME = 7 * 350; // cubes still to be handed to the graphics card, one to a frame; and how many boxes the climber's world takes in one go
   const off = (a, s, v) => max(a * s - v, 0, v - (a + 1) * s), far = (l, x, y, z) => { const s = SIDE(l); return hypot(off(x, s, me.x), off(y, s, me.y + 1), off(z, s, me.z)); };
@@ -64,7 +64,13 @@ const Rocks = (() => {
       for (const t of tiles.values()) {
         if (!t.o?.visible || t.busy) continue; const s = SIDE(t.l), ox = x - t.x * s, oy = y - t.y * s, oz = z - t.z * s, hit = (o, d) => abs(d) < 1e-9 ? o > 0 && o < s ? [-Infinity, Infinity] : [1, 0] : d > 0 ? [-o / d, (s - o) / d] : [(s - o) / d, -o / d];
         const [a, b] = hit(ox, dx), [c, d] = hit(oy, dy), [e, f] = hit(oz, dz), from = max(a, c, e, 0), to = min(b, d, f); if (from > to || from > best) continue;
-        const { index: { array: I }, attributes: { position: { array: p } } } = t.o.geometry; for (let i = 0; i < I.length; i += 3) meet(p, ox, oy, oz, I[i] * 3, I[i + 1] * 3, I[i + 2] * 3);
+        // only the parts of it that the ray comes near: a wide cube has a hundred thousand triangles
+        const { index: { array: I }, attributes: { position: { array: p } } } = t.o.geometry, w = s / 4, over = OVER[t.l];
+        const beside = (o, d, k) => { const lo = k * w - over - o, hi = lo + w + 2 * over; if (abs(d) < 1e-9) { if (lo > 0 || hi < 0) far = -1; return; } near = max(near, min(lo / d, hi / d)); far = min(far, max(lo / d, hi / d)); }; let near, far;
+        for (let q = 0; q < 64; q++) {
+          const start = t.from[q], end = t.from[q + 1]; if (start === end) continue; near = 0; far = best; beside(ox, dx, q & 3); beside(oy, dy, q >> 2 & 3); beside(oz, dz, q >> 4); if (near > far) continue;
+          for (let i = start; i < end; i += 3) meet(p, ox, oy, oz, I[i] * 3, I[i + 1] * 3, I[i + 2] * 3);
+        }
       }
       return best;
     },
