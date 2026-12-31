@@ -1,6 +1,6 @@
 //! The generator. Everything in the world comes from here as plain buffers; the page only draws it.
-pub mod crags; pub mod creatures; pub mod fauna; pub mod flora; pub mod grammar; pub mod grow; pub mod growths; pub mod habit; pub mod haunt; pub mod heads; pub mod horrors; pub mod house; pub mod kit; pub mod laws; pub mod mesh; pub mod mill; pub mod mountain; pub mod noise; pub mod outdoors; pub mod people; pub mod places; pub mod plan; pub mod puzzle; pub mod rocks; pub mod roof; pub mod room; pub mod shared; pub mod shoot; pub mod sites; pub mod spray; pub mod tex; pub mod tools; pub mod town; pub mod tricks; pub mod ways; pub mod words; pub mod world;
-use mesh::norm;
+pub mod caves; pub mod crags; pub mod creatures; pub mod fauna; pub mod flora; pub mod grammar; pub mod grow; pub mod growths; pub mod habit; pub mod haunt; pub mod heads; pub mod horrors; pub mod house; pub mod kit; pub mod laws; pub mod mesh; pub mod mill; pub mod mountain; pub mod noise; pub mod outdoors; pub mod people; pub mod places; pub mod plan; pub mod puzzle; pub mod rocks; pub mod relief; pub mod roof; pub mod room; pub mod shared; pub mod shoot; pub mod sites; pub mod spray; pub mod tex; pub mod tools; pub mod town; pub mod tricks; pub mod ways; pub mod words; pub mod world;
+use mesh::{cross, dot, norm, sub, V3};
 use noise::*;
 use std::fmt::Write;
 use std::rc::Rc;
@@ -73,7 +73,7 @@ const THICKET: u32 = 3; const THICKEST: f32 = 0.75;
         let (x, z) = (a as f64 * step, b as f64 * step);
         let c = s.w.surface(x0 + x, z0 + z, &ps[k], nr[1]);
         slopes[a * (n + 1) + b] = nr[1];
-        if lod < 3 { let p = &ps[k]; s.f[4].extend_from_slice(&[if p.pan < 0.5 { p.level } else { -999. }, p.bank, p.flow[0], p.flow[1], p.temp, c.woods]); }
+        if lod < 3 { let p = &ps[k]; s.f[4].extend_from_slice(&[if p.pan < 0.5 { p.level } else { -999. }, p.bank, p.flow[0], p.flow[1], p.temp, c.woods, 0.]); }
         s.f[0].extend_from_slice(&[x as f32, ps[k].h, z as f32]); s.f[1].extend_from_slice(&nr);
         s.b.extend_from_slice(&c.bytes());
     } }
@@ -83,6 +83,7 @@ const THICKET: u32 = 3; const THICKEST: f32 = 0.75;
     let base = (s.f[0].len() / 3) as u32;
     for &k in &edge { let k = k as usize; let p = [s.f[0][k * 3], s.f[0][k * 3 + 1] - 1. - 1.5 * step as f32, s.f[0][k * 3 + 2]]; s.f[0].extend_from_slice(&p); let v = [s.f[1][k * 3], s.f[1][k * 3 + 1], s.f[1][k * 3 + 2]]; s.f[1].extend_from_slice(&v); let c = s.b[k * 16..k * 16 + 16].to_vec(); s.b.extend_from_slice(&c); }
     let l = edge.len() as u32;
+    if lod == 0 { hole(s, x0, z0, size); }
     for k in 0..l { let k2 = (k + 1) % l; let (a, b, c, d) = (edge[k as usize], edge[k2 as usize], base + k, base + k2); s.idx[0].extend_from_slice(&[a, b, c, b, d, c]); }
 
     // Water, only where there is some
@@ -101,6 +102,7 @@ const THICKET: u32 = 3; const THICKEST: f32 = 0.75;
     let wide = 17usize; let far: Vec<f32> = if lod == 0 { (0..wide * wide).map(|k| s.w.point(x0 + ((k / wide) as f64 - 2.) * 8., z0 + ((k % wide) as f64 - 2.) * 8., 12.).h).collect() } else { vec![] };
     let high = |x: f64, z: f64| { let (u, v) = ((x / 8. + 2.).clamp(0., wide as f64 - 1.01), (z / 8. + 2.).clamp(0., wide as f64 - 1.01)); let k = u as usize * wide + v as usize; let (u, v) = (u.fract() as f32, v.fract() as f32); mix(mix(far[k], far[k + 1], v), mix(far[k + wide], far[k + wide + 1], v), u) };
     let scree = |x: f64, z: f64, ny: f32| { let h = high(x, z); let (gx, gz) = (high(x + 3., z) - high(x - 3., z), high(x, z + 3.) - high(x, z - 3.)); let l = gx.hypot(gz); if l < 0.6 { return 0.; } let (ux, uz) = ((gx / l) as f64, (gz / l) as f64); let (a, b) = (high(x + ux * 7., z + uz * 7.), high(x + ux * 14., z + uz * 14.)); smooth(0.9, 1.5, (a - h) / 7.).max(0.7 * smooth(0.9, 1.5, (b - a) / 7.)) * smooth(0.72, 0.8, ny) };
+    let caves = if lod == 0 { s.w.caves_near(x0, z0, size) } else { vec![] };
     for (gap, kind) in [(5.0f64, 0u32), (2.4, 1), (1.6, 2), (3.4, THICKET)] {
         if keep == 0. || (kind > 0 && kind != THICKET && lod > 0) || (kind == THICKET && s.w.haunt.is_none()) { continue; }
         let k = ((96. / gap) as i32) << lod; let gap = size / k as f64; let (i0, j0) = (cx.wrapping_mul(k), cz.wrapping_mul(k));
@@ -115,6 +117,7 @@ const THICKET: u32 = 3; const THICKEST: f32 = 0.75;
             if p.edge < if kind == 0 { 3. } else { 0.5 } { continue; }
             let mut woods = s.w.woods(wx, wz, &p, ny); let mut t = g.f(); let mut r = &p.g.w[0].0; for (q, w) in &p.g.w { r = q; t -= w; if t <= 0. { break; } }
             let (mut cell, ff, form, m, feature) = (r.cell, r.grass, r.form, r.m, r.feature); let mut dread = s.w.haunt.filter(|h| h.depth(wx, wz) > 0.); let open = noise(s.w.seed ^ 67, wx / 27., wz / 27.) + 0.6 * noise(s.w.seed ^ 68, wx / 74., wz / 74.); if dread.is_some() && kind == 0 { let own = s.w.own_woods(wx, wz, &p, ny); if roll <= own * 0.95 * smooth(-0.42, 0.22, open) { dread = None; woods = own; } } // a tree that stood there before the wood came stays what it was
+            let climbed = s.w.mountain.clone().filter(|m| m.is_all(wx, wz)); if let Some(m) = &climbed { cell = m.grows(wx, wz, p.h, g.f()); }
             if let Some(h) = &dread { cell = h.home; }
             let above = p.h - p.level; let slot;
             if kind == 0 { // thickets and glades, and each kind mostly among its own
@@ -124,7 +127,7 @@ const THICKET: u32 = 3; const THICKEST: f32 = 0.75;
             else if kind == THICKET { if roll > THICKEST * woods { continue; } slot = ((pick * 3.) as usize).min(2); }
             else {
                 let bed = noise(s.w.seed ^ 63, wx / 26., wz / 26.);
-                let shrub = 0.05 * ff + 0.16 * woods * smooth(0.95, 0.5, woods) + if form == 9 { 0.3 * smooth(-0.2, 0.3, bed) } else { 0. } + if form == 7 { 0.5 * smooth(1.2, 0.1, above.abs()) } else { 0. } + if m < 0.28 { 0.05 } else { 0. };
+                let shrub = 0.05 * ff + 0.16 * woods * smooth(0.95, 0.5, woods) + if form == 9 { 0.3 * smooth(-0.2, 0.3, bed) } else { 0. } + if form == 7 { 0.5 * smooth(1.2, 0.1, above.abs()) } else { 0. } + if m < 0.28 { 0.05 } else { 0. } + climbed.as_ref().map_or(0., |m| 0.2 * m.scrub(p.h) * smooth(-0.3, 0.3, bed));
                 let herb = 0.3 * ff * smooth(0.05, 0.42, bed) * (1. - woods * 0.8) + 0.02;
                 let deep = dread.map_or(0., |h| h.deep(wx, wz)); let (shrub, herb) = (shrub + 0.26 * deep, herb * (1. - 0.8 * deep));
                 let stone = 0.012 + 0.09 * smooth(0.93, 0.76, ny) + 0.05 * smooth(9., 0., p.bank) + if form == 9 || form == 8 { 0.02 } else { 0. };
@@ -132,17 +135,47 @@ const THICKET: u32 = 3; const THICKEST: f32 = 0.75;
                 if slot != 5 && (ny < 0.8 || (above < 0.35 && !(form == 7 && slot == 3 && above > -0.7)) || p.temp < 0.16) { continue; }
                 if slot == 5 && above < -1.2 { continue; }
             }
-            if slot != 4 && (p.edge < 60. || s.w.mountain.is_some()) && s.w.path(wx, wz) < 2.6 { continue; }
+            if caves.iter().any(|c| c.mouths.iter().any(|m| (c.x + m[0] as f64 - wx).hypot(c.z + m[2] as f64 - wz) < 3.2)) { continue; }
+            if slot != 4 && p.edge < 60. && s.w.path(wx, wz) < 2.6 { continue; }
             // a stand is of an age: seedlings here, old wood with gaps there
             let age = (0.5 + 0.55 * noise(s.w.seed ^ 65, wx / 75., wz / 75.) + 0.8 * (g.f() - 0.5)).clamp(0., 1.); let wind = smooth(0.3, 0.9, noise(s.w.seed ^ 66, wx / 420., wz / 420.) + 0.4 * smooth(60., 260., p.h) + 0.3 * smooth(40., 5., p.h.max(0.)) * smooth(0.6, 0.2, woods));
             let mut sc = match slot { 0..=2 => mix(0.42, 1.24, age.sqrt()) * g.r(0.84, 1.12) * mix(0.6, 1., smooth(0.14, 0.3, p.temp)) * big, 3 => g.r(0.7, 1.35), 4 => g.r(0.7, 1.3), _ if kind == 2 => { let q = g.f(); 0.09 + 0.3 * q * q + 2.1 * q.powi(14) } // mostly small, seldom a boulder
                 _ => { let q = g.f(); 0.18 + 0.5 * q + 2.4 * q.powi(9) } };
-            if let (Some(h), 0..=3) = (&dread, slot) { sc *= h.ripe(wx, wz); }
+            if let (Some(h), 0..=3) = (&dread, slot) { sc *= h.ripe(wx, wz); } if let (Some(m), 0..=2) = (&climbed, slot) { sc *= m.stunts(p.h); }
             let age = if kind == THICKET { sc *= g.r(0.5, 0.85); if g.yes(0.93) { flora::DEAD_AGE } else { age } } else { age };
             let mut lift = 0.; if slot == 5 { lift = -0.22 * sc; if feature == 2 && sc > 0.55 && g.yes(0.6) { sc *= 1.8; lift = g.r(2., 16.); } } // hanging stones
             s.f[3].extend_from_slice(&[x as f32, y + lift, z as f32, g.r(0., 6.283), sc, slot as f32, cell.0 as f32, cell.1 as f32, age, wind]);
         } }
     }
+}
+
+/// Cuts out of a square's ground what lies in the hollows of caves.
+fn hole(s: &mut State, x0: f64, z0: f64, size: f64) {
+    let hollows: Vec<crags::Stone> = s.w.caves_near(x0, z0, size).iter().flat_map(|c| c.hollows.iter().map(|h| h.moved([(c.x - x0) as f32, 0., (c.z - z0) as f32]))).collect();
+    if hollows.is_empty() { return; }
+    let own = shared::LIE.len(); let edge = 1.5;
+    let (ground, told) = s.f.split_at_mut(4);
+    for (k, lie) in told[0].chunks_mut(own).enumerate() { let p: V3 = std::array::from_fn(|q| ground[0][k * 3 + q]); if hollows.iter().any(|h| h.out(p, edge) < edge) { lie[own - 1] = 1.; } }
+    let mut kept = Vec::with_capacity(s.idx[0].len());
+    for t in std::mem::take(&mut s.idx[0]).chunks(3) {
+        let place = |k: u32| -> V3 { let k = k as usize * 3; [s.f[0][k], s.f[0][k + 1], s.f[0][k + 2]] };
+        let p = [place(t[0]), place(t[1]), place(t[2])];
+        let cutting: Vec<&crags::Stone> = hollows.iter().filter(|h| h.touches(&p)).collect();
+        if cutting.is_empty() { kept.extend_from_slice(t); continue; }
+        let whole = cross(sub(p[1], p[0]), sub(p[2], p[0])); let full = dot(whole, whole);
+        for piece in crags::less(p.to_vec(), &cutting) {
+            let first = (s.f[0].len() / 3) as u32;
+            for q in &piece {
+                // what a new corner is like, from how near it is to each of the old
+                let share = [dot(cross(sub(p[1], *q), sub(p[2], *q)), whole) / full, dot(cross(sub(p[2], *q), sub(p[0], *q)), whole) / full, dot(cross(sub(p[0], *q), sub(p[1], *q)), whole) / full];
+                let near = t[(0..3).max_by(|a, b| share[*a].total_cmp(&share[*b])).unwrap()] as usize;
+                let nor: V3 = std::array::from_fn(|c| (0..3).map(|k| share[k] * s.f[1][t[k] as usize * 3 + c]).sum());
+                s.f[0].extend(q); s.f[1].extend(nor); s.b.extend_from_within(near * 16..near * 16 + 16);
+            }
+            for k in 2..piece.len() as u32 { kept.extend([first, first + k - 1, first + k]); }
+        }
+    }
+    s.idx[0] = kept;
 }
 
 /// Close-up ground around the walker for grass: buffer 0 is height and thickness, buffer 1 is colour, as RGBA texels.
@@ -192,8 +225,13 @@ const THICKET: u32 = 3; const THICKEST: f32 = 0.75;
 #[no_mangle] pub extern "C" fn kinds(i: i32, j: i32) { let s = st(); s.b.clear(); for b in 0..people::SPAN { for a in 0..people::SPAN { let k = s.w.kind(i * people::SPAN + a, j * people::SPAN + b); s.b.push(k as u8); } } }
 /// One of the Makers' tools as the people round a cell make it, or from 8 up a parcel. `form` is the number of the specimen: a site's is its seed mod tools::SPECIMENS.
 #[no_mangle] pub extern "C" fn gift(id: usize, form: u32, i: i32, j: i32) { let s = st(); let h = tools::people(&mut s.w, i, j); let mut m = mesh::Mesh::new(); if id < tools::TOOLS.len() { tools::tool(&mut m, id, &h, form); } else { tools::parcel(&mut m, &h, form); } s.f[0] = m.v; }
-/// Makes it a world to climb. In the text, where its trail begins, and its sections.
+/// Makes it a world to climb. In the text, where one starts.
 #[no_mangle] pub extern "C" fn mountain() { let s = st(); s.w.raise_mountain(); s.txt = s.w.mountain.as_ref().unwrap().json(); }
+/// The caves and clefts under a square of the map, as text: where each is entered, and the middle of the floor of each of its rooms, and how high that is; and the way through.
+#[no_mangle] pub extern "C" fn caves(x0: f64, z0: f64, size: f64) {
+    let s = st(); let all: Vec<String> = s.w.caves_near(x0, z0, size).iter().map(|c| { let rooms: Vec<String> = c.plan().iter().map(|(p, size)| format!("[{},{},{},{}]", c.x + p[0] as f64, p[1], c.z + p[2] as f64, size[1])).collect(); format!("{{\"x\":{},\"z\":{},\"way\":[{},{}],\"asks\":\"{}\",\"rooms\":[{}],\"line\":[{}]}}", c.x, c.z, c.way[0], c.way[1], c.deeds.join(" "), rooms.join(","), c.line.iter().map(|p| format!("[{},{},{}]", c.x + p[0] as f64, p[1], c.z + p[2] as f64)).collect::<Vec<_>>().join(",")) }).collect();
+    s.txt = format!("[{}]", all.join(","));
+}
 /// Where one starts in a haunted world, and its wood, as text.
 #[no_mangle] pub extern "C" fn coast() { let s = st(); haunt::flood(&mut s.w); s.txt = haunt::json(&haunt::find(&mut s.w)); }
 /// Gives the land the sea a haunted world has.
@@ -231,9 +269,9 @@ mod tests {
     /// From any place with a road, following roads leads to its town.
     #[test] fn roads_lead_to_town() { let mut w = World::new(3); for i in -10..10 { for j in -10..10 { let d = w.domain(i, j); let (mut a, mut b) = (i, j); for _ in 0..6 { if (a, b) == d.town { break; } let next = people::roads(&mut w, a, b).find(|q| w.domain(a + q.0, b + q.1).id == d.id); match next { Some(q) => { a += q.0; b += q.1; } None => { assert_eq!((a, b), (i, j), "a road that stops"); break; } } } } } }
     /// Roads can be walked: hardly anywhere on one, away from water, is the ground too loose to stand on. The rest are forks in canyon country.
-    #[test] fn roads_can_be_walked() { let (mut n, mut bad, mut worst) = (0, 0, 0f32); for seed in [3, 7, 12] { let mut w = World::rolled(seed, &[-1., 0.9, -1., -1., -1., -1., -1., -1.]); for k in 0..60000 { let (x, z) = ((k % 300) as f64 * 7.3 - 1000., (k / 300) as f64 * 9.1 - 900.); if w.path(x, z) > 1.5 { continue; } let p = w.point(x, z, 0.); if p.bank < 10. { continue; } let s = ((w.height(x + 1., z) - w.height(x - 1., z)) / 2.).hypot((w.height(x, z + 1.) - w.height(x, z - 1.)) / 2.); n += 1; bad += (s > 0.86) as i32; worst = worst.max(s); } } println!("{bad} of {n} road points too steep, worst {worst}"); assert!(n > 500 && bad * 50 < n); }
+    #[test] fn roads_can_be_walked() { let (mut n, mut bad, mut worst) = (0, 0, 0f32); for seed in [3, 7, 12, 21, 33, 40, 52, 64] { let mut w = World::rolled(seed, &[-1., 0.9, -1., -1., -1., -1., -1., -1.]); for k in 0..60000 { let (x, z) = ((k % 300) as f64 * 7.3 - 1000., (k / 300) as f64 * 9.1 - 900.); if w.path(x, z) > 1.5 { continue; } let p = w.point(x, z, 0.); if p.bank < 10. { continue; } let s = ((w.height(x + 1., z) - w.height(x - 1., z)) / 2.).hypot((w.height(x, z + 1.) - w.height(x, z - 1.)) / 2.); n += 1; bad += (s > 0.86) as i32; worst = worst.max(s); } } println!("{bad} of {n} road points too steep, worst {worst}"); assert!(n > 500 && bad * 50 < n); }
     /// What a square of ground says about its vertices is what asking about each spot would say.
-    #[test] fn squares_agree_with_spots() { for lod in 0..3u32 { init(7, -1., -1., -1., -1., -1., -1., -1., -1.); let size = 96. * (1 << lod) as f64; chunk(3, -2, size, 48, lod); let (h, lie) = (st().f[0].clone(), st().f[4].clone()); assert_eq!(lie.len(), 49 * 49 * 6); for k in 0..49 * 49 { let (x, z) = (3. * size + h[k * 3] as f64, -2. * size + h[k * 3 + 2] as f64); if lod == 0 { assert_eq!(h[k * 3 + 1], height(x, z)); } let p = st().w.point(x, z, 20.); assert!((p.h - h[k * 3 + 1]).abs() < 0.01); assert_eq!(lie[k * 6 + 1], p.bank); if p.pan < 0.5 { assert_eq!(lie[k * 6], p.level); } } } }
+    #[test] fn squares_agree_with_spots() { for lod in 0..3u32 { init(7, -1., -1., -1., -1., -1., -1., -1., -1.); let size = 96. * (1 << lod) as f64; chunk(3, -2, size, 48, lod); let (h, lie) = (st().f[0].clone(), st().f[4].clone()); assert_eq!(lie.len(), 49 * 49 * 7); for k in 0..49 * 49 { let (x, z) = (3. * size + h[k * 3] as f64, -2. * size + h[k * 3 + 2] as f64); if lod == 0 { assert_eq!(h[k * 3 + 1], height(x, z)); } let p = st().w.point(x, z, 20.); assert!((p.h - h[k * 3 + 1]).abs() < 0.01); assert_eq!(lie[k * 7 + 1], p.bank); if p.pan < 0.5 { assert_eq!(lie[k * 7], p.level); } } } }
     /// Worlds really are different from one another.
     #[test] fn worlds_differ() { let mut high = vec![]; for s in 0..12 { let mut w = World::new(s); let mut top = 0f32; for i in 0..40 { for j in 0..40 { top = top.max(w.height(i as f64 * 90., j as f64 * 90.)); } } high.push(top); println!("  {} {:?} top {top}", laws::Laws::name(s), w.laws.all()); } let (a, b) = (high.iter().copied().fold(f32::MAX, f32::min), high.iter().copied().fold(0., f32::max)); assert!(b > a * 1.8); }
     #[test] fn sites_build_everywhere() {

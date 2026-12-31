@@ -88,6 +88,8 @@
 
   const CLS_NAME = ['tips', 'half', 'full'];
   // what of a climber is kept between visits besides its plain values: these, as they are; and nothing of these
+  // how much of the highest step a body tries, one after the other: standing, and bent low
+  const STEPS = [1], LOW_STEPS = [1, 0.4, 0.16];
   const VECS = ['pos', 'vel', 'eye', 'prevEye', 'look', 'fh', 'rt', 'hq', 'hn', 'stepS', 'stats', 'mt', 'wr'], SKIP = { world: 1, events: 1, ignore: 1, aim: 1, footBoxes: 1, hands: 1, mWant: 1 };
 
   function newHand(side) {
@@ -383,26 +385,27 @@
           }
         }
         if ((bx || bz) && allowStep) {
-          // try stepping up
+          // try stepping up: as high as there is room for; or, bent low where the roof comes down ahead, only as high as it takes
           const ox = p.x, oy = p.y, oz = p.z;
-          const up = w.clip(p.x - hw, p.y, p.z - hw, p.x + hw, p.y + this.height, p.z + hw, 1, T.stepH, null);
-          if (up > 0.02) {
+          for (const lift of this.crouched ? LOW_STEPS : STEPS) {
+            const up = w.clip(p.x - hw, p.y, p.z - hw, p.x + hw, p.y + this.height, p.z + hw, 1, lift * T.stepH, null);
+            if (up <= 0.02) break;
             p.y += up;
             const rx = sx - mx, rz = sz - mz;
             const ax = rx !== 0 ? w.clip(p.x - hw, p.y, p.z - hw, p.x + hw, p.y + this.height, p.z + hw, 0, rx, null) : 0;
             p.x += ax;
             const az = rz !== 0 ? w.clip(p.x - hw, p.y, p.z - hw, p.x + hw, p.y + this.height, p.z + hw, 2, rz, null) : 0;
             p.z += az;
-            if (Math.abs(ax) + Math.abs(az) > 1e-4) {
-              const dn = w.clip(p.x - hw, p.y, p.z - hw, p.x + hw, p.y + this.height, p.z + hw, 1, -up - 0.001, null);
-              p.y += dn;
-              const rise = p.y - oy;
-              if (rise > 0.005) {
-                this.stepS.x -= rise; this.stepKick -= rise;
-                if (ax === rx) bx = false;
-                if (az === rz) bz = false;
-              } else if (rise < -0.005) { p.x = ox; p.y = oy; p.z = oz; }
-            } else { p.x = ox; p.y = oy; p.z = oz; }
+            if (Math.abs(ax) + Math.abs(az) <= 1e-4) { p.x = ox; p.y = oy; p.z = oz; continue; }
+            const dn = w.clip(p.x - hw, p.y, p.z - hw, p.x + hw, p.y + this.height, p.z + hw, 1, -up - 0.001, null);
+            p.y += dn;
+            const rise = p.y - oy;
+            if (rise > 0.005) {
+              this.stepS.x -= rise; this.stepKick -= rise;
+              if (ax === rx) bx = false;
+              if (az === rz) bz = false;
+            } else if (rise < -0.005) { p.x = ox; p.y = oy; p.z = oz; }
+            break;
           }
         }
         if (bx) res.hx = true;

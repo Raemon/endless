@@ -9,6 +9,8 @@ Object.defineProperties(me, { yaw: { get: () => body.view.yaw, set: v => { body.
 const place = (x, y, z) => { me.x = was.x = x; me.y = y; me.z = was.z = z; me.vx = me.vy = me.vz = 0; body.put(x, y, z); };
 const rest = { x: 0, z: 0 }, restAt = (x, z) => { rest.x = x; rest.z = z; };
 const offTrunk = (nx, nz, by, foot, top) => { if (limb.pos.y < top - .3 && limb.pos.y + 1.6 > foot) body.push(nx * by, nz * by); };
+/** For how long they have been held still because the floor under them has not come; and when to give up on it, and set them down where they last rested. */
+let heldFor = 0; const LONGEST_HELD = 8;
 let dying = 0; const safe = { x: 0, y: 0, z: 0 }; // where they last stood: what is saved, so nobody comes back in mid-air
 function stride() {
   if (limb.mode === 'dead') { if (!dying) fallen(); }
@@ -16,6 +18,7 @@ function stride() {
   let fx = (key.KeyD || key.ArrowRight ? 1 : 0) - (key.KeyA || key.ArrowLeft ? 1 : 0) + stick.x, fz = (key.KeyW || key.ArrowUp ? 1 : 0) - (key.KeyS || key.ArrowDown ? 1 : 0) - stick.y; const l = hypot(fx, fz); if (l > 1) { fx /= l; fz /= l; } if (l > .15 || press.jump || limb.mode === 'hang') me.sit = 0;
   const run = !!(key.ShiftLeft || key.ShiftRight) || hypot(stick.x, stick.y) > .93, crouch = !!(key.KeyC || key.ControlLeft || key.ControlRight || key.crouch);
   Climb.TUNE.runSpeed = has(GREAVES) ? 15 : 6.2; const glide = has(FEATHER) && !limb.onGround && limb.mode === 'loco' && key.Space && limb.vel.y < 0; if (glide) { limb.vel.y = max(limb.vel.y, -2.3); const k = 1 - exp(-dt * 1.4); limb.vel.x = mix(limb.vel.x, -sin(me.yaw) * 13, k); limb.vel.z = mix(limb.vel.z, -cos(me.yaw) * 13, k); }
+  if (isUnderground() && !Rocks.isFirm(me.x, me.y + .1, me.z)) { heldFor += dt; if (heldFor > LONGEST_HELD) { heldFor = 0; travel(rest.x, rest.z, true); } return; } heldFor = 0;
   body.advance({ forward: fz, right: fx, run, jump: !!key.Space, crouch, pressed: { ...press, hands: [...press.hands] } }, dt, cam.aspect); press.jump = press.crouch = press.letGo = false; press.hands = [false, false];
   const p = limb.pos; if (limb.mode === 'loco' && !limb.crouched) bumped(p, .3, offTrunk);
   if (limb.onGround || limb.mode === 'swim') Object.assign(safe, { x: p.x, y: p.y, z: p.z });
@@ -30,8 +33,10 @@ function stride() {
 function jets() {
   for (const s of sites.values()) if (s.jets) s.jets.forEach((j, i) => { const v = s.vents[i], c = (time + i * 2.7) % v[3], up = c < 1.3 ? sin(c / 1.3 * PI) : 0, h = up * v[2] * .75; j.tick(max(.1, h), 2.2, up * .8, 1.1); const d = hypot(s.x + v[0] - me.x, s.z + v[1] - me.z); if (c < dt * 1.5 && d < 90) Snd.puff(500, .3 * (1 - d / 90), 1.3, .5, 1800); if (c < .5 && d < 1.3 && me.y < s.y + 1.5) { limb.vel.y = v[2]; limb.onGround = limb.jumping = false; me.sit = 0; } });
 }
+/** In a cave. */
+const isUnderground = () => me.y < groundH(me.x, me.z) - 1.5;
 const onRock = () => me.y > groundH(me.x, me.z) + .05;
-function footfall(run) { const h = W.here; Snd.step(me.wade || me.water, run ? 1 : 0, onRock() || h && h.slope > .7 ? 'rock' : W.frost > .5 || (h && h.temp < .12) ? 'snow' : pal[4].r > .4 && moodNow.m < .2 ? 'sand' : 'grass'); }
+function footfall(run) { const h = W.here; Snd.step(me.wade || me.water, run ? 1 : 0, onRock() || isUnderground() || h && h.slope > .7 ? 'rock' : W.frost > .5 || (h && h.temp < .12) ? 'snow' : pal[4].r > .4 && moodNow.m < .2 ? 'sand' : 'grass'); }
 function heard(e) {
   const t = e.type; if (t === 'step') footfall(e.speed > 4); else if (t === 'grab') { Snd.puff(e.cls === 2 ? 420 : 900, .17, .07, 2.5); } else if (t === 'release' && !e.quiet) Snd.puff(1500, .05, .05, 4); else if (t === 'land' && e.v > 5) { Snd.puff(140, min(.4, e.v * .02), .25); quake = max(quake, e.hard ? .5 : 0); }
   else if (t === 'mantle') Snd.puff(500, .13, .22, 1.5); else if (t === 'slip') Snd.puff(1100, .16, .3, 1); else if (t === 'exhaust') Snd.puff(260, .2, .3, 1); else if (t === 'lastHand') Snd.puff(1700, .09, .04, 4); else if (t === 'splash') Snd.puff(500, .4, .7, .5); else if (t === 'stroke') Snd.puff(700, .12, .3, 1); else if (t === 'kick' || t === 'wallJump' || t === 'wallrunStart') Snd.puff(300, .16, .1, 2);
@@ -40,7 +45,7 @@ function heard(e) {
 /* ---- The end of a long fall ---- */
 async function fallen() {
   dying = 1; Snd.puff(90, .6, .5, .7); quake = 1; await until(.5); fade(true, '#0a0807', 1.6); await until(1.9);
-  job = null; aiming.now(); if (ascent?.upTo >= 0) reachSection(ascent.upTo); if (!live) day = wood ? nextDawn(day) : day + .22; await travel(rest.x, rest.z, true); dying = 0; pips();
+  job = null; aiming.now(); if (!live) day = wood ? nextDawn(day) : day + .22; await travel(rest.x, rest.z, true); dying = 0; pips();
 }
 
 /** Where a free hand would take hold: a thin strip folded over the very edge, as it is drawn. And how long the hands have left. */

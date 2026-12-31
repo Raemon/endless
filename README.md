@@ -37,7 +37,7 @@ You start able to carry one thing. Belts, satchels and packs are out there. If a
 
 There are on-screen controls for touch.
 
-**Mountain** is an island that is one mountain. You start on its shore, with the summit in sight and a trail up to it. The trail is cut by twelve sections, and there is no way round any: climb, jump, crawl, run along a wall, hang on by the fingertips, first one of these at a time, then two together, then three. The line in the corner says which keys a section wants. Fall, and you are back at its foot.
+**Mountain** is an island that is one mountain, seven or eight hundred metres high. You start on its shore with the summit in sight, and there is no trail: go up wherever you can. Woods give way to firs, scrub, flowers and snow. Cliffs run right round it, so nobody gets to the top without climbing; there are crags to scramble over, clefts to jump, and caves that lead through the cliffs, where you crawl, climb and run along walls. Some were cut by people, whose ruins stand about on the slopes. A fall kills you or can be climbed out of. If it kills you, you come back to the last open ground you stood on.
 
 **Horror** is another way to play any world. You start on a coast, with a wood a short walk inland. The further in, and the more days go by, the worse it is, and it creeps outward. Things come out of the dark, by night or under the thickest trees, and hunt. They will not go into light: daylight, a lamp, a fire, and by day a clearing. The fire you start by never goes out. If one catches you, you wake at dawn at the last place you rested; in company, whatever the hour.
 
@@ -87,7 +87,9 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `sites.rs` | puts a place together and hands it to the page |
 | `puzzle.rs`, `tricks.rs`, `mill.rs` | makes puzzles, proves them, and keeps the ones worth solving; builds them with their clues; water and its channels |
 | `ways.rs` | what stands by the roads and in the open between places, and shows how far it is to town |
-| `mountain.rs` | in a world to climb: the island, its trail, and the sections the trail is made of |
+| `relief.rs` | how water wears a mountain to its shape, and how its beds make cliffs, crags and slopes |
+| `mountain.rs` | in a world to climb: the island, and what grows how high on it |
+| `caves.rs` | caves, clefts and ruins |
 | `crags.rs` | rock faces: the stones they are made of, and what there is to hold |
 | `habit.rs` | how a world, a region, a species and one plant or person each bend what they are made by |
 | `flora.rs`, `shoot.rs`, `spray.rs` | which plants grow where, how one grows, how its leaves and flowers are drawn |
@@ -117,7 +119,7 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `day.js` | time of day, the mood of the country, light |
 | `haunt.js`, `rot.js`, `creep.js`, `dread.js` | in a haunted world: how dark and how corrupted a spot is; how that looks; the wood's creeping, and what comes up in it; light, sounds and the fire |
 | `fiends.js`, `writhe.js` | what comes out of the dark there, and how it hunts; how its body moves |
-| `ascent.js` | in a world to climb: how far up the trail one is, and what the section ahead asks for |
+| `ascent.js` | in a world to climb: the open ground one comes back to after a fall |
 | `bag.js` | carrying, wearing and using tools; errands |
 | `walk.js` | the body: walking, climbing, falling |
 | `puzzles.js` | acting out the puzzles, and what they open |
@@ -172,7 +174,7 @@ cd gen && cargo build --release --examples && target/release/examples/rock_view 
 
 `cliffs` lists such places, `rock_time` says how long their rock takes to make, and `tests/looks_rock.py` photographs them in the real page.
 
-`cargo run --release --example trail -- 7` lists the sections of a mountain's trail.
+`vista` draws the land as somebody sees it in a second or two, without its stones: `cargo run --release --example vista -- 7 out.ppm u b` is world 7's mountain from the beach. `steep` says how much of a mountain is slope and how much wall, `ways_up` how much has to be climbed on the easiest way up, and `caves` where the caves are.
 
 `stops` says how far one walks in a world before coming to the next thing: `cargo run --release --example stops -- 1,2,3`.
 
@@ -192,7 +194,7 @@ The scripts in `tests/` play the game in headless Chrome and print what happened
 cd tests && python3 names.py && python3 smoke.py && python3 puzzles.py && python3 indoors.py && python3 hands.py && python3 climb.py && python3 leap.py && python3 memory.py && python3 grab.py && python3 bounce.py && python3 cling.py && python3 chains.py && python3 saving.py && python3 pause.py && python3 label.py && python3 horror.py && python3 mountain.py
 ```
 
-`mountain.py` takes a seed and the numbers of sections, so that it can be run in parts side by side: `python3 mountain.py 7 0,1,2`.
+`mountain.py` takes a seed.
 
 `company.py` puts two people in one world through the real server, and takes `people`, `world` or `horror` to do a part of it (first `npm ci --prefix server`). `npm test --prefix server` tests the server alone.
 

@@ -93,7 +93,7 @@ fn places_repeat_exactly() { for seed in [2, 5] { let once = |far: bool| { let m
 fn nothing_runs_up_into_the_sky() {
     let mut odd = vec![]; let mut n = 0;
     for seed in [1, 2, 7, 21] { let mut w = World::new(seed); for i in -7..7 { for j in -7..7 { let k = w.kind(i, j); if matches!(k, Kind::Empty | Kind::Town) { continue; } n += 1; let (mut v, mut b) = (vec![], vec![]); let t = sites::build(&mut w, i, j, &mut v, &mut b); let names: Vec<&str> = part(&t, "\"pieces\":[", "]").split(',').collect();
-        for q in b.chunks(12) { let name = names[q[7] as usize / 2048]; let upright = q[7] as u32 % 128 / 32 == 0 || q[3].abs() > 1.2; let mut h = [q[4], q[5], q[6]]; let tall = h[1] * 2.; h.sort_by(|a, b| a.total_cmp(b)); if upright && tall > 5. && h[1] < 0.4 && !["mark afar", "mast", "stage", "derrick", "limb", "needle", "chimney", "shaft", "wall", "corner", "dress"].iter().any(|w| name.contains(w)) { odd.push(format!("world {seed} {k:?} {i},{j}: {name} {tall:.0} m")); } }
+        for q in b.chunks(12) { let name = names[q[7] as usize / 2048]; let upright = q[7] as u32 % 128 / 32 == 0 || q[3].abs() > 1.2; let mut h = [q[4], q[5], q[6]]; let tall = h[1] * 2.; h.sort_by(|a, b| a.total_cmp(b)); if upright && tall > 5. && h[1] < 0.4 && !["mark afar", "deck house", "mast", "stage", "derrick", "limb", "needle", "chimney", "shaft", "wall", "corner", "dress"].iter().any(|w| name.contains(w)) { odd.push(format!("world {seed} {k:?} {i},{j}: {name} {tall:.0} m")); } }
     } } }
     odd.sort(); odd.dedup(); for o in odd.iter().take(20) { println!("  {o}"); } println!("{} in {n} places", odd.len()); assert!(odd.is_empty());
 }

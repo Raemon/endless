@@ -16,7 +16,7 @@ async function arrive(x, y, z) {
 const fadeToSky = () => fade(true, '#' + U.uSkyH.value.clone().convertLinearToSRGB().getHexString());
 async function travel(x, z, back) {
   if (travelling) return; travelling = true; if (!back) { fadeToSky(); Snd.puff(300, .25, 1.2, 1, 2400); }
-  const [q] = await Promise.all([Gen.ask('landing', x, z, back ? 0 : 60), wait(480)]); leave(); me.ride = null; me.sit = 0; await arrive(q.x, q.y + .1, q.z); if (back) faceTrail(); fade(false); travelling = false; if (!back) Snd.chord(-3);
+  const [q] = await Promise.all([Gen.ask('landing', x, z, back ? 0 : 60), wait(480)]); leave(); me.ride = null; me.sit = 0; await arrive(q.x, q.y + .1, q.z); fade(false); travelling = false; if (!back) Snd.chord(-3);
 }
 
 /* ---- Frame ---- */
@@ -28,7 +28,7 @@ function tick(d) {
   if (paused) { hold(); return; }
   dt = d; time += dt; U.uTime.value = time % 3600; catchUp();
   if (playing && !bird && !travelling) stride(); else if (!travelling) body.advance(IDLE, dt, cam.aspect, true); settle(); lampLight(); if (abs(me.x - org.x) > 1500 || abs(me.z - org.z) > 1500) rebase(me.x, me.z, true);
-  stream(); Rocks.stream(); patch(); siteStream(); gatherTrunks(); U.uMe.value.set(me.x - org.x, me.y, me.z - org.z); readMood(); cam.getWorldDirection(dir); light_(); weather(); brood(); haunted(); climbTrail(); if (playing) { animals(); stones(); errands(); } birds();
+  stream(); Rocks.stream(); patch(); siteStream(); gatherTrunks(); U.uMe.value.set(me.x - org.x, me.y, me.z - org.z); readMood(); cam.getWorldDirection(dir); light_(); weather(); brood(); haunted(); rememberGround(); if (playing) { animals(); stones(); errands(); } birds();
   passing(); ripple(); seeFriends(); quake = max(0, quake - dt * 1.2); me.low = mix(me.low || 0, me.sit ? .75 : 0, 1 - exp(-dt * 5)); if (me.sit) me.sit = min(1, me.sit + dt * .8);
   seeOut(); if (held) { held.visible = !bird && limb.mode === 'loco'; if (pulse && inHand() === SLOW) held.rotation.z += dt * 4; } holdParcel(); grips();
   if (playing) { places(); look(); if (saving()) save(); }
