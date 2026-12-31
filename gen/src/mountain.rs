@@ -2,7 +2,7 @@
 //! cut by clefts, and strewn with what has come down. The way up is whatever one can find.
 use crate::mesh::V3;
 use crate::noise::*;
-use crate::relief::{weathered, Build, Relief};
+use crate::relief::{weathered, Build, Relief, Thick};
 use std::f32::consts::TAU;
 
 /// Metres from the middle to the shore, more or less.
@@ -19,7 +19,7 @@ const FOOT: f32 = 14.;
 #[derive(Clone, Debug)]
 pub struct Block { pub mid: V3, pub faces: Vec<(V3, f32)>, /** how far from the middle its corners may be */ pub size: f32 }
 
-pub struct Mountain { seed: u32, relief: Relief, tall: f32, /** where one starts */ beach: [f32; 2] }
+pub struct Mountain { seed: u32, relief: Relief, /** where one starts */ beach: [f32; 2] }
 
 /// What grows on it, from the shore up: broad-leaved woods, then firs and pines, then what crouches among the rocks, then flowers and moss. Each has provinces of its own, off the map, to give it its kinds of plant.
 const ZONES: [Zone; 4] = [Zone { from: -99., warm: 0.58, wet: 0.72, form: 1 }, Zone { from: 170., warm: 0.36, wet: 0.68, form: 1 }, Zone { from: 350., warm: 0.27, wet: 0.5, form: 9 }, Zone { from: 500., warm: 0.2, wet: 0.62, form: 11 }];
@@ -44,7 +44,7 @@ impl Mountain {
             let ragged = 0.07 * noise(seed ^ 702, x as f64 / 380., z as f64 / 380.) + 0.025 * noise(seed ^ 703, x as f64 / 110., z as f64 / 110.);
             1. - x.hypot(z) / (SHORE * lobe) + ragged
         };
-        let mut m = Mountain { seed, relief: Relief::worn(seed, 2. * REACH + 200., tall, 90., inland), tall, beach: [0.; 2] };
+        let mut m = Mountain { seed, relief: Relief::worn(seed, 2. * REACH + 200., tall, 90., inland), beach: [0.; 2] };
         m.beach = m.landing();
         m
     }
@@ -67,8 +67,7 @@ impl Mountain {
         let rolls = |x: f64, z: f64| { let n = |salt: u32, far: f64| noise(self.seed ^ salt, x / far, z / far); 7. * n(704, 90.) + 2.6 * n(705, 37.) };
         let own = rolls(x, z); let slope = [gx + high * (rolls(x + 2., z) - own) / 2., gz + high * (rolls(x, z + 2.) - own) / 2.];
         h += high * own + 0.8 * noise(self.seed ^ 706, x / 21., z / 21.) * smooth(0., 8., h);
-        let up = h / self.tall;
-        let build = Build { cliff: mix(30., 66., smooth(0.1, 0.8, up)), rocky: high, great: 3 };
+        let build = Build { cliff: Thick { at_sea: 30., more: 0.045 }, rocky: high, great: 2 };
         weathered(self.seed, x, z, h, slope, build)
     }
 

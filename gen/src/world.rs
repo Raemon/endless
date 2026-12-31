@@ -5,7 +5,7 @@ use crate::laws::Laws;
 use crate::mountain::{self, Mountain};
 use crate::mesh::{hex, lerp, mul, V3};
 use crate::noise::*;
-use crate::relief::{weathered, Build};
+use crate::relief::{weathered, Build, Thick};
 use crate::people::{self, Domain};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -277,7 +277,7 @@ impl World {
         let strength = g.land(|c| c.wear); let slope = gx.hypot(gz);
         if strength > 0.05 && h > -8. { h += self.wear(x, z, gx, gz, strength, g.land(|c| c.span), finest) * smooth(-4., 6., h); }
         if finest < 40. { h += 0.7 * fbm(self.seed ^ 20, x / 23., z / 23., 2) + 3. * smooth(0.5, 1.2, slope) * (0.4 - noise(self.seed ^ 21, x / 31., z / 31.).abs()); }
-        h = weathered(self.seed, x, z, h, [gx, gz], Build { cliff: mix(22., 44., self.laws.cliffs), rocky: mix(0.75, 1., smooth(0., 0.35, self.laws.cliffs)) * smooth(3., 14., h), great: 0 });
+        h = weathered(self.seed, x, z, h, [gx, gz], Build { cliff: Thick { at_sea: mix(22., 44., self.laws.cliffs), more: 0. }, rocky: mix(0.75, 1., smooth(0., 0.35, self.laws.cliffs)) * smooth(3., 14., h), great: 0 });
         let vw = g.land(|c| c.valley); let canyon: f32 = g.sum(|r| (r.form == 5) as u32 as f32);
         let (l, d, flow, deep, pan) = self.water(x, z);
         let (mut level, mut rim, mut bank) = (0f32, -99f32, 9e3f32);
@@ -356,7 +356,9 @@ impl World {
         p
     }
     /// The caves that may come under a square of the map, `size` metres wide.
+    /// None in a haunted world: what walks there goes over the ground, whatever is under it.
     pub fn caves_near(&mut self, x0: f64, z0: f64, size: f64) -> Vec<Rc<Cave>> {
+        if self.haunt.is_some() { return vec![]; }
         let q = |v: f64| (v / caves::APART).floor() as i64 as i32; let mut near = vec![];
         for i in q(x0 - caves::FAR - caves::STRAYS)..=q(x0 + size + caves::FAR + caves::STRAYS) { for j in q(z0 - caves::FAR - caves::STRAYS)..=q(z0 + size + caves::FAR + caves::STRAYS) {
             if !self.caves.contains_key(&(i, j)) { if self.caves.len() > 60 { self.caves.clear(); } let c = caves::dig(self, i, j).into_iter().map(Rc::new).collect(); self.caves.insert((i, j), c); }

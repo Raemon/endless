@@ -5,7 +5,7 @@ use crate::{crags, flora, laws, people, sites, tex, tools, world};
 pub const BLOCK: [&str; 12] = ["x", "y", "z", "turn", "wide", "high", "deep", "kind", "r", "g", "b", "glow"]; // sites::pack
 pub const VERTEX: [&str; 7] = ["x", "y", "z", "r", "g", "b", "glow"]; // mesh::Mesh
 pub const PLANT: [&str; 10] = ["x", "y", "z", "turn", "size", "slot", "i", "j", "age", "wind"]; // lib::chunk, buffer 3
-pub const LIE: [&str; 6] = ["level", "bank", "fx", "fz", "temp", "woods"]; // lib::chunk, buffer 4: for each vertex, some of what SPOT says
+pub const LIE: [&str; 7] = ["level", "bank", "fx", "fz", "temp", "woods", "hole"]; // lib::chunk, buffer 4: for each vertex, some of what SPOT says, and whether the ground is open there, over a cave or a cleft
 pub const SPOT: [&str; 10] = ["h", "level", "bank", "fx", "fz", "temp", "woods", "slope", "dx", "dz"]; // lib::spot
 
 /// Numbers that are both constants here and, by the same names, in `SHARED.WOOD` on the page.

@@ -73,7 +73,7 @@ const THICKET: u32 = 3; const THICKEST: f32 = 0.75;
         let (x, z) = (a as f64 * step, b as f64 * step);
         let c = s.w.surface(x0 + x, z0 + z, &ps[k], nr[1]);
         slopes[a * (n + 1) + b] = nr[1];
-        if lod < 3 { let p = &ps[k]; s.f[4].extend_from_slice(&[if p.pan < 0.5 { p.level } else { -999. }, p.bank, p.flow[0], p.flow[1], p.temp, c.woods]); }
+        if lod < 3 { let p = &ps[k]; s.f[4].extend_from_slice(&[if p.pan < 0.5 { p.level } else { -999. }, p.bank, p.flow[0], p.flow[1], p.temp, c.woods, 0.]); }
         s.f[0].extend_from_slice(&[x as f32, ps[k].h, z as f32]); s.f[1].extend_from_slice(&nr);
         s.b.extend_from_slice(&c.bytes());
     } }
@@ -153,6 +153,9 @@ const THICKET: u32 = 3; const THICKEST: f32 = 0.75;
 fn hole(s: &mut State, x0: f64, z0: f64, size: f64) {
     let hollows: Vec<crags::Stone> = s.w.caves_near(x0, z0, size).iter().flat_map(|c| c.hollows.iter().map(|h| h.moved([(c.x - x0) as f32, 0., (c.z - z0) as f32]))).collect();
     if hollows.is_empty() { return; }
+    let own = shared::LIE.len(); let edge = 1.5;
+    let (ground, told) = s.f.split_at_mut(4);
+    for (k, lie) in told[0].chunks_mut(own).enumerate() { let p: V3 = std::array::from_fn(|q| ground[0][k * 3 + q]); if hollows.iter().any(|h| h.out(p, edge) < edge) { lie[own - 1] = 1.; } }
     let mut kept = Vec::with_capacity(s.idx[0].len());
     for t in std::mem::take(&mut s.idx[0]).chunks(3) {
         let place = |k: u32| -> V3 { let k = k as usize * 3; [s.f[0][k], s.f[0][k + 1], s.f[0][k + 2]] };
@@ -268,7 +271,7 @@ mod tests {
     /// Roads can be walked: hardly anywhere on one, away from water, is the ground too loose to stand on. The rest are forks in canyon country.
     #[test] fn roads_can_be_walked() { let (mut n, mut bad, mut worst) = (0, 0, 0f32); for seed in [3, 7, 12, 21, 33, 40, 52, 64] { let mut w = World::rolled(seed, &[-1., 0.9, -1., -1., -1., -1., -1., -1.]); for k in 0..60000 { let (x, z) = ((k % 300) as f64 * 7.3 - 1000., (k / 300) as f64 * 9.1 - 900.); if w.path(x, z) > 1.5 { continue; } let p = w.point(x, z, 0.); if p.bank < 10. { continue; } let s = ((w.height(x + 1., z) - w.height(x - 1., z)) / 2.).hypot((w.height(x, z + 1.) - w.height(x, z - 1.)) / 2.); n += 1; bad += (s > 0.86) as i32; worst = worst.max(s); } } println!("{bad} of {n} road points too steep, worst {worst}"); assert!(n > 500 && bad * 50 < n); }
     /// What a square of ground says about its vertices is what asking about each spot would say.
-    #[test] fn squares_agree_with_spots() { for lod in 0..3u32 { init(7, -1., -1., -1., -1., -1., -1., -1., -1.); let size = 96. * (1 << lod) as f64; chunk(3, -2, size, 48, lod); let (h, lie) = (st().f[0].clone(), st().f[4].clone()); assert_eq!(lie.len(), 49 * 49 * 6); for k in 0..49 * 49 { let (x, z) = (3. * size + h[k * 3] as f64, -2. * size + h[k * 3 + 2] as f64); if lod == 0 { assert_eq!(h[k * 3 + 1], height(x, z)); } let p = st().w.point(x, z, 20.); assert!((p.h - h[k * 3 + 1]).abs() < 0.01); assert_eq!(lie[k * 6 + 1], p.bank); if p.pan < 0.5 { assert_eq!(lie[k * 6], p.level); } } } }
+    #[test] fn squares_agree_with_spots() { for lod in 0..3u32 { init(7, -1., -1., -1., -1., -1., -1., -1., -1.); let size = 96. * (1 << lod) as f64; chunk(3, -2, size, 48, lod); let (h, lie) = (st().f[0].clone(), st().f[4].clone()); assert_eq!(lie.len(), 49 * 49 * 7); for k in 0..49 * 49 { let (x, z) = (3. * size + h[k * 3] as f64, -2. * size + h[k * 3 + 2] as f64); if lod == 0 { assert_eq!(h[k * 3 + 1], height(x, z)); } let p = st().w.point(x, z, 20.); assert!((p.h - h[k * 3 + 1]).abs() < 0.01); assert_eq!(lie[k * 7 + 1], p.bank); if p.pan < 0.5 { assert_eq!(lie[k * 7], p.level); } } } }
     /// Worlds really are different from one another.
     #[test] fn worlds_differ() { let mut high = vec![]; for s in 0..12 { let mut w = World::new(s); let mut top = 0f32; for i in 0..40 { for j in 0..40 { top = top.max(w.height(i as f64 * 90., j as f64 * 90.)); } } high.push(top); println!("  {} {:?} top {top}", laws::Laws::name(s), w.laws.all()); } let (a, b) = (high.iter().copied().fold(f32::MAX, f32::min), high.iter().copied().fold(0., f32::max)); assert!(b > a * 1.8); }
     #[test] fn sites_build_everywhere() {

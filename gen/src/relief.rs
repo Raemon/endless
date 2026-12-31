@@ -101,12 +101,20 @@ impl Relief {
     }
 }
 
-/// Where a height is among beds of rock, each about so `thick` and no two alike: the bed's number, how far up it from 0 to 1, and how thick it is.
-fn bed(seed: u32, y: f32, thick: f32) -> (i32, f32, f32) {
+/// How thick beds are, more or less: so much at the level of the sea, and so much more for every metre over it.
+#[derive(Clone, Copy)]
+pub struct Thick { pub at_sea: f32, pub more: f32 }
+impl Thick {
+    /// How many beds lie under a height. Beds must be counted up from below: a height over the thickness there would hardly rise at all where they thicken fast, and their walls would be ramps.
+    fn beds(self, y: f32) -> f32 { if self.more == 0. { y / self.at_sea } else { (1. + self.more * y / self.at_sea).max(0.05).ln() / self.more } }
+    fn height(self, beds: f32) -> f32 { if self.more == 0. { beds * self.at_sea } else { ((beds * self.more).exp() - 1.) * self.at_sea / self.more } }
+}
+/// Where a height is among beds of rock, no two alike: the bed's number, how far up it from 0 to 1, and how thick it is.
+fn bed(seed: u32, y: f32, thick: Thick) -> (i32, f32, f32) {
     let start = |i: i32| i as f32 + 0.55 * unit(hash(seed, i, 0, 715));
-    let t = y / thick; let mut number = t.floor() as i32; if t < start(number) { number -= 1; }
-    let (a, b) = (start(number), start(number + 1));
-    (number, (t - a) / (b - a), (b - a) * thick)
+    let t = thick.beds(y); let mut number = t.floor() as i32; if t < start(number) { number -= 1; }
+    let (a, b) = (thick.height(start(number)), thick.height(start(number + 1)));
+    (number, ((y - a) / (b - a)).clamp(0., 1.), b - a)
 }
 
 /// How much a wall of rock rises a metre, and one right round a mountain.
@@ -115,7 +123,7 @@ const GREAT_WALL: f32 = 12.;
 
 /// Parts a hillside that rises `steep` a metre into beds: each a slope that rises no more than `easy`, and then a wall. Beds are more or less `hard`, and a soft one makes little of a wall or none.
 /// How much higher or lower a spot ends, and how much of a wall it is in, 0 to 1.
-fn part(seed: u32, y: f32, thick: f32, steep: f32, easy: f32, wall: f32, hard: impl Fn(i32) -> f32) -> (f32, f32) {
+fn part(seed: u32, y: f32, thick: Thick, steep: f32, easy: f32, wall: f32, hard: impl Fn(i32) -> f32) -> (f32, f32) {
     let (number, up, thick) = bed(seed, y, thick);
     let steep = steep.max(0.05);
     let (ease, wall) = ((easy / steep).min(0.7), (wall / steep).max(1.3));
@@ -127,8 +135,8 @@ fn part(seed: u32, y: f32, thick: f32, steep: f32, easy: f32, wall: f32, hard: i
 
 /// What a hillside is made of. Lengths in metres.
 #[derive(Clone, Copy)]
-pub struct Build { /** of a bed that makes a cliff */ pub cliff: f32, /** how readily it breaks at all, 0 to 1 */ pub rocky: f32,
-    /** One bed in so many is harder than all the rest, and makes a cliff right round a mountain, but for a breach here and there; none if 0. */ pub great: i32 }
+pub struct Build { /** of the beds that make cliffs */ pub cliff: Thick, /** how readily it breaks at all, 0 to 1 */ pub rocky: f32,
+    /** One bed in so many is harder than all the rest, and makes a cliff right round a mountain; none if 0. */ pub great: i32 }
 
 /// A hillside as weather leaves it, where it was `h` high and rose so much a metre along x and z. Here a few hard beds stand out as long cliffs, with slopes between them that can be walked;
 /// there it is broken into crags, to be scrambled over or walked between; and elsewhere it is a plain slope, as steep as it was.
@@ -152,7 +160,7 @@ pub fn weathered(seed: u32, x: f64, z: f64, h: f32, [gx, gz]: [f32; 2], b: Build
     let cliffs = if is_great(now) { 1. } else { smooth(0.25, 0.45, steep) } * b.rocky;
     // a bed is hard for some way along the hill, and then gives out; and more of them are where a hill is steep
     let hard = |bed: i32| {
-        if is_great(bed) { return smooth(0.9, 0.78, noise(seed ^ 734, x / 150. + bed as f64 * 31.7, z / 150.)); }
+        if is_great(bed) { return 1.; }
         let along = noise(seed ^ 729, x / 270. + bed as f64 * 17.3, z / 270. - bed as f64 * 9.1);
         smooth(-0.1, 0.16, along + 0.5 * kind + 0.55 * (steep - 0.75).clamp(-0.4, 0.6) + 0.28 * (unit(hash(seed, bed, 0, 730)) - 0.5))
     };
@@ -163,6 +171,6 @@ pub fn weathered(seed: u32, x: f64, z: f64, h: f32, [gx, gz]: [f32; 2], b: Build
     let crowd = smooth(0.05, -0.25, kind + 0.3 * n(723, 60.)).max(smooth(0.8, 1.1, steep));
     let crag = smooth(-0.12, 0.2, n(724, 26.) + 0.5 * n(731, 11.) + 0.25 * (crowd - 0.5));
     let steps = crowd * crag * smooth(0.34, 0.6, left) * (1. - in_wall * cliffs) * b.rocky;
-    let (step, _) = part(seed ^ 725, y + 5. * n(726, 23.) + 2. * n(732, 9.), 7.5, left, 0.3, WALL, |bed| 0.5 + unit(hash(seed, bed, 0, 733)));
+    let (step, _) = part(seed ^ 725, y + 5. * n(726, 23.) + 2. * n(732, 9.), Thick { at_sea: 7.5, more: 0. }, left, 0.3, WALL, |bed| 0.5 + unit(hash(seed, bed, 0, 733)));
     h + cliff * cliffs + step * steps
 }

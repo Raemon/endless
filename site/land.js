@@ -128,14 +128,14 @@ function waterIn(t, x, z) {
 /** What a spot is like, for weather and animals: height, water level, metres to water, flow, temperature, woods, slope and which way it falls. */
 function spotAt(x, z) {
   const t = lieOf(x, z, 0, 2); if (!t) return Gen.now.spot(x, z); const w = t.lie, i = (round((x - t.x) / t.step) * CORNERS + round((z - t.z) / t.step)) * LIE.n, h = heightIn(t, x, z), dx = (h - farH(x + 4, z)) / 4, dz = (h - farH(x, z + 4)) / 4;
-  return { h, level: w[i + LIE.level], bank: w[i + LIE.bank], fx: w[i + LIE.fx], fz: w[i + LIE.fz], temp: w[i + LIE.temp], woods: w[i + LIE.woods], slope: hypot(dx, dz), dx, dz };
+  return { h, level: w[i + LIE.level], bank: w[i + LIE.bank], fx: w[i + LIE.fx], fz: w[i + LIE.fz], temp: w[i + LIE.temp], woods: w[i + LIE.woods], hole: !!w[i + LIE.hole], slope: hypot(dx, dz), dx, dz };
 }
 /** Ground or water surface, whichever is higher. */
 const surf = (x, z) => max(groundH(x, z), waterH(x, z));
 /** Looks about a place, from `near` metres off to so many `more`, for a spot that will do: `ok` is told what the squares say of each. A few tries, and then nothing. `way` and `spread` keep to one side. */
 function scout(tries, x, z, near, more, ok, way = 0, spread = 2 * PI) { while (tries--) { const a = way + (random() - .5) * spread, d = near + random() * more, u = x + sin(a) * d, v = z + cos(a) * d, q = spotAt(u, v); q.x = u; q.z = v; if (ok(q)) return q; } return null; }
 /** Whether a spot is dry by so much, no steeper than so, and not in too thick a wood. */
-const isOpen = (q, dry, steep, woods = 2) => q.h > q.level + dry && q.slope < steep && q.woods < woods;
+const isOpen = (q, dry, steep, woods = 2) => q.h > q.level + dry && q.slope < steep && q.woods < woods && !q.hole;
 /** Calls `f` for each trunk or boulder that a round thing at `p` has run into: the way out of it, how far, and between what heights it stands. */
 function bumped(p, r, f) { for (let i = 0; i < trunks.length; i += 5) { const dx = p.x - trunks[i], most = trunks[i + 2] + r; if (dx > most || dx < -most) continue; const dz = p.z - trunks[i + 1], d = hypot(dx, dz); if (d < most && d > .001) f(dx / d, dz / d, most - d, trunks[i + 4], trunks[i + 3]); } }
 onLeaving(() => { for (const n of nodes.values()) fell(n); nodes.clear(); want = []; inflight = 0; trunks = []; trunkDue = true; patchAt = null; patchBusy = false; hc.clear(); surveying.now(); });
