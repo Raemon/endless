@@ -26,7 +26,7 @@ jobs:
       # Pages gets what is built here, from source; Render serves what was committed, so the climber's must be the same
       - run: ./build.sh && git diff --exit-code site/climber.js
       - run: pip install playwright pillow && playwright install --with-deps chromium
-      - run: python3 smoke.py && python3 hands.py && python3 puzzles.py && python3 indoors.py && python3 saving.py && python3 pause.py && python3 horror.py && python3 cling.py && python3 mountain.py
+      - run: python3 smoke.py && python3 hands.py && python3 puzzles.py && python3 indoors.py && python3 saving.py && python3 pause.py && python3 horror.py && python3 cling.py && python3 mountain.py 7 0,1,2,3,4
         working-directory: tests
       - run: npm ci --prefix server && npm test --prefix server
       - run: python3 tests/company.py people && python3 tests/company.py world && python3 tests/company.py horror

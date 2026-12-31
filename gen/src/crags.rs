@@ -390,7 +390,7 @@ struct Hold { p: V3, side: V3, w: f32, n: [f32; 2], face: [f32; 2] }
 fn made(b: &Block, seed: u32) -> Option<Stone> {
     let at = b.mid.map(|v| (v * 8.) as i32); let mut g = Rng::new(hash(seed, at[0].wrapping_mul(31).wrapping_add(at[1]), at[2], 113));
     let (along, out) = ([b.along[0], 0., b.along[1]], [b.out[0], 0., b.out[1]]); let [l, u, o] = b.half;
-    let small = matches!(b.role, Role::Rung | Role::Hold | Role::Tip); let askew = match b.role { Role::Rung => 0.12, Role::Hold | Role::Tip => 0., _ => 0.005 / l.max(o) };
+    let small = matches!(b.role, Role::Rung | Role::Hold | Role::Tip); let askew = match b.role { Role::Rung => 0.12, _ => 0. };
     let plane = |v: V3, far: f32| { let v = norm(v); (v, dot(v, b.mid) + far) };
     let mut faces = vec![plane([0., 1., 0.], u), plane([0., -1., 0.], u)];
     for (v, w, far) in [(along, out, l), (out, along, o)] { for s in [1f32, -1.] { faces.push(plane(add(mul(v, s), add(mul(w, g.r(-askew, askew)), [0., g.r(-askew, askew), 0.])), far)); } }
@@ -643,6 +643,13 @@ mod tests {
     /// No section can be got past by feet alone, and only those that ask for one by a jump at a run.
     #[test] fn the_trail_cannot_be_got_round() {
         let ways: Vec<_> = [7, 11, 23, 40, 5, 77, 1234, 999].map(|seed| std::thread::spawn(move || { let mut w = World::new(seed); w.raise_mountain(); let m = w.mountain.clone().unwrap(); let mut bad = 0; for (k, s) in m.stretches.iter().enumerate() { let jumps = s.moves.iter().all(|m| matches!(m, crate::mountain::Move::Jump | crate::mountain::Move::Crawl)); if let Some(v) = afoot_past(&mut w, s, if jumps { 2.4 } else { 4.4 }) { bad += 1; println!("world {seed}, section {k} {:?} is got round: {v}", s.moves); } } bad })).into_iter().map(|t| t.join().unwrap()).collect(); assert_eq!(ways, [0; 8]);
+    }
+    /// Behind every hold there is rock for it to be on: what was shattered has lost no piece.
+    #[test] fn holds_are_on_something() {
+        let (mut n, mut bare, mut lost) = (0, 0, 0); for seed in [7, 11, 23, 40] { let mut w = World::new(seed); w.raise_mountain(); let m = w.mountain.clone().unwrap();
+            for s in &m.stretches { lost += s.blocks.iter().filter(|b| made(b, seed).is_none()).count(); let solid: Vec<Stone> = s.blocks.iter().filter(|b| !matches!(b.role, Role::Rung | Role::Hold | Role::Tip)).filter_map(|b| made(b, seed)).collect();
+                for b in s.blocks.iter().filter(|b| matches!(b.role, Role::Rung | Role::Hold | Role::Tip)) { let into = if b.role == Role::Rung { mul([b.along[0], 0., b.along[1]], b.half[0] + 0.15) } else { mul([b.out[0], 0., b.out[1]], -b.half[2] - 0.15) }; let q = add(b.mid, into); n += 1; if !solid.iter().any(|s| s.out(q, 0.05) < 0.04) { bare += 1; if bare < 9 { println!("world {seed} {:?}: a {:?} with nothing behind it, {:?}", s.moves, b.role, s.blocks.iter().filter(|b| b.role == Role::Blank && made(b, seed).is_none()).map(|b| (b.half, b.cracks.len())).collect::<Vec<_>>()); } } }
+            } } println!("{bare} of {n} holds on nothing; {lost} blocks came to nothing"); assert!(bare == 0);
     }
     /// Whatever has lodged on a ledge lies on a stone that the wide tile draws too, and neither tile leaves the other's stones hanging.
     #[test] fn nothing_hangs_in_the_air() {

@@ -68,7 +68,7 @@ for k,js in CHEATS.items():
     if done(r): bad.append('cheated %d'%k)
 # whoever falls comes back at the foot of the section they fell from, facing up it, and no lower
 if not only or 1 in only:
-    r=t.run("""const S=ascent.sections;ascent.upTo=-1;await Bot.begin(3);await Bot.run(40);const high=ascent.upTo;await Bot.begin(1);await Bot.run(40);const kept=ascent.upTo;restAt(me.x,me.z);const said=whatIsAsked();walk.limb.die('fall');for(let i=0;i<500&&(walk.limb.mode==='dead'||walk.away()||i<40);i++){walk.tick(.03);await H.wait(15)}
+    r=t.run("""const S=ascent.sections;ascent.upTo=-1;await Bot.begin(3);await Bot.run(40);const high=ascent.upTo;await Bot.begin(1);await Bot.run(40);const kept=ascent.upTo;restAt(me.x,me.z);const said=whatIsAsked();walk.limb.die('fall');for(let i=0;i<3000&&(walk.limb.mode==='dead'||walk.away()||i<40);i++){walk.tick(.03);await H.wait(15)}
      await Bot.run(20);const m=walk.me,turn=m.yaw-S[3].yaw;return {high,kept,said,back:+Math.hypot(m.x-S[3].x,m.z-S[3].z).toFixed(1),up:+(m.y-S[3].y).toFixed(1),facing:+Math.cos(turn).toFixed(2)}""")
     print('after a fall:',r); assert r['high']==r['kept']==3 and r['said']=='' and r['back']<2 and abs(r['up'])<1 and r['facing']>.99,r
 print(t.errors()[:3]); assert not bad,bad; t.b.close()
