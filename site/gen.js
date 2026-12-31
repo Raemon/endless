@@ -37,6 +37,7 @@ const Gen = (() => {
       creature: (kind, seed, i, j) => (g.creature(kind, seed, i, j), { parts: four().map(p => shape.creased(p)) }),
       fauna: (i, j, role, kin) => (g.fauna(i, j, role, kin), { json: JSON.parse(text()), parts: four(5).map(p => shape.creased(p, .3)) }),
       gift: (id, form, i, j) => (g.gift(id, form, i, j), { mesh: shape.creased(floats(0)) }),
+      mountain: () => { g.mountain(); return JSON.parse(text()); },
       coast: () => { g.coast(); return JSON.parse(text()); },
       haunted: (x, z, r, phase, i, j) => (g.haunted(x, z, r, phase, i, j), {}),
       horror: seed => { g.horror(seed); const json = JSON.parse(text()), mesh = floats(0); let o = 0; return { json, parts: json.bones.map(b => shape.creased(mesh.subarray(o * VERTEX.n, (o += b.n) * VERTEX.n), .3)) }; },
@@ -57,7 +58,7 @@ const Gen = (() => {
   const api = {}, waiting = new Map();
   let crew = [], local, next = 0;
   /** What a world would be like: its name and its laws. Any law given as less than 0 is left to the seed. */
-  api.peek = async (seed, laws, haunted) => { const w = await (api.spare ||= wrap(bytes, SHARED)); w.g.init(seed, ...laws); if (haunted) w.g.flood(); w.g.world(); return JSON.parse(w.text()); };
+  api.peek = async (seed, laws, mode) => { const w = await (api.spare ||= wrap(bytes, SHARED)); w.g.init(seed, ...laws); if (mode === 'horror') w.g.flood(); w.g.world(); return JSON.parse(w.text()); };
   api.start = async (seed, laws) => {
     const { g, run, text, spot } = await wrap(bytes, SHARED);
     g.init(seed, ...laws);
@@ -73,8 +74,8 @@ const Gen = (() => {
   };
   const send = (w, op, args, b) => new Promise(ok => { const id = next++; w.load++; waiting.set(id, ok); w.postMessage({ id, op, args, bytes: b }); });
   api.ask = (op, ...args) => crew.length ? send(crew.reduce((a, b) => b.load < a.load ? b : a), op, args) : new Promise(ok => setTimeout(() => ok(local[op](...args))));
-  /** Says something to every copy, before whatever they are asked next. */
-  api.tell = (op, ...args) => { local[op](...args); for (const w of crew) send(w, op, args); };
+  /** Says something to every copy, before whatever they are asked next. Gives what the one here answers. */
+  api.tell = (op, ...args) => { for (const w of crew) send(w, op, args); return local[op](...args); };
   api.size = () => Math.max(1, crew.length);
   return api;
 })();

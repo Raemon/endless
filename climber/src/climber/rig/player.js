@@ -83,6 +83,9 @@
   // turns, the second arm releases and the eye comes back over the hips.
   PA.overLip = (m) => clamp((m.t / m.dur - (m.deep ? 0.46 : 0)) / (m.deep ? 0.54 : 1), 0, 1);
 
+  // How far a spot is out from the wall they run along; `at`, a spot on it, is given for one that faces neither along x nor z.
+  PA.offWall = (w, x, z) => w.at ? (x - w.at.x) * w.nx + (z - w.at.z) * w.nz : w.nx !== 0 ? (x - w.plane) * w.nx : (z - w.plane) * w.nz;
+
   const CLS_NAME = ['tips', 'half', 'full'];
   // what of a climber is kept between visits besides its plain values: these, as they are; and nothing of these
   const VECS = ['pos', 'vel', 'eye', 'prevEye', 'look', 'fh', 'rt', 'hq', 'hn', 'stepS', 'stats', 'mt', 'wr'], SKIP = { world: 1, events: 1, ignore: 1, aim: 1, footBoxes: 1, hands: 1, mWant: 1 };
@@ -703,9 +706,13 @@
     // A wall run starts in the air, running (W held) along a wall that stands beside the body at least as high as the
     // body is tall, whether the body jumped or dropped off something. The wall may be a long stride off: the body is
     // drawn in to it.
+    canWallrun(inp) {
+      const v = this.vel;
+      return !(this.wrCool > 0 || inp.mz <= 0 || this.crouched || v.y < -11 || Math.hypot(v.x, v.z) < T.wrMinSpeed || this.airTime < 0.06);
+    }
     tryWallrun(inp) {
+      if (!this.canWallrun(inp)) return false;
       const v = this.vel, sp = Math.hypot(v.x, v.z);
-      if (this.wrCool > 0 || inp.mz <= 0 || this.crouched || v.y < -11 || sp < T.wrMinSpeed || this.airTime < 0.06) return false;
       const vx = v.x / sp, vz = v.z / sp;
       let best = null, bestS = 0;
       for (let s = 0; s < 4; s++) {
@@ -728,12 +735,15 @@
         if (top - from < 1.9) continue;
         if (as > bestS) { bestS = as; best = { nx, nz, ax, az, key: k, plane: pr.plane }; }
       }
-      if (!best) return false;
-      const side = -(this.rt.x * best.nx + this.rt.z * best.nz) > 0 ? 1 : -1;
-      this.wr = { nx: best.nx, nz: best.nz, ax: best.ax, az: best.az, t: 0, key: best.key, side, release: 0, plane: best.plane, lifted: this.jumping };
+      return !!best && this.startWallrun(best);
+    }
+    // run: which way the wall faces and which way along it they go, where its plane is, and what tells it from others
+    startWallrun(run) {
+      const v = this.vel, sa = Math.max(v.x * run.ax + v.z * run.az, 6.6);
+      const side = -(this.rt.x * run.nx + this.rt.z * run.nz) > 0 ? 1 : -1;
+      this.wr = { ...run, t: 0, side, release: 0, lifted: this.jumping };
       this.mode = 'wallrun';
-      const sa = Math.max(bestS, 6.6);
-      v.x = best.ax * sa; v.z = best.az * sa;
+      v.x = run.ax * sa; v.z = run.az * sa;
       // (a body that only ran off something is kicked up the wall nearly as well as one that jumped)
       v.y = clamp(v.y * 0.4 + 1.3, v.y > -4 ? 2.6 : 1.0, 3.0);
       this.jumping = false;

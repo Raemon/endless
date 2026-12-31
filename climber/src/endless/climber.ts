@@ -1,8 +1,9 @@
 import { lerp } from "@/lib/math";
 import { BlockClimber } from "../climber/blockClimber";
 import { isOnFoot, PA, type Point, type RigHand, type RigHold, type RigInput, type StandSpot } from "../climber/pa";
-import { isGone, type Ground } from "./ground";
+import { isCrimp, isGone, type Ground } from "./ground";
 import { canLeanTo, leanTo } from "./lean";
+import { stayOnRock, wallAhead } from "./wallrun";
 
 const T = PA.TUNE;
 
@@ -10,6 +11,9 @@ const T = PA.TUNE;
 const LASTING = 0.65;
 const tuned = T as unknown as { strain: number[] };
 tuned.strain = tuned.strain.map((each) => each * LASTING);
+
+/** An edge with room for fingertips only is for getting past: what each hand on one takes of all they have, in a second. */
+const CRIMP_COST = 0.1;
 
 /** A leap is for want of any other way up. However hard it is, it takes this much of what the hands have, and there is
  * not another until the feet have been on something. */
@@ -57,6 +61,8 @@ const LOOKS_A_TICK = 4;
 /** Slopes, as rise over run. Past `HARD` every step up costs; past `LOOSE` the ground goes from under the feet. */
 const HARD = 0.25;
 const LOOSE = 0.86;
+/** Steeper than this a hill stops them, as a wall does. */
+const SHEER = 2.4;
 const SLIDE_PULL = 11;
 const SLIDE_DRAG = 1.5;
 /** Running down anything steeper than this, faster than this, for this long, ends in a tumble. */
@@ -202,6 +208,14 @@ export class HillClimber extends BlockClimber {
     this.moveUp = moveUp;
   }
 
+  override gripLoad(): number {
+    return super.gripLoad() + this.handsCrimping() * CRIMP_COST;
+  }
+
+  private handsCrimping(): number {
+    return this.hands.filter(({ state, hold }) => state === "grip" && hold && isCrimp(hold)).length;
+  }
+
   private hasLeapt = false;
 
   /** Asked for when they cannot, a leap is not so much as gathered for. */
@@ -216,6 +230,19 @@ export class HillClimber extends BlockClimber {
     super.launch();
     this.stamina = stamina - LEAP_COST;
     this.hasLeapt = true;
+  }
+
+  /** Walls that people built are the rig's to find; then the bare faces of cliffs. */
+  override tryWallrun(input: RigInput): boolean {
+    if (!this.canWallrun(input)) return false;
+    const { hills } = this;
+    if (hills.skimming(this.pos, null, () => super.tryWallrun(input))) return true;
+    const run = wallAhead(this, hills.faces);
+    return !!run && this.startWallrun(run);
+  }
+
+  override probeWall(dx: number, dz: number, reach: number) {
+    return this.mode === "wallrun" && this.wr?.face ? stayOnRock(this, this.hills.faces, reach) : super.probeWall(dx, dz, reach);
   }
 
   /** How fast loose ground is carrying them, and which way. */
@@ -301,10 +328,22 @@ export class HillClimber extends BlockClimber {
   /** The rig's own boxes first, then the hill. */
   moveCollide(dx: number, dy: number, dz: number, allowStep: boolean, res: Move) {
     const rig = PA.Player.prototype as unknown as Inner;
-    rig.moveCollide.call(this, dx, dy, dz, allowStep, res);
+    const move = () => rig.moveCollide.call(this, dx, dy, dz, allowStep, res);
+    const { x, z } = this.pos;
+    const face = this.mode === "wallrun" && this.wr?.face;
+    if (face) this.hills.skimming(this.pos, face, move);
+    else move();
     const { pos } = this;
-    const ground = this.hills.floor(pos.x, pos.z, pos.y);
+    let ground = this.hills.floor(pos.x, pos.z, pos.y);
     if (pos.y >= ground) return;
+    const before = Math.max(pos.y, this.hills.floor(x, z, pos.y)); // not from as far under it as a fall has taken them
+    if (ground - before > SHEER * Math.hypot(pos.x - x, pos.z - z) + 0.01) {
+      // as at a wall: the hill is not to be got up by leaping into it
+      Object.assign(pos, { x, z });
+      res.hx = res.hz = true;
+      ground = this.hills.floor(x, z, pos.y);
+      if (pos.y >= ground) return;
+    }
     this.lifted += ground - pos.y;
     pos.y = ground;
     if (dy <= 0) res.hy = -1;

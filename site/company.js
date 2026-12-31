@@ -227,11 +227,11 @@ const offerJoin = () => { $('join').hidden = !nearestFriend() || !isHere(); };
 async function joinOthers() {
   const f = nearestFriend();
   if (!f || travelling) return;
-  const { x, z } = f;
   setOut();
   fadeToSky();
-  await travel(x + 1.5, z + 1.5, true);
-  restAt(me.x, me.z);
+  const { x, z } = ascent ? footNear(f) : { x: f.x + 1.5, z: f.z + 1.5 };
+  await travel(x, z, true);
+  if (!ascent) restAt(me.x, me.z);
 }
 
 async function invite(button) {

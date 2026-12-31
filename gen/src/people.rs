@@ -43,7 +43,7 @@ impl Domain {
 
 /// The ways out of a cell. `links` keeps one bit for each.
 const WAYS: [(i32, i32); 8] = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)];
-pub fn roads(w: &mut World, i: i32, j: i32) -> impl Iterator<Item = (i32, i32)> { let d = w.domain(i, j); let b = d.links[d.at(i, j)]; (0..8).filter(move |k| b >> k & 1 == 1).map(|k| WAYS[k]) }
+pub fn roads(w: &mut World, i: i32, j: i32) -> impl Iterator<Item = (i32, i32)> { let d = w.domain(i, j); let b = d.links[d.at(i, j)]; let lost: Vec<bool> = WAYS.iter().map(|(a, b)| w.is_wild(i, j) || w.is_wild(i.wrapping_add(*a), j.wrapping_add(*b))).collect(); (0..8).filter(move |k| b >> k & 1 == 1 && !lost[*k]).map(|k| WAYS[k]) }
 
 pub fn settle(w: &mut World, id: (i32, i32)) -> Domain {
     let seed = hash(w.seed, id.0, id.1, 301); let mut g = Rng::new(seed); let home = id == (0, 0); let laws = w.laws;

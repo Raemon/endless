@@ -1067,8 +1067,8 @@
             om = 27; qRate = 21; elbowBack = support ? 1 : 0.45;
           }
         } else if (pl.mode === 'wallrun' && pl.wr && pl.wr.side === s) {
-          const w = pl.wr, face = w.plane;
-          tp.set(w.nx !== 0 ? face + w.nx * 0.02 : S.x + w.ax * 0.3, S.y + 0.14 + 0.02 * Math.sin(time * 31), w.nz !== 0 ? face + w.nz * 0.02 : S.z + w.az * 0.3);
+          const w = pl.wr, off = PA.offWall(w, S.x, S.z) - 0.02;
+          tp.set(S.x + w.ax * 0.3 - w.nx * off, S.y + 0.14 + 0.02 * Math.sin(time * 31), S.z + w.az * 0.3 - w.nz * off);
           // palm on the wall, fingers ahead and up
           _a.set(w.ax, 0.45, w.az).normalize();
           _b.set(w.nx, 0, w.nz);

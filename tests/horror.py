@@ -15,7 +15,7 @@ def there(seed=12345,laws='.n1'):
 # ---- The wood ----
 
 def address_keeps_the_mode(t):
-    assert t.ev("['#w7','#w7.r90.x80','#w7.r90.n1'].map(h=>fromHash(h).haunted).join()+toHash(fromHash('#w7.r90.n1'))")=='false,false,truew7.r90.n1'
+    assert t.ev("['#w7','#w7.r90.x80','#w7.r90.n1'].map(h=>fromHash(h).mode).join()+toHash(fromHash('#w7.r90.n1'))")=='normal,normal,horrorw7.r90.n1'
 
 def starts_by_the_sea(t):
     sea="[...Array(64).keys()].some(i=>[20,35,50,65].some(d=>{const q=spotAt(me.x+Math.sin(i/10.2)*d,me.z+Math.cos(i/10.2)*d);return q.level===0&&q.h<-.3}))"
@@ -89,7 +89,7 @@ def caught_while_gliding(t):
 def without_the_mode():
     t=there(7,''); t.go(); t.step(20,.05); assert t.ev("wood===null&&fiends.length===0&&growths.length===0&&hearth===null&&location.hash==='#w7'")
     t.ev("document.getElementById('leave').click();document.getElementById('horror').click()"); t.g.wait_for_timeout(500)
-    assert t.ev("document.getElementById('go').textContent+document.getElementById('title').classList.contains('haunted')")=='Gotrue'; print('a world without it has none'); assert not t.errors(),t.errors()[:3]; t.b.close(); t.p.stop()
+    assert t.ev("document.getElementById('go').textContent+document.getElementById('title').dataset.mode")=='Gohorror'; print('a world without it has none'); assert not t.errors(),t.errors()[:3]; t.b.close(); t.p.stop()
 
 def play(*parts):
     t=there(); [part(t) for part in parts]; e=t.errors(); t.b.close(); t.p.stop(); assert not e,e[:4]

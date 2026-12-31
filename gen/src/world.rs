@@ -1,6 +1,7 @@
 //! The land: provinces with their own geology, rock worn into gullies, rivers that find their way downhill, and where things stand.
 use crate::haunt::{bears_trees, Haunt};
 use crate::laws::Laws;
+use crate::mountain::{self, Mountain};
 use crate::mesh::{hex, lerp, mul, V3};
 use crate::noise::*;
 use crate::people::{self, Domain};
@@ -61,14 +62,18 @@ impl Cover {
     /// Packed for the page: grass colour and bare, rock colour and sand, snow, leaf litter, wet, strata, then the colour of loose ground, and one to spare. Colours are square-rooted.
     pub fn bytes(&self) -> [u8; 16] { let (q, l) = (|v: f32| (v.clamp(0., 1.).sqrt() * 255.) as u8, |v: f32| (v.clamp(0., 1.) * 255.) as u8); let (g, r, s) = (self.grass, self.rock, self.loose); [q(g[0]), q(g[1]), q(g[2]), l(self.bare), q(r[0]), q(r[1]), q(r[2]), l(self.sand), l(self.snow), l(self.floor), l(self.wet), l(self.strata), q(s[0]), q(s[1]), q(s[2]), 255] }
 }
-pub struct World { pub seed: u32, pub laws: Laws, domains: HashMap<(i32, i32), Rc<Domain>>, regions: HashMap<(i32, i32), Rc<Region>>, sites: HashMap<(i32, i32), Site>, nodes: HashMap<(i32, i32), Node>, floors: HashMap<(i32, i32), (f64, f64, f32, bool)>, grades: HashMap<(i32, i32, i32, i32), Rc<Vec<f32>>>, /** the haunted wood, if there is one */ pub haunt: Option<Haunt> }
+pub struct World { pub seed: u32, pub laws: Laws, domains: HashMap<(i32, i32), Rc<Domain>>, regions: HashMap<(i32, i32), Rc<Region>>, sites: HashMap<(i32, i32), Site>, nodes: HashMap<(i32, i32), Node>, floors: HashMap<(i32, i32), (f64, f64, f32, bool)>, grades: HashMap<(i32, i32, i32, i32), Rc<Vec<f32>>>, /** the haunted wood, if there is one */ pub haunt: Option<Haunt>, /** the mountain in the middle of it, if it is a world to climb */ pub mountain: Option<Rc<Mountain>> }
 
 /// The six neighbours in a staggered grid, so rivers have no square corners to turn.
 fn sides(j: i32) -> [(i32, i32); 6] { let o = j.rem_euclid(2); [(1, 0), (-1, 0), (o - 1, 1), (o, 1), (o - 1, -1), (o, -1)] }
 
 impl World {
     pub fn new(seed: u32) -> Self { World::rolled(seed, &[-1.; 8]) }
-    pub fn rolled(seed: u32, set: &[f32; 8]) -> Self { World { seed, laws: Laws::new(seed, set), domains: HashMap::new(), regions: HashMap::new(), sites: HashMap::new(), nodes: HashMap::new(), floors: HashMap::new(), grades: HashMap::new(), haunt: None } }
+    pub fn rolled(seed: u32, set: &[f32; 8]) -> Self { World { seed, laws: Laws::new(seed, set), domains: HashMap::new(), regions: HashMap::new(), sites: HashMap::new(), nodes: HashMap::new(), floors: HashMap::new(), grades: HashMap::new(), haunt: None, mountain: None } }
+    /// Makes it a world to climb. Before anything is asked about the land.
+    pub fn raise_mountain(&mut self) { self.mountain = Some(Rc::new(Mountain::new(self.seed))); }
+    /// Whether a cell is on the mountain or in the sea about it, where nobody has built, or gone, or left anything.
+    pub fn is_wild(&self, i: i32, j: i32) -> bool { self.mountain.is_some() && (i as f64).hypot(j as f64) * CELL < mountain::REACH as f64 + CELL }
 
     pub fn region(&mut self, i: i32, j: i32) -> Rc<Region> {
         if let Some(r) = self.regions.get(&(i, j)) { return r.clone(); }
@@ -260,6 +265,12 @@ impl World {
 
     /// Height without sites. `finest` skips detail smaller than the caller can show.
     pub(crate) fn raw(&mut self, x: f64, z: f64, finest: f32) -> Point {
+        let Some(land) = self.mountain.as_ref().map(|m| m.land(x, z)).filter(|l| l.own > 0.) else { return self.country(x, z, finest) };
+        if land.own >= 1. { let g = self.ground(x, z); let temp = g.sum(|r| r.t) - land.h.max(0.) / 1000.; return Point { h: land.h, g, edge: 999., level: 0., rim: -99., bank: 9e3, flow: [0.; 2], pan: 0., temp }; }
+        let mut p = self.country(x, z, finest); p.h = mix(p.h, land.h, land.own); let far = smooth(0.3, 0., land.own); p.level *= far; p.rim *= far; p
+    }
+    /// The same where there is no mountain.
+    fn country(&mut self, x: f64, z: f64, finest: f32) -> Point {
         let g = self.ground(x, z);
         let at = |w: &World, g: &Ground, x: f64, z: f64| -> f32 { g.w.iter().map(|(r, k)| k * w.shape(r, x, z)).sum() };
         let mut h = at(self, &g, x, z);
@@ -306,6 +317,7 @@ impl World {
 
     /// What stands in a cell, without working out just where in it.
     pub fn kind(&mut self, i: i32, j: i32) -> Kind {
+        if self.is_wild(i, j) { return if (i, j) == (0, 0) { Beacon } else { Empty }; } // the summit is seen by its fire
         let kind = self.domain(i, j).kind(i, j);
         if kind == Ruin && self.ground(i as f64 * CELL, j as f64 * CELL).w[0].0.form == 8 { Geyser } else { kind } // hot ground
     }
@@ -314,6 +326,7 @@ impl World {
         let seed = hash(self.seed, i, j, 21);
         let mut g = Rng::new(seed);
         let kind = self.kind(i, j); g.u();
+        if let (Some(m), (0, 0)) = (&self.mountain, (i, j)) { return Site { x: 0., z: 0., base: m.summit(), r: 12., kind, seed }; }
         let r = match kind { Town => 46., Landmark => 27., Relic => 20., Empty => 5., Farm => 21., Mill => 22., Quarry | Sky | Vault | Ruin => 17., Shrine => 15., Graves => 13., Beacon => 12., Camp => 9., Way => 8., _ => 11. };
         // Of a few places nearby, whoever built it chose the flattest dry one. A beacon wants height, a mill wants water.
         let mut best = (f32::MAX, 0., 0., 0.); let far = if kind == Town { 0.18 } else { 0.27 };
@@ -362,8 +375,8 @@ impl World {
     pub fn along(&mut self, i: i32, j: i32, (di, dj): (i32, i32), t: f64) -> ([f64; 2], [f64; 2]) { let (p, q) = (self.site(i, j), self.site(i.wrapping_add(di), j.wrapping_add(dj))); let at = |t: f64| { let (x, z) = self.wander(p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t, -1.); [x, z] }; let (a, b) = (at(t), at(t + 0.02)); let l = (b[0] - a[0]).hypot(b[1] - a[1]); (a, [(b[0] - a[0]) / l, (b[1] - a[1]) / l]) }
     /// Roads wander a little from the straight line between places.
     fn wander(&self, x: f64, z: f64, way: f64) -> (f64, f64) { (x + way * 14. * noise(self.seed ^ 31, x / 105., z / 105.) as f64, z + way * 14. * noise(self.seed ^ 32, x / 105., z / 105.) as f64) }
-    /// Metres to the nearest road.
-    pub fn path(&mut self, x: f64, z: f64) -> f32 { self.roads_near(x, z).iter().map(|r| r.0).fold(999., f32::min) }
+    /// Metres to the nearest road, or trail.
+    pub fn path(&mut self, x: f64, z: f64) -> f32 { let trail = self.mountain.as_ref().map_or(999., |m| m.to_trail(x, z)); self.roads_near(x, z).iter().map(|r| r.0).fold(trail, f32::min) }
 
     /// Heights along a road, cut and banked so that it is never steeper than it must be to get from one end to the other.
     fn grade(&mut self, id: (i32, i32, i32, i32)) -> Rc<Vec<f32>> {
@@ -389,7 +402,7 @@ impl World {
     }
     /// How wooded a place is, 0 to 1. Trees like shelter, water and not being on cliffs.
     pub fn woods(&self, x: f64, z: f64, p: &Point, ny: f32) -> f32 {
-        let own = self.own_woods(x, z, p, ny);
+        let own = self.own_woods(x, z, p, ny) * self.mountain.as_ref().map_or(1., |m| m.leaves_trees(x, z));
         match &self.haunt { None => own, Some(h) => mix(own, h.wood(x, z) * bears_trees(p, ny), smooth(-6., 4., h.depth(x, z))) } // its clearings are its own
     }
     /// The same, but for any haunted wood.
