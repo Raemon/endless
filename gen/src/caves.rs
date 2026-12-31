@@ -46,7 +46,7 @@ impl Door {
     }
 }
 
-pub struct Cave { /** where it is entered */ pub x: f64, pub z: f64, /** into the hill */ pub way: [f32; 2], rooms: Vec<Room>, /** its rooms in the world's directions, about the entrance; heights are the world's */ pub hollows: Vec<Stone>, /** and what stands there */ pub solids: Vec<Stone>, /** where daylight comes in */ pub mouths: Vec<V3>, /** the open ground it comes out on */ pub out: V3, pub deeds: Vec<&'static str>, /** cut by people, and square */ pub is_ruin: bool }
+pub struct Cave { /** where it is entered */ pub x: f64, pub z: f64, /** into the hill */ pub way: [f32; 2], rooms: Vec<Room>, /** its rooms in the world's directions, about the entrance; heights are the world's */ pub hollows: Vec<Stone>, /** and what stands there */ pub solids: Vec<Stone>, /** where daylight comes in */ pub mouths: Vec<V3>, /** the open ground it comes out on */ pub out: V3, pub deeds: Vec<&'static str>, /** cut by people, and square */ pub is_ruin: bool, /** the way through a cave, over its floors from one doorway to the next */ pub line: Vec<V3> }
 
 /// The lie of the hill about an entrance.
 struct Hill<'a> { w: &'a mut World, x: f64, z: f64, way: [f32; 2] }
@@ -100,7 +100,7 @@ impl<'a, 'b> Dig<'a, 'b> {
         for k in 0..14 {
             let deeds = |d: &str| self.deeds.iter().filter(|q| **q == d).count();
             let (climbs, runs, crawls) = (deeds("climb"), deeds("run"), deeds("crawl"));
-            if climbs > 1 && runs > 0 && crawls > 2 && self.chimney().is_some() { let seed = self.g.u(); let c = finished(self.hill, seed, self.is_ruin, self.rooms, self.mouths, self.deeds); return c.has_room_along(&self.line).then_some(c); }
+            if climbs > 1 && runs > 0 && crawls > 2 && self.chimney().is_some() { let seed = self.g.u(); let mut c = finished(self.hill, seed, self.is_ruin, self.rooms, self.mouths, self.deeds); let [a, b] = c.way; c.line = self.line.iter().map(|[u, y, v]| [a * u - b * v, *y, b * u + a * v]).collect(); return c.has_room_along().then_some(c); }
             let done = match (self.deeds.last(), k % 2) { (Some(&"crawl"), _) if runs == 0 && climbs > 0 => self.gallery(true), (Some(&"crawl"), _) if self.g.yes(0.3) => { let run = self.g.yes(0.6); self.gallery(run) } (Some(&"crawl"), _) => self.chamber(), _ => self.crawl() };
             done?;
         }
@@ -127,7 +127,7 @@ impl<'a, 'b> Dig<'a, 'b> {
         self.put(self.door.room([-6., deep], wide, [0., HEADROOM + 0.2]), true)?;
         self.mouths.push(self.door.on(1.).at);
         self.line.push(self.door.on(1.).at);
-        self.door = self.door.on(deep);
+        self.door = self.door.on(deep); self.line.push(self.door.at);
         Some(())
     }
 
@@ -329,15 +329,14 @@ fn finished(hill: &Hill, seed: u32, is_ruin: bool, rooms: Vec<Room>, mouths: Vec
     let [c, s] = hill.way; let turned = |[u, y, v]: V3| [c * u - s * v, y, s * u + c * v];
     let hollows = rooms.iter().enumerate().flat_map(|(k, r)| { let g = &mut Rng::new(hash(seed, k as i32, 0, 741)); if is_ruin { wrought(r, &turned, g) } else { worn(r, &turned, g) } }).collect();
     let mouths: Vec<V3> = mouths.into_iter().map(turned).collect();
-    Cave { x: hill.x, z: hill.z, way: hill.way, rooms, hollows, solids: vec![], out: *mouths.last().unwrap(), mouths, deeds, is_ruin }
+    Cave { x: hill.x, z: hill.z, way: hill.way, rooms, hollows, solids: vec![], out: *mouths.last().unwrap(), mouths, deeds, is_ruin, line: vec![] }
 }
 
 impl Cave {
-    /// Whether somebody bent low fits all along a line on its floors.
-    fn has_room_along(&self, line: &[V3]) -> bool {
+    /// Whether somebody bent low fits all along the way through.
+    fn has_room_along(&self) -> bool {
         const LOW: f32 = 0.3; const HIGH: f32 = 1.24; const WIDE: f32 = 0.42;
-        let [c, s] = self.way; let turned = |[u, y, v]: V3| [c * u - s * v, y, s * u + c * v];
-        line.windows(2).all(|p| { let far = sub(p[1], p[0]); let n = (dot(far, far).sqrt() / 0.25).ceil() as i32; (0..=n).all(|k| { let at = turned(add(p[0], mul(far, k as f32 / n.max(1) as f32)));
+        self.line.windows(2).all(|p| { let far = sub(p[1], p[0]); let n = (dot(far, far).sqrt() / 0.25).ceil() as i32; (0..=n).all(|k| { let at = add(p[0], mul(far, k as f32 / n.max(1) as f32));
             [(0., 0.), (WIDE, 0.), (-WIDE, 0.), (0., WIDE), (0., -WIDE)].iter().all(|(a, b)| [LOW, HIGH].iter().all(|up| { let q = add(at, [*a, *up, *b]); self.hollows.iter().any(|h| h.out(q, 0.) < 0.) }))
         }) })
     }

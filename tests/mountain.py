@@ -6,10 +6,10 @@ seed=int(sys.argv[1]) if len(sys.argv)>1 else 7; parts=sys.argv[2].split(',') if
 t=T(seed,320,200,laws='.u1',init=SEEDED+UNPAINTED); t.go(); t.step(3,.02)
 t.ev("""window.Bot={
  down:{},keys(o){for(const k of ['KeyW','ShiftLeft','Space','KeyC'])if(!!o[k]!==!!Bot.down[k])H.key(k,(Bot.down[k]=!!o[k])?1:0)},
- async run(n,f){for(let i=0;i<n;i++){if(f&&f(i))return i;walk.tick(1/60);if(i%20===19){walk.stream(false);walk.settle(false);await new Promise(r=>setTimeout(r,1))}}return n},
+ async run(n,f){for(let i=0;i<n;i++){/* the game holds them still until the rock about them has come; time goes faster here than that takes */for(let w=0;w<400&&isUnderground()&&!Rocks.isFirm(me.x,me.y+.1,me.z);w++){walk.stream(true);walk.settle(true);await H.wait(20)}if(f&&f(i))return i;walk.tick(1/60);if(i%20===19){walk.stream(false);walk.settle(false);await new Promise(r=>setTimeout(r,1))}}return n},
  face(x,z,pitch=0){walk.me.yaw=Math.atan2(walk.me.x-x,walk.me.z-z);walk.me.pitch=pitch},
  off:(x,z)=>Math.hypot(walk.me.x-x,walk.me.z-z),
- async stand(x,y,z){Bot.keys({});walk.limb.stamina=1;await H.stay(x,y,z);walk.place(x,y,z);await Bot.run(30)},
+ async stand(x,y,z){Bot.keys({});walk.limb.stamina=1;await H.stay(x,y,z);for(let w=0;w<500&&window.caves&&!Rocks.isFirm(x,y,z)&&y<groundH(x,z)+1;w++){walk.place(x,y,z);walk.tick(.004);walk.stream(true);walk.settle(true);await H.wait(20)}walk.place(x,y,z);await Bot.run(30)},
  /** Up whatever is in front of them by whatever is above: one hand, then the other. */
  async climb(to,yaw,secs=40){const l=walk.limb,m=walk.me;let wait=0,turn=0;const looks=[];for(const p of [1.1,.8,.5,1.35,.2])for(const y of [0,.35,-.35,.75,-.75])looks.push([p,y]);
   const seek=(h,over)=>{let q=null;for(const [p,y] of looks){m.pitch=p;m.yaw=yaw+y;l.look.x=-Math.sin(m.yaw)*Math.cos(p);l.look.y=Math.sin(p);l.look.z=-Math.cos(m.yaw)*Math.cos(p);const g=l.findGrip(h,true,true);if(!g||g.y<=over+.04)continue;const o=l.hands[h===l.hands[0]?1:0].hold,worth=g.y-(o?.45*Math.hypot(g.x-o.x,g.z-o.z):0);if(!q||worth>q.worth)q={...g,p,y,worth}}m.pitch=q?q.p:.6;m.yaw=yaw+(q?q.y:0);return q};
@@ -27,12 +27,12 @@ if 'shore' in parts:
     check('begins on the shore',r['ground'] and r['high']<14 and r['summit']>650 and r['off']<3 and r['said']=='',r)
 # natural caves near the start that have a gallery to run through
 n=t.run("const all=await Gen.ask('caves',-1600,-1600,3200);window.caves=all.filter(c=>c.asks.includes('run'));return caves.length"); print(n,'caves with a gallery')
-CRAWL="""const c=caves[arg],[x,y,z]=c.rooms[0],[a,,b]=c.rooms[1],[p,,q]=c.rooms[2];await Bot.stand(x,y+.1,z);const from=limb.pos.y;
- let k=0;const to=[[a,b],[p,q]];Bot.keys({KeyW:1,KeyC:1});await Bot.run(1500,()=>{if(k>1)return true;const [u,v]=to[k];Bot.face(u,v);if(Bot.off(u,v)<.7)k++});Bot.keys({});const crouched=limb.crouched;H.key('KeyC',0);
- return {k,crouched,under:isUnderground(),mode:limb.mode,fell:+(from-limb.pos.y).toFixed(1)}"""
+CRAWL="""const c=caves[arg],[x,y,z]=c.line[0];let last=0;while(c.line[last+1]&&Math.abs(c.line[last+1][1]-y)<.3&&Math.hypot(c.line[last+1][0]-c.line[last][0],c.line[last+1][2]-c.line[last][2])<8)last++;await Bot.stand(x,y+.1,z);const from=limb.pos.y;
+ let k=1;Bot.keys({KeyW:1,KeyC:1});await Bot.run(2200,()=>{if(k>last)return true;const [u,,v]=c.line[k];Bot.face(u,v);if(Bot.off(u,v)<.35)k++});Bot.keys({});
+ return {k,last,crouched:limb.crouched,under:isUnderground(),mode:limb.mode,fell:+(from-limb.pos.y).toFixed(1)}"""
 if 'crawl' in parts:
     r=[t.run(CRAWL,k) for k in range(min(3,n))]
-    check('crawls in',sum(q['k']==2 and q['crouched'] and q['under'] for q in r)>=2,r)
+    check('crawls in',all(q['k']>q['last']>1 and q['under'] for q in r),r)
 # a gallery is the room before its pit: along it from end to end, close by one wall and then, if that was the wrong one, by the other
 GALLERY="""const c=caves[arg],i=c.rooms.findIndex((r,k)=>k&&c.rooms[k+1]&&c.rooms[k+1][1]<r[1]-3&&r[3]>4),[x,y,z]=c.rooms[i],pit=c.rooms[i+1],from=c.rooms[i-1],l=Math.hypot(x-from[0],z-from[2]),ways=[[c.way[0],c.way[1]],[-c.way[1],c.way[0]],[-c.way[0],-c.way[1]],[c.way[1],-c.way[0]]];
  const [ax,az]=ways.sort((a,b)=>b[0]*(x-from[0])+b[1]*(z-from[2])-a[0]*(x-from[0])-a[1]*(z-from[2]))[0],out={tries:[]};const at=()=>(limb.pos.x-x)*ax+(limb.pos.z-z)*az,pitAt=(pit[0]-x)*ax+(pit[2]-z)*az;

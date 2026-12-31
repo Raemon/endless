@@ -51,7 +51,11 @@ const Rocks = (() => {
     settle(now) { if (now) handling.now(); if (!handling()) return; for (const t of tiles.values()) { if (t.l) continue; const d = far(0, t.x, t.y, t.z); if (!t.asked && t.got && d < 24) firm(t); if (!t.solid) continue; if (d > 20 ? !t.boxes : d > 9 || isHard(t)) continue; if (d > 20) soften(t, now); else { const { x, y, z } = me, fits = y => limb.fits(x, y + .05, z, 1.2), free = d < 1 && fits(y); harden(t, now); if (free && !fits(y)) for (let up = .25; up < 60; up += .25) if (fits(y + up)) { place(x, y + up, z); break; } } if (!now) return; } }, // whoever got here before the rock did is not shut up in it
     clear() { busy = 0; fresh.length = 0; handing = null; for (const t of tiles.values()) fell(t); tiles.clear(); spans.clear(); want = []; surveying.now(); },
     /** Whether the rock about a spot is there for a body to stand on: nobody should fall through a floor that is on its way. */
-    isFirm: (x, y, z) => { const s = SIDE(0), t = tiles.get(idOf(0, floor(x / s), floor(y / s), floor(z / s))); return !!t?.solid && !!isHard(t); },
+    isFirm(x, y, z) {
+      const at = l => [x, y, z].map(v => floor(v / SIDE(l))), t = tiles.get(idOf(0, ...at(0))); if (t) return !!t.solid && !!isHard(t);
+      const wide = tiles.get(idOf(1, ...at(1))); if (!wide || wide.busy) return false; // or it is not coming, for there is nothing in it
+      return !wide.some.some(q => idOf(...part(wide, q)) === idOf(0, ...at(0)));
+    },
     /** Whether what comes `first` has come. */
     ready: () => { for (const t of tiles.values()) if (first(t) && !t.got || !t.l && t.d < 11 && !t.solid) return false; const s = SIDE(TOP); return !want.some(first) && !!spans.get(floor(me.x / s) + ':' + floor(me.z / s)) && ![...spans.values()].includes(null); },
     /** How far off a ray meets the surface that is drawn; not further than it has already got. `among`: of what `about` found. */

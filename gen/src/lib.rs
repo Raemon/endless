@@ -224,9 +224,9 @@ fn hole(s: &mut State, x0: f64, z0: f64, size: f64) {
 #[no_mangle] pub extern "C" fn gift(id: usize, form: u32, i: i32, j: i32) { let s = st(); let h = tools::people(&mut s.w, i, j); let mut m = mesh::Mesh::new(); if id < tools::TOOLS.len() { tools::tool(&mut m, id, &h, form); } else { tools::parcel(&mut m, &h, form); } s.f[0] = m.v; }
 /// Makes it a world to climb. In the text, where one starts.
 #[no_mangle] pub extern "C" fn mountain() { let s = st(); s.w.raise_mountain(); s.txt = s.w.mountain.as_ref().unwrap().json(); }
-/// The caves and clefts under a square of the map, as text: where each is entered, and the middle of the floor of each of its rooms, and how high that is.
+/// The caves and clefts under a square of the map, as text: where each is entered, and the middle of the floor of each of its rooms, and how high that is; and the way through.
 #[no_mangle] pub extern "C" fn caves(x0: f64, z0: f64, size: f64) {
-    let s = st(); let all: Vec<String> = s.w.caves_near(x0, z0, size).iter().map(|c| { let rooms: Vec<String> = c.plan().iter().map(|(p, size)| format!("[{},{},{},{}]", c.x + p[0] as f64, p[1], c.z + p[2] as f64, size[1])).collect(); format!("{{\"x\":{},\"z\":{},\"way\":[{},{}],\"asks\":\"{}\",\"rooms\":[{}]}}", c.x, c.z, c.way[0], c.way[1], c.deeds.join(" "), rooms.join(",")) }).collect();
+    let s = st(); let all: Vec<String> = s.w.caves_near(x0, z0, size).iter().map(|c| { let rooms: Vec<String> = c.plan().iter().map(|(p, size)| format!("[{},{},{},{}]", c.x + p[0] as f64, p[1], c.z + p[2] as f64, size[1])).collect(); format!("{{\"x\":{},\"z\":{},\"way\":[{},{}],\"asks\":\"{}\",\"rooms\":[{}],\"line\":[{}]}}", c.x, c.z, c.way[0], c.way[1], c.deeds.join(" "), rooms.join(","), c.line.iter().map(|p| format!("[{},{},{}]", c.x + p[0] as f64, p[1], c.z + p[2] as f64)).collect::<Vec<_>>().join(",")) }).collect();
     s.txt = format!("[{}]", all.join(","));
 }
 /// Where one starts in a haunted world, and its wood, as text.
