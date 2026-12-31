@@ -1,5 +1,5 @@
 //! The generator. Everything in the world comes from here as plain buffers; the page only draws it.
-pub mod crags; pub mod creatures; pub mod fauna; pub mod flora; pub mod grammar; pub mod grow; pub mod growths; pub mod habit; pub mod haunt; pub mod heads; pub mod horrors; pub mod house; pub mod kit; pub mod laws; pub mod mesh; pub mod mill; pub mod noise; pub mod outdoors; pub mod people; pub mod places; pub mod plan; pub mod puzzle; pub mod rocks; pub mod roof; pub mod room; pub mod shared; pub mod shoot; pub mod sites; pub mod spray; pub mod tex; pub mod tools; pub mod town; pub mod tricks; pub mod ways; pub mod words; pub mod world;
+pub mod crags; pub mod creatures; pub mod fauna; pub mod flora; pub mod grammar; pub mod grow; pub mod growths; pub mod habit; pub mod haunt; pub mod heads; pub mod horrors; pub mod house; pub mod kit; pub mod laws; pub mod mesh; pub mod mill; pub mod mountain; pub mod noise; pub mod outdoors; pub mod people; pub mod places; pub mod plan; pub mod puzzle; pub mod rocks; pub mod roof; pub mod room; pub mod shared; pub mod shoot; pub mod sites; pub mod spray; pub mod tex; pub mod tools; pub mod town; pub mod tricks; pub mod ways; pub mod words; pub mod world;
 use mesh::norm;
 use noise::*;
 use std::fmt::Write;
@@ -192,6 +192,8 @@ const THICKET: u32 = 3; const THICKEST: f32 = 0.75;
 #[no_mangle] pub extern "C" fn kinds(i: i32, j: i32) { let s = st(); s.b.clear(); for b in 0..people::SPAN { for a in 0..people::SPAN { let k = s.w.kind(i * people::SPAN + a, j * people::SPAN + b); s.b.push(k as u8); } } }
 /// One of the Makers' tools as the people round a cell make it, or from 8 up a parcel. `form` is the number of the specimen: a site's is its seed mod tools::SPECIMENS.
 #[no_mangle] pub extern "C" fn gift(id: usize, form: u32, i: i32, j: i32) { let s = st(); let h = tools::people(&mut s.w, i, j); let mut m = mesh::Mesh::new(); if id < tools::TOOLS.len() { tools::tool(&mut m, id, &h, form); } else { tools::parcel(&mut m, &h, form); } s.f[0] = m.v; }
+/// Makes it a world to climb. In the text, where its trail begins, and its sections.
+#[no_mangle] pub extern "C" fn mountain() { let s = st(); s.w.raise_mountain(); s.txt = s.w.mountain.as_ref().unwrap().json(); }
 /// Where one starts in a haunted world, and its wood, as text.
 #[no_mangle] pub extern "C" fn coast() { let s = st(); haunt::flood(&mut s.w); s.txt = haunt::json(&haunt::find(&mut s.w)); }
 /// Gives the land the sea a haunted world has.

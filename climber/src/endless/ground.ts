@@ -1,3 +1,4 @@
+import { Faces, type RunFace } from "./faces";
 import { PA, type Point, type RigBox, type RigHold, type RigLedge } from "../climber/pa";
 
 /** How high the open ground is under (x, z), for a body whose feet are at y. */
@@ -7,6 +8,8 @@ export type Floor = (x: number, z: number, y: number) => number;
 type Kept = RigBox & { st: number; slant: number; crimp?: boolean; isGone?: boolean; sides?: number; ledges?: RigLedge[]; ledgesAt?: number };
 type Cells = Pick<Map<number, RigBox[]>, "get">;
 type Hash = { grid: Cells; _insert(b: RigBox): void; _unindex(b: RigBox): void };
+/** What a box is, as the generator numbers them. */
+const HOW = { HANDS_AND_FEET: 2, SMOOTH: 3, ROCK: 4, CRIMP: 5, FACE: 6 };
 /** How far a stone's face is turned from the side its edge is held from, in radians: crags.rs counts it in twentieths, 32 for none. */
 const slantOf = (how: number) => (how < 128 ? 0 : (Math.floor(how / 128) - 32) / 20);
 export const slantOn = ({ L }: RigHold): number => (L as RigLedge & { box: Kept }).box.slant;
@@ -17,13 +20,8 @@ export const isGone = ({ L }: RigHold): boolean => !!(L as RigLedge & { box: Kep
 /** Where boxes came or went, and which state of the world that made. */
 type Change = { state: number; x0: number; z0: number; x1: number; z1: number };
 
-/** A bare upright face of rock to run along: one end of its foot, the way along it and how long it is, the way it faces,
- * and from what height to what. */
-export type RunFace = { x: number; z: number; ax: number; az: number; long: number; nx: number; nz: number; y0: number; y1: number; key: object };
-type RunBox = RigBox & { face: RunFace };
-/** Metres to a side of the squares such faces are kept by. */
-const FACES_IN = 8;
-/** While they run along one, rock that stands out of it by less than this is no bar. */
+type FaceBox = RigBox & { face: RunFace };
+/** While they run along a face, rock that stands out of it by less than this is no bar. */
 const SKIMMED = 0.36;
 /** How far about them such rock is looked for: as far off as a run begins. */
 const SKIMS = 1.5;
@@ -51,6 +49,8 @@ export class Ground extends PA.World {
   /** The latest changes, oldest first. Ledges older than the first of these are worked out again regardless. */
   private readonly changes: Change[] = [];
 
+  readonly faces = new Faces();
+
   constructor(readonly floor: Floor) {
     super();
     this.killY = -900;
@@ -65,13 +65,14 @@ export class Ground extends PA.World {
     const boxes: RigBox[] = [];
     for (let i = 0; i < all.length; i += 7) {
       const how = all[i + 6] % 8;
-      if (how === 6) {
-        boxes.push(this.addFace(all.subarray(i, i + 6)));
+      if (how === HOW.FACE) {
+        const [x0, y0, z0, x1, y1, z1] = all.subarray(i, i + 6);
+        boxes.push({ ...HILL, x0, y0, z0, x1, y1, z1, kind: ROCK, face: this.faces.add(x0, y0, z0, x1, y1, z1) } as FaceBox);
         continue;
       }
       const box = {
         x0: all[i], y0: all[i + 1], z0: all[i + 2], x1: all[i + 3], y1: all[i + 4], z1: all[i + 5],
-        solid: true, thin: how === 2 || how === 5, crimp: how === 5, noLedge: how === 3 || how === 4, kind: how === 4 ? ROCK : "wall", st: 0,
+        solid: true, thin: how === HOW.HANDS_AND_FEET || how === HOW.CRIMP, crimp: how === HOW.CRIMP, noLedge: how === HOW.SMOOTH || how === HOW.ROCK, kind: how === HOW.ROCK ? ROCK : "wall", st: 0,
         sides: Math.floor(all[i + 6] / 8) % 16 || undefined, slant: slantOf(all[i + 6]),
       } as Kept;
       (this as unknown as Hash)._insert(box);
@@ -81,35 +82,17 @@ export class Ground extends PA.World {
     return boxes;
   }
 
-  private readonly faces = new Map<string, Set<RunFace>>();
-  private addFace([x0, y0, z0, x1, y1, z1]: Float64Array): RunBox {
-    const long = Math.hypot(x1 - x0, z1 - z0);
-    const [ax, az] = [(x1 - x0) / long, (z1 - z0) / long];
-    const face = { x: x0, z: z0, ax, az, long, nx: -az, nz: ax, y0, y1, key: {} };
-    for (const cell of cellsOf(face)) this.faces.set(cell, (this.faces.get(cell) ?? new Set()).add(face));
-    return { ...HILL, x0, y0, z0, x1, y1, z1, kind: ROCK, face };
-  }
-  private takeFace(face: RunFace) {
-    for (const cell of cellsOf(face)) {
-      const all = this.faces.get(cell);
-      all?.delete(face);
-      if (!all?.size) this.faces.delete(cell);
-    }
-  }
-  facesNear(x: number, z: number, r: number): Set<RunFace> {
-    const near = new Set<RunFace>();
-    for (const cell of cellsAbout(x - r, z - r, x + r, z + r)) this.faces.get(cell)?.forEach((face) => near.add(face));
-    return near;
-  }
   /** Does something as if the rock about a spot stood out no further than a face they run along; or, with no face, as if there were none. */
   skimming<R>({ x, y, z }: Point, face: RunFace | null, then: () => R): R {
     const isOut = (box: RigBox) =>
       !face || ((face.nx > 0 ? box.x1 : box.x0) - face.x) * face.nx + ((face.nz > 0 ? box.z1 : box.z0) - face.z) * face.nz < SKIMMED;
     const passed = keep(super.query(x - SKIMS, y - SKIMS, z - SKIMS, x + SKIMS, y + 5, z + SKIMS, []), (box) => box.kind === ROCK && !box.thin && isOut(box));
     for (const box of passed) box.thin = true;
-    const done = then();
-    for (const box of passed) box.thin = false;
-    return done;
+    try {
+      return then();
+    } finally {
+      for (const box of passed) box.thin = false;
+    }
   }
 
   /** The highest there is to stand on at a spot, rock or hill, that is no higher than `most`. */
@@ -127,7 +110,7 @@ export class Ground extends PA.World {
     // The rig leaves an emptied cell in its map, and someone who walks for an hour empties a great many.
     for (const box of boxes) {
       if ("face" in box) {
-        this.takeFace((box as RunBox).face);
+        this.faces.take((box as FaceBox).face);
         continue;
       }
       hash.grid = {
@@ -238,14 +221,4 @@ function keep(boxes: RigBox[], isKept: (box: RigBox) => boolean): RigBox[] {
   for (const box of boxes) if (isKept(box)) boxes[kept++] = box;
   boxes.length = kept;
   return boxes;
-}
-
-const cellsOf = ({ x, z, ax, az, long }: RunFace) =>
-  cellsAbout(Math.min(x, x + ax * long), Math.min(z, z + az * long), Math.max(x, x + ax * long), Math.max(z, z + az * long));
-
-function cellsAbout(x0: number, z0: number, x1: number, z1: number): string[] {
-  const cells: string[] = [];
-  const at = (metres: number) => Math.floor(metres / FACES_IN);
-  for (let i = at(x0); i <= at(x1); i++) for (let j = at(z0); j <= at(z1); j++) cells.push(`${i},${j}`);
-  return cells;
 }

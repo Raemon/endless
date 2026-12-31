@@ -12,7 +12,7 @@ import "./rig/climberPaint.js";
 import "./rig/emberKit.js";
 import "./rig/climbers.js";
 import "./rig/feel.js";
-import type { RunFace } from "../endless/ground";
+import type { RunFace } from "../endless/faces";
 import type { Camera, Group, Quaternion, Scene, Vector3 } from "three";
 
 /** The rig measures in metres with y up; x runs as the world's does and z as the world's y. */
@@ -114,22 +114,19 @@ export declare class RigWorld {
   ledgesNear(x: number, z: number, r: number, out: RigLedge[], y0: number, y1: number): RigLedge[];
 }
 
-/** A run along a wall that faces (nx, nz), along (ax, az); `plane` is where its face is, along x or z. */
-export type WallRun = {
-  side: number;
+/** A wall to run along that faces (nx, nz), along (ax, az); `plane` is where its face is, along x or z. */
+export type WallAhead = {
   nx: number;
   nz: number;
   ax: number;
   az: number;
   plane: number;
   key: unknown;
-  t: number;
-  release: number;
-  lifted: boolean;
   /** For a wall that faces neither along x nor z: a spot on it beside them, for feet and hands. */
   at?: { x: number; z: number };
   face?: RunFace;
 };
+export type WallRun = WallAhead & { side: number; t: number; release: number; lifted: boolean };
 
 /** Where feet go, and whether there is room to stand up there. */
 export type StandSpot = Point & { stand: boolean };
@@ -198,7 +195,9 @@ export declare class RigPlayer {
   /** Which way they face, and what is on their right. */
   fh: { x: number; z: number };
   rt: { x: number; z: number };
+  canWallrun(input: RigInput): boolean;
   tryWallrun(input: RigInput): boolean;
+  startWallrun(run: WallAhead): boolean;
   /** Whether a wall stands beside them, that way and so far off: where its face is, and if it is as high as their hips. */
   probeWall(dx: number, dz: number, reach: number): { plane: number; hip: boolean } | null;
   reset(at: Point & { yaw: number }): void;
@@ -219,6 +218,8 @@ export declare class RigPlayer {
   launch(): void;
   updateArming(input: RigInput): void;
   updateStamina(seconds: number): void;
+  /** What hanging by the hands takes in a second, before what the feet take of it. */
+  gripLoad(): number;
   /** Where a hand's shoulder is, or would be with the eye elsewhere, put into `out`. */
   shoulder(hand: RigHand, out: Point, eyeX?: number, eyeY?: number, eyeZ?: number): Point;
   /** Holds not to be taken for a while. */
