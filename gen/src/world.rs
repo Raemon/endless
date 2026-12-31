@@ -148,7 +148,7 @@ impl World {
         let ab = |v: f32, e: f32| (v * v + e * e).sqrt() - e * 0.6; // rounded, so ridgelines have a top
         match r.form {
             0 => 48. + 105. * a * f(0, 880., 3),
-            1 => { let (p, q) = (1. - ab(n(1, 1500.), 0.05), 1. - ab(n(2, 560.), 0.09)); 75. + 470. * a * (p * p * (0.4 + 0.6 * q * q)).powf(1.2) }
+            1 => { let (p, q) = (1. - ab(n(1, 1700.), 0.07), 1. - ab(n(2, 840.), 0.11)); 75. + 430. * a * (p * p * (0.5 + 0.5 * q * q)).powf(1.15) }
             2 => { let v = f(3, 760., 3) + 0.02 * n(3, 60.); 34. + 14. * n(4, 300.) + 20. * smooth(-0.07, 0.03, v) + a * (52. * smooth(0.03, 0.055, v) + 48. * smooth(0.13, 0.152, v) + 45. * smooth(0.235, 0.255, v)) }
             3 => { let (c, t) = (r.axis.cos(), r.axis.sin()); let u = (x * c + z * t) / 105. + 1.5 * n(5, 420.) as f64 + 0.4 * n(6, 140.) as f64; let q = (u - u.floor()) as f32; let p = if q < 0.74 { smooth(0., 0.74, q) } else { 1. - smooth(0.74, 1., q) }; 26. + 46. * f(7, 900., 2) + 25. * a * p * (0.62 + 0.6 * n(8, 330.)).max(0.12) }
             4 => { let v = 105. * a * f(9, 640., 4) - 6.; v + 20. * smooth(0., 2.5, v) * smooth(-0.15, 0.2, n(10, 430.)) }
@@ -277,7 +277,7 @@ impl World {
         let strength = g.land(|c| c.wear); let slope = gx.hypot(gz);
         if strength > 0.05 && h > -8. { h += self.wear(x, z, gx, gz, strength, g.land(|c| c.span), finest) * smooth(-4., 6., h); }
         if finest < 40. { h += 0.7 * fbm(self.seed ^ 20, x / 23., z / 23., 2) + 3. * smooth(0.5, 1.2, slope) * (0.4 - noise(self.seed ^ 21, x / 31., z / 31.).abs()); }
-        h = weathered(self.seed, x, z, h, [gx, gz], Build { cliff: mix(22., 44., self.laws.cliffs), rocky: smooth(0., 0.35, self.laws.cliffs) * smooth(3., 14., h), great: 0 });
+        h = weathered(self.seed, x, z, h, [gx, gz], Build { cliff: mix(22., 44., self.laws.cliffs), rocky: mix(0.75, 1., smooth(0., 0.35, self.laws.cliffs)) * smooth(3., 14., h), great: 0 });
         let vw = g.land(|c| c.valley); let canyon: f32 = g.sum(|r| (r.form == 5) as u32 as f32);
         let (l, d, flow, deep, pan) = self.water(x, z);
         let (mut level, mut rim, mut bank) = (0f32, -99f32, 9e3f32);
@@ -359,7 +359,7 @@ impl World {
     pub fn caves_near(&mut self, x0: f64, z0: f64, size: f64) -> Vec<Rc<Cave>> {
         let q = |v: f64| (v / caves::APART).floor() as i64 as i32; let mut near = vec![];
         for i in q(x0 - caves::FAR - caves::STRAYS)..=q(x0 + size + caves::FAR + caves::STRAYS) { for j in q(z0 - caves::FAR - caves::STRAYS)..=q(z0 + size + caves::FAR + caves::STRAYS) {
-            if !self.caves.contains_key(&(i, j)) { if self.caves.len() > 400 { self.caves.clear(); } let c = caves::dig(self, i, j).into_iter().map(Rc::new).collect(); self.caves.insert((i, j), c); }
+            if !self.caves.contains_key(&(i, j)) { if self.caves.len() > 60 { self.caves.clear(); } let c = caves::dig(self, i, j).into_iter().map(Rc::new).collect(); self.caves.insert((i, j), c); }
             for c in &self.caves[&(i, j)] { if [(c.x, x0), (c.z, z0)].iter().all(|(v, o)| v + caves::FAR > *o && v - caves::FAR < o + size) { near.push(c.clone()); } }
         } }
         near
