@@ -1,8 +1,9 @@
 import { lerp } from "@/lib/math";
 import { BlockClimber } from "../climber/blockClimber";
 import { isOnFoot, PA, type Point, type RigHand, type RigHold, type RigInput, type StandSpot } from "../climber/pa";
-import { isGone, type Ground } from "./ground";
+import { isCrimp, isGone, type Ground, type RunFace } from "./ground";
 import { canLeanTo, leanTo } from "./lean";
+import { startRun, stayOn } from "./wallrun";
 
 const T = PA.TUNE;
 
@@ -10,6 +11,10 @@ const T = PA.TUNE;
 const LASTING = 0.65;
 const tuned = T as unknown as { strain: number[] };
 tuned.strain = tuned.strain.map((each) => each * LASTING);
+
+/** An edge with room for fingertips only is for getting past: what each hand on one takes of all they have, in a second.
+ * Both, from fresh, hold for about four seconds. */
+const CRIMP_COST = 0.12;
 
 /** A leap is for want of any other way up. However hard it is, it takes this much of what the hands have, and there is
  * not another until the feet have been on something. */
@@ -65,6 +70,9 @@ const HEADLONG_SPEED = 5;
 const HEADLONG_SECONDS = 1.1;
 /** Deeper than this a body on the bottom floats off it. */
 const AFLOAT = 1.35;
+
+/** A run along a wall is never slower than this at its start. */
+const LEAST_RUN = 6.6;
 
 /** How fast the eye takes up a change of slope. The hills are flat pieces two metres across, and it rides over their joins;
  * the further that leaves it from its place, the faster it comes back. */
@@ -200,6 +208,8 @@ export class HillClimber extends BlockClimber {
     this.moveUp = moveUp && this.vel.y > RISING;
     super.updateStamina(seconds);
     this.moveUp = moveUp;
+    const crimps = this.mode === "hang" && this.feet !== "ground" ? this.hands.filter(({ state, hold }) => state === "grip" && hold && isCrimp(hold)).length : 0;
+    this.stamina = Math.max(0, this.stamina - crimps * CRIMP_COST * seconds);
   }
 
   private hasLeapt = false;
@@ -216,6 +226,24 @@ export class HillClimber extends BlockClimber {
     super.launch();
     this.stamina = stamina - LEAP_COST;
     this.hasLeapt = true;
+  }
+
+  /** Walls that people built are the rig's to find; then the bare faces of cliffs. */
+  override tryWallrun(input: RigInput): boolean {
+    const { hills } = this;
+    if (hills.skimming(this.pos, null, () => super.tryWallrun(input))) return true;
+    const run = startRun(this, hills, input);
+    if (!run) return false;
+    const along = Math.max(this.vel.x * run.ax + this.vel.z * run.az, LEAST_RUN);
+    Object.assign(this.vel, { x: run.ax * along, y: Math.min(3, Math.max(this.vel.y * 0.4 + 1.3, this.vel.y > -4 ? 2.6 : 1)), z: run.az * along });
+    Object.assign(this, { wr: run, mode: "wallrun", jumping: false });
+    this.emit("wallrunStart", {});
+    return true;
+  }
+
+  override probeWall(dx: number, dz: number, reach: number) {
+    const { wr } = this;
+    return this.mode === "wallrun" && wr?.face ? stayOn(this, this.hills, wr as typeof wr & { face: RunFace }, reach) : super.probeWall(dx, dz, reach);
   }
 
   /** How fast loose ground is carrying them, and which way. */
@@ -301,7 +329,10 @@ export class HillClimber extends BlockClimber {
   /** The rig's own boxes first, then the hill. */
   moveCollide(dx: number, dy: number, dz: number, allowStep: boolean, res: Move) {
     const rig = PA.Player.prototype as unknown as Inner;
-    rig.moveCollide.call(this, dx, dy, dz, allowStep, res);
+    const move = () => rig.moveCollide.call(this, dx, dy, dz, allowStep, res);
+    const along = this.mode === "wallrun" && this.wr?.face;
+    if (along) this.hills.skimming(this.pos, along, move);
+    else move();
     const { pos } = this;
     const ground = this.hills.floor(pos.x, pos.z, pos.y);
     if (pos.y >= ground) return;

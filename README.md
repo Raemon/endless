@@ -183,7 +183,7 @@ These check, among other things, that every puzzle can be solved and none can be
 The scripts in `tests/` play the game in headless Chrome and print what happened. `puzzles.py` takes the kinds of puzzle to do, so it can be run in parts side by side. They need Python with `playwright` and `pillow`, and a Chromium from `playwright install chromium`.
 
 ```sh
-cd tests && python3 names.py && python3 smoke.py && python3 puzzles.py && python3 indoors.py && python3 hands.py && python3 climb.py && python3 leap.py && python3 memory.py && python3 grab.py && python3 bounce.py && python3 chains.py && python3 saving.py && python3 pause.py && python3 label.py && python3 horror.py
+cd tests && python3 names.py && python3 smoke.py && python3 puzzles.py && python3 indoors.py && python3 hands.py && python3 climb.py && python3 leap.py && python3 memory.py && python3 grab.py && python3 bounce.py && python3 cling.py && python3 chains.py && python3 saving.py && python3 pause.py && python3 label.py && python3 horror.py
 ```
 
 `company.py` puts two people in one world through the real server, and takes `people`, `world` or `horror` to do a part of it (first `npm ci --prefix server`). `npm test --prefix server` tests the server alone.

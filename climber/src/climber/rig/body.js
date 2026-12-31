@@ -837,7 +837,7 @@
           }
           if (wr) {
             // running on the wall: the planted foot is on its face, at the height the body passes
-            const gap = pl.wr.nx !== 0 ? (x - pl.wr.plane) * pl.wr.nx : (z - pl.wr.plane) * pl.wr.nz;
+            const at = pl.wr.at, gap = at ? (x - at.x) * pl.wr.nx + (z - at.z) * pl.wr.nz : pl.wr.nx !== 0 ? (x - pl.wr.plane) * pl.wr.nx : (z - pl.wr.plane) * pl.wr.nz;
             x -= pl.wr.nx * (gap - 0.1); z -= pl.wr.nz * (gap - 0.1);
             y = Math.max(pl.pos.y, P0.y - 0.78) + 0.05 + lift;
           } else {
