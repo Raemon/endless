@@ -403,7 +403,7 @@ impl World {
     }
     /// How wooded a place is, 0 to 1. Trees like shelter, water and not being on cliffs.
     pub fn woods(&self, x: f64, z: f64, p: &Point, ny: f32) -> f32 {
-        let own = self.own_woods(x, z, p, ny);
+        let own = self.own_woods(x, z, p, ny) * self.mountain.as_ref().map_or(1., |m| m.leaves_trees(x, z));
         match &self.haunt { None => own, Some(h) => mix(own, h.wood(x, z) * bears_trees(p, ny), smooth(-6., 4., h.depth(x, z))) } // its clearings are its own
     }
     /// The same, but for any haunted wood.

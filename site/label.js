@@ -111,9 +111,9 @@ function pickOut() {
 }
 const labelling = every(.1); let line1 = '', line2 = '', verb = null; const isName = n => n && n[0] !== n[0].toLowerCase(); // `an old camp` is a description, not a name
 function label() {
-  if (!labelling()) return; pickOut(); const v = hot ? verbOf(hot) : '';
+  if (!labelling()) return; pickOut(); const v = hot ? verbOf(hot) : whatIsAsked();
   if (hot) { const [a, b] = ACT[hot.act].name(hot); found(hypot(hot.x - ray.x, hot.y - ray.y, hot.z - ray.z), a, b, '', hot.site); } // which reaches a little wider than the ray does
   const { t, a, b, c } = ray; let site = ray.site; if (!site && t < 1e4) { const x = ray.x + ray.dx * t, z = ray.z + ray.dz * t; for (const s of sites.values()) if (s.grp && hypot(s.x - x, s.z - z) < s.r) site = s; }
   const name = site ? site.name : t < 500 ? moodNow.name : '', far = t === Infinity ? '' : t < 10 ? t.toFixed(1) + ' m' : t < 1000 ? round(t) + ' m' : (t / 1000).toFixed(1) + ' km', one = a + (b && ' · ' + b) + (c && ' · ' + c), two = far + (isName(name) ? ' · ' + name : '');
-  const [e1, e2, e3] = $('label').children; if (one !== line1) e1.textContent = line1 = one; if (two !== line2) e2.textContent = line2 = two; if (v !== verb) { verb = v; e3.textContent = v && (touch ? 'tap ' : 'e ') + v; $('dot').classList.toggle('near', !!v && v !== 'full'); }
+  const [e1, e2, e3] = $('label').children; if (one !== line1) e1.textContent = line1 = one; if (two !== line2) e2.textContent = line2 = two; if (v !== verb) { verb = v; e3.textContent = hot && v ? (touch ? 'tap ' : 'e ') + v : v; $('dot').classList.toggle('near', !!hot && !!v && v !== 'full'); }
 }

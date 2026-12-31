@@ -18,7 +18,7 @@ No build is needed; `site/` is a static page.
 python3 -m http.server -d site 8000
 ```
 
-Then open http://localhost:8000. It needs WebGL 2. The address holds the world: `#w12345` is a seed, and `#w12345.r90.x80` is the same seed with relief at 90% and strangeness at 80%. The letters are `r` relief, `c` cliffs, `h` warmth, `m` rain, `s` sea, `p` people, `a` age, `x` strangeness; the sliders on the title page set them. `.n1` at the end makes it a haunted world, as does choosing Horror on the title page.
+Then open http://localhost:8000. It needs WebGL 2. The address holds the world: `#w12345` is a seed, and `#w12345.r90.x80` is the same seed with relief at 90% and strangeness at 80%. The letters are `r` relief, `c` cliffs, `h` warmth, `m` rain, `s` sea, `p` people, `a` age, `x` strangeness; the sliders on the title page set them. `.u1` at the end makes it a mountain to climb and `.n1` a haunted world, as do Mountain and Horror on the title page.
 
 | Key | Does |
 | --- | --- |
@@ -36,6 +36,8 @@ Then open http://localhost:8000. It needs WebGL 2. The address holds the world: 
 You start able to carry one thing. Belts, satchels and packs are out there. If a fall kills you, you come back at the last place you rested, without any parcel you were carrying.
 
 There are on-screen controls for touch.
+
+**Mountain** is an island that is one mountain. You start on its shore, with the summit in sight and a trail up to it. The trail is cut by twelve sections, and there is no way round any: climb, jump, crawl, run along a wall, hang on by the fingertips, first one of these at a time, then two together, then three. The line in the corner says which keys a section wants. Fall, and you are back at its foot.
 
 **Horror** is another way to play any world. You start on a coast, with a wood a short walk inland. The further in, and the more days go by, the worse it is, and it creeps outward. Things come out of the dark, by night or under the thickest trees, and hunt. They will not go into light: daylight, a lamp, a fire, and by day a clearing. The fire you start by never goes out. If one catches you, you wake at dawn at the last place you rested; in company, whatever the hour.
 
@@ -85,6 +87,7 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `sites.rs` | puts a place together and hands it to the page |
 | `puzzle.rs`, `tricks.rs`, `mill.rs` | makes puzzles, proves them, and keeps the ones worth solving; builds them with their clues; water and its channels |
 | `ways.rs` | what stands by the roads and in the open between places, and shows how far it is to town |
+| `mountain.rs` | in a world to climb: the island, its trail, and the sections the trail is made of |
 | `crags.rs` | rock faces: the stones they are made of, and what there is to hold |
 | `habit.rs` | how a world, a region, a species and one plant or person each bend what they are made by |
 | `flora.rs`, `shoot.rs`, `spray.rs` | which plants grow where, how one grows, how its leaves and flowers are drawn |
@@ -114,6 +117,7 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `day.js` | time of day, the mood of the country, light |
 | `haunt.js`, `rot.js`, `creep.js`, `dread.js` | in a haunted world: how dark and how corrupted a spot is; how that looks; the wood's creeping, and what comes up in it; light, sounds and the fire |
 | `fiends.js`, `writhe.js` | what comes out of the dark there, and how it hunts; how its body moves |
+| `ascent.js` | in a world to climb: how far up the trail one is, and what the section ahead asks for |
 | `bag.js` | carrying, wearing and using tools; errands |
 | `walk.js` | the body: walking, climbing, falling |
 | `puzzles.js` | acting out the puzzles, and what they open |
@@ -168,6 +172,8 @@ cd gen && cargo build --release --examples && target/release/examples/rock_view 
 
 `cliffs` lists such places, `rock_time` says how long their rock takes to make, and `tests/looks_rock.py` photographs them in the real page.
 
+`cargo run --release --example trail -- 7` lists the sections of a mountain's trail.
+
 `stops` says how far one walks in a world before coming to the next thing: `cargo run --release --example stops -- 1,2,3`.
 
 To see the leaves and flowers of a world's plants the same way (seed, output, strangeness): `cargo run --release --example leaves -- 7 leaves.ppm 60`.
@@ -183,8 +189,10 @@ These check, among other things, that every puzzle can be solved and none can be
 The scripts in `tests/` play the game in headless Chrome and print what happened. `puzzles.py` takes the kinds of puzzle to do, so it can be run in parts side by side. They need Python with `playwright` and `pillow`, and a Chromium from `playwright install chromium`.
 
 ```sh
-cd tests && python3 names.py && python3 smoke.py && python3 puzzles.py && python3 indoors.py && python3 hands.py && python3 climb.py && python3 leap.py && python3 memory.py && python3 grab.py && python3 bounce.py && python3 cling.py && python3 chains.py && python3 saving.py && python3 pause.py && python3 label.py && python3 horror.py
+cd tests && python3 names.py && python3 smoke.py && python3 puzzles.py && python3 indoors.py && python3 hands.py && python3 climb.py && python3 leap.py && python3 memory.py && python3 grab.py && python3 bounce.py && python3 cling.py && python3 chains.py && python3 saving.py && python3 pause.py && python3 label.py && python3 horror.py && python3 mountain.py
 ```
+
+`mountain.py` takes a seed and the numbers of sections, so that it can be run in parts side by side: `python3 mountain.py 7 0,1,2`.
 
 `company.py` puts two people in one world through the real server, and takes `people`, `world` or `horror` to do a part of it (first `npm ci --prefix server`). `npm test --prefix server` tests the server alone.
 

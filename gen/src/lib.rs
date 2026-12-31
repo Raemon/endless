@@ -132,7 +132,7 @@ const THICKET: u32 = 3; const THICKEST: f32 = 0.75;
                 if slot != 5 && (ny < 0.8 || (above < 0.35 && !(form == 7 && slot == 3 && above > -0.7)) || p.temp < 0.16) { continue; }
                 if slot == 5 && above < -1.2 { continue; }
             }
-            if slot != 4 && p.edge < 60. && s.w.path(wx, wz) < 2.6 { continue; }
+            if slot != 4 && (p.edge < 60. || s.w.mountain.is_some()) && s.w.path(wx, wz) < 2.6 { continue; }
             // a stand is of an age: seedlings here, old wood with gaps there
             let age = (0.5 + 0.55 * noise(s.w.seed ^ 65, wx / 75., wz / 75.) + 0.8 * (g.f() - 0.5)).clamp(0., 1.); let wind = smooth(0.3, 0.9, noise(s.w.seed ^ 66, wx / 420., wz / 420.) + 0.4 * smooth(60., 260., p.h) + 0.3 * smooth(40., 5., p.h.max(0.)) * smooth(0.6, 0.2, woods));
             let mut sc = match slot { 0..=2 => mix(0.42, 1.24, age.sqrt()) * g.r(0.84, 1.12) * mix(0.6, 1., smooth(0.14, 0.3, p.temp)) * big, 3 => g.r(0.7, 1.35), 4 => g.r(0.7, 1.3), _ if kind == 2 => { let q = g.f(); 0.09 + 0.3 * q * q + 2.1 * q.powi(14) } // mostly small, seldom a boulder

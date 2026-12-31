@@ -108,8 +108,8 @@ M.rock = matter('rock', {
     float wide=.035+.08*r1.b*r2.a+.012*min(D,30.)/6.,seen_=smoothstep(wide*2.,wide*.5,fine)*here,c=smoothstep(34.,16.,D)*seen_; vec3 pits=vec3(0.); float broken=.5; if(c>0.){ vec3 m1=vec3(0.),m2=vec3(0.); vec4 t1,t2; stone(8.,P+2.3,N,1./1.1,m1,t1); stone(2.,P+9.1,N,1./.5,m2,t2); broken=mix(.5,t1.a*.65+t2.b*.35,c); e=max(0.,e+(broken-.5)*.16*smoothstep(.0,.03,e)); pits=(m1*2.2+m2*1.5)*c; }
     float turned=wide*(1.1+1.6*broken),margin=(1.-smoothstep(turned*.5,turned*1.8,e))*seen_,rim=(1.-smoothstep(turned*.25,turned,e))*seen_; b+=pits*margin; ao*=1.-.5*margin*c*smoothstep(.55,.3,broken); alb*=1.+(broken-.5)*.7*margin*c;
     float grown=top*vG.a*smoothstep(.02,.3,e+(g1.b-.5)*.45-.05); alb=mix(alb,vG.rgb*(.62+g1.a*.95),grown); b=mix(b,vec3(g1.x-.5,0.,g1.y-.5)*.7*near,grown); rim*=1.-grown;
-    /* soil and grass come up over the rock where it leaves the ground, in tongues: a little way up a side, and all over a top that lies level with it */
-    float lies=smoothstep(.12,-.12,vR.a-mix(.1,.42,top)*(.35+1.3*r1.b)-(r2.a-.5)*.35-(g1.b-.5)*.3*near)*(1.-under); alb=mix(alb,vG.rgb*mix(1.,.42+g1.a*1.25,near*.85),lies); b=mix(b,vec3(g1.x-.5,0.,g1.y-.5)*.9*near,lies); ao=mix(ao,mix(1.,.55+.6*g1.b,near),lies); rim*=1.-lies; lean*=1.-lies;
+    /* soil and grass come up over the rock where it leaves the ground, in tongues, over whatever lies level with it */
+    float lies=smoothstep(.12,-.12,vR.a-mix(.2,.42,top)*(.35+1.3*r1.b)-(r2.a-.5)*.35-(g1.b-.5)*.3*near)*smoothstep(.15,.6,N.y); alb=mix(alb,vG.rgb*mix(1.,.42+g1.a*1.25,near*.85),lies); b=mix(b,vec3(g1.x-.5,0.,g1.y-.5)*.9*near,lies); ao=mix(ao,mix(1.,.55+.6*g1.b,near),lies); rim*=1.-lies; lean*=1.-lies;
     alb=mix(alb,vec3(dot(alb,vec3(.33))),.2*rim)*(1.+.38*rim*(1.-under)); n=normalize(N+b+lean+to*rim*(.45+.35*broken*c));
     float sn=max(vM.x,uFrost*.75); if(sn>.01){ vec4 w1=tx(4.,P.xz/8.); float k=smoothstep(.35,.6,sn*(.2+.8*top)-.75*(1.-top)+(.5-r2.b)*.4); alb=mix(alb,vec3(.56,.61,.68)*(.72+w1.a*.46),k); ao=mix(ao,1.,k*.6); }
     /* a low sun would light the sides more than the tops: held under what a top would get here */

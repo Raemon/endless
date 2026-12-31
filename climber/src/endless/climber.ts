@@ -13,8 +13,8 @@ const tuned = T as unknown as { strain: number[] };
 tuned.strain = tuned.strain.map((each) => each * LASTING);
 
 /** An edge with room for fingertips only is for getting past: what each hand on one takes of all they have, in a second.
- * Both, from fresh, hold for about four seconds. */
-const CRIMP_COST = 0.12;
+ * Both, from fresh, hold for less than five seconds. */
+const CRIMP_COST = 0.1;
 
 /** A leap is for want of any other way up. However hard it is, it takes this much of what the hands have, and there is
  * not another until the feet have been on something. */
@@ -62,6 +62,8 @@ const LOOKS_A_TICK = 4;
 /** Slopes, as rise over run. Past `HARD` every step up costs; past `LOOSE` the ground goes from under the feet. */
 const HARD = 0.25;
 const LOOSE = 0.86;
+/** Steeper than this a hill stops them, as a wall does. */
+const SHEER = 2.4;
 const SLIDE_PULL = 11;
 const SLIDE_DRAG = 1.5;
 /** Running down anything steeper than this, faster than this, for this long, ends in a tumble. */
@@ -328,12 +330,20 @@ export class HillClimber extends BlockClimber {
   moveCollide(dx: number, dy: number, dz: number, allowStep: boolean, res: Move) {
     const rig = PA.Player.prototype as unknown as Inner;
     const move = () => rig.moveCollide.call(this, dx, dy, dz, allowStep, res);
+    const { x, z } = this.pos;
     const face = this.mode === "wallrun" && this.wr?.face;
     if (face) this.hills.skimming(this.pos, face, move);
     else move();
     const { pos } = this;
-    const ground = this.hills.floor(pos.x, pos.z, pos.y);
+    let ground = this.hills.floor(pos.x, pos.z, pos.y);
     if (pos.y >= ground) return;
+    if (ground - pos.y > SHEER * Math.hypot(pos.x - x, pos.z - z) + 0.01) {
+      // as at a wall: the hill is not to be got up by leaping into it
+      Object.assign(pos, { x, z });
+      res.hx = res.hz = true;
+      ground = this.hills.floor(x, z, pos.y);
+      if (pos.y >= ground) return;
+    }
     this.lifted += ground - pos.y;
     pos.y = ground;
     if (dy <= 0) res.hy = -1;

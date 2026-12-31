@@ -1,14 +1,16 @@
 //! An island that is one mountain, in worlds set to have one: a trail winds up it from the shore to the summit, through sections that each ask for
 //! some way of moving, one at a time to begin with and three together at the end. What is not trail is too steep to walk and has nothing to hold.
-use crate::mesh::V3;
+use crate::mesh::{dot, V3};
 use crate::noise::*;
 use std::f32::consts::TAU;
 
 /// Metres from the middle: where the trail begins and ends to wind, and how far out the land is not the world's own.
-const FOOT: f32 = 178.;
-const HEAD: f32 = 54.;
-const SHORE: f32 = 400.;
-const DEEP_SEA: f32 = 660.;
+const FOOT: f32 = 205.;
+const HEAD: f32 = 84.;
+/// Metres across, by half, of the top. Straight stretches cut across the round of the mountain, so the last of them come this near.
+const TOP: f32 = 50.;
+const SHORE: f32 = 430.;
+const DEEP_SEA: f32 = 690.;
 pub const REACH: f32 = 860.;
 
 const MEADOW: f32 = 8.;
@@ -21,7 +23,7 @@ const REST: f32 = 9.;
 /// How much of a stretch, besides its level ground, goes up like that.
 const APPROACH: f32 = 42.;
 /// The peak stands so much over the end of the trail: enough to be seen from the shore over its brow.
-const LAST_RISE: f32 = 20.;
+const LAST_RISE: f32 = 25.;
 /// How far down it is between footings.
 const CHASM: f32 = 16.;
 /// The land is drawn in pieces two metres across, so a chasm in it is this much wider at each end than the footings leave it.
@@ -39,10 +41,10 @@ const SECTIONS: [&[Move]; 12] = [&[Climb], &[Jump], &[Crawl], &[Run], &[Tips], &
 
 /// What a block of the trail is there for.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Role { /** to stand on, and to catch the edge of */ Footing, /** nothing to hold, and no way over */ Blank, /** bare, to run along */ Runway, Hold, /** a hold for fingertips only */ Tip }
+pub enum Role { /** to stand on, and to catch the edge of */ Footing, /** nothing to hold, and no way over */ Blank, /** bare, to run along */ Runway, /** in a wall across the trail */ Rung, /** in the face beside it */ Hold, /** the same, for fingertips only */ Tip }
 /// Its middle is given from the foot of the mountain's middle; `half` is along the trail, up, and out from the mountain.
-#[derive(Clone, Copy, Debug)]
-pub struct Block { pub mid: V3, pub half: V3, pub along: [f32; 2], pub role: Role }
+#[derive(Clone, Debug)]
+pub struct Block { pub mid: V3, pub half: V3, /** the planes it has broken off along: which way each looks, and how far that way from the middle */ pub cracks: Vec<(V3, f32)>, pub along: [f32; 2], /** away from the mountain */ pub out: [f32; 2], pub role: Role }
 
 /// A straight stretch of the trail, from one corner to the next, with one section on it.
 #[derive(Clone, Debug)]
@@ -87,7 +89,8 @@ impl Mountain {
         let rises = |a: f32, b: f32| (b - a - 2. * REST).max(0.) * RAMP;
         let (foot, over) = (low + rises(0., hard[0]), course.y);
         let high = foot + over + rises(hard[1], long);
-        let place = |b: Block| { let [s, y, d] = b.mid; Block { mid: [from[0] + along[0] * (hard[0] + s) + out[0] * d, foot + y, from[1] + along[1] * (hard[0] + s) + out[1] * d], along, ..b } };
+        let turned = |[l, u, o]: V3| [along[0] * l + out[0] * o, u, along[1] * l + out[1] * o];
+        let place = |b: Block| { let [s, y, d] = b.mid; Block { cracks: b.cracks.iter().map(|(n, far)| (turned(*n), *far)).collect(), mid: [from[0] + along[0] * (hard[0] + s) + out[0] * d, foot + y, from[1] + along[1] * (hard[0] + s) + out[1] * d], along, out, ..b } };
         Stretch { from, to, along, out, long, turn, low, high, moves: course.moves, hard, climbs: over, steps: course.steps.iter().map(|[s, y]| [s + hard[0], *y]).collect(), chasms: course.chasms.iter().map(|c| c.map(|s| s + hard[0])).collect(), blocks: course.blocks.into_iter().map(place).collect() }
     }
 
@@ -96,12 +99,12 @@ impl Mountain {
 
     pub fn summit(&self) -> f32 { self.peak(0.) }
 
-    fn peak(&self, far: f32) -> f32 { self.brow() + LAST_RISE * smooth(HEAD - HALF, 12., far) }
+    fn peak(&self, far: f32) -> f32 { self.brow() + LAST_RISE * ((TOP - HALF - far) / (TOP - HALF - 16.)).clamp(0., 1.) }
 
     /// How far from the middle the trail is, and how high, so far round. Before its beginning it is meadow, and past its end summit.
     fn trail(&self, turn: f32) -> (f32, f32) {
         if turn < 0. { return (FOOT - 6. * turn, MEADOW); }
-        let Some(s) = self.stretches.iter().find(|s| turn < s.turn[1]) else { return (HEAD, self.brow()) };
+        let Some(s) = self.stretches.iter().find(|s| turn < s.turn[1]) else { let past = turn - self.stretches.last().unwrap().turn[1]; return (mix(HEAD, TOP, smooth(0., 1.2, past)), self.brow()) };
         let e = self.at(turn, 1.);
         let cross = |a: [f32; 2], b: [f32; 2]| a[0] * b[1] - a[1] * b[0];
         let t = (-cross(e, s.from) / cross(e, [s.to[0] - s.from[0], s.to[1] - s.from[1]])).clamp(0., 1.);
@@ -126,24 +129,29 @@ impl Mountain {
         if far > lower.0 - HALF { return self.meadow(far - lower.0, far, x, z); }
         for k in 0..=windings {
             let upper = self.trail(turn + k as f32 * TAU);
-            if far > upper.0 - HALF { return self.wall(lower, upper, far, x, z); }
+            if far > upper.0 - HALF { return self.wall(lower, upper, turn, far, x, z); }
             lower = upper;
         }
         self.peak(far)
     }
 
     /// From one winding of the trail up to the next: sheer over the one and under the other, and steep and broken between.
-    fn wall(&self, (outer, low): (f32, f32), (inner, high): (f32, f32), far: f32, x: f64, z: f64) -> f32 {
+    fn wall(&self, (outer, low): (f32, f32), (inner, high): (f32, f32), turn: f32, far: f32, x: f64, z: f64) -> f32 {
         let (a, b) = (outer - HALF, inner + HALF);
         if far <= b { return high; }
         let (up, wide) = (high - low, (a - b).max(1.));
         let t = (a - far) / wide;
         let ragged = 0.5 * noise(self.seed ^ 703, x / 26., z / 26.) + 0.25 * noise(self.seed ^ 704, x / 11., z / 11.);
         let t = (t + ragged * t * (1. - t)).clamp(0., 1.);
-        let under = (11. / up.max(1.)).clamp(0.2, 0.9); // the last of it is a wall that is too much for a jump, however little there is to climb
-        let over = (1. - under) * 0.45;
+        // where there is little between them all of it is one wall, that is too much for a jump: over the trail, or under it where the meadow is below
+        let is_low = up < 45. && low > MEADOW;
+        let under = if is_low { 0.08 } else { (11. / up.max(1.)).clamp(0.2, 0.9) };
+        let over = if is_low { 0.85 } else { (1. - under) * 0.45 };
         let (near, last) = ((5. / wide).min(0.3), (3.2 / wide).min(0.4));
-        low + up * (over * smooth(0., near, t) + (1. - over - under) * t + under * smooth(1. - last, 1., t))
+        let aside = if turn.cos() > 0. { (far * turn.sin()).abs() } else { far }; // from the line that the summit is seen along
+        let horn = 95. * (noise(self.seed ^ 707, x / 37., z / 37.) - 0.12).max(0.) * smooth(0.12, 0.4, t) * smooth(0.97, 0.75, t) * smooth(25., 90., up) * smooth(22., 50., aside); // so that it is no pile of drums
+        let h = low + up * (over * smooth(0., near, t) + (1. - over - under) * t + under * smooth(1. - last, 1., t)) + horn;
+        if t < 1. - last { h.min(high - 10. * smooth(0.45, 0.75, t)) } else { h } // nor is there anywhere to step across to the trail from
     }
 
     fn meadow(&self, past_foot: f32, far: f32, x: f64, z: f64) -> f32 {
@@ -161,9 +169,15 @@ impl Mountain {
     }
 
     fn to_approach(&self, x: f32, z: f32) -> f32 {
-        let ([ax, az], [bx, bz]) = (self.at(0., FOOT), self.at(0., SHORE));
-        let t = (((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (FOOT - SHORE).powi(2)).clamp(0., 1.);
+        let ([ax, az], [bx, bz]) = (self.at(0., FOOT), self.at(0., SHORE + 40.));
+        let t = (((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (FOOT - SHORE - 40.).powi(2)).clamp(0., 1.);
         (x - mix(ax, bx, t)).hypot(z - mix(az, bz, t))
+    }
+
+    /// How far trees may stand there, 0 to 1: not between the shore and the way up, from where the summit is to be seen.
+    pub fn leaves_trees(&self, x: f64, z: f64) -> f32 {
+        let from_foot = (x.hypot(z) as f32 - FOOT).max(0.);
+        smooth(8., 22., self.to_approach(x as f32, z as f32) - 0.42 * from_foot)
     }
 
     /// How far rock may show, 0 to 1: not where the trail goes.
@@ -173,7 +187,7 @@ impl Mountain {
     pub fn blocks_about(&self, x0: f64, z0: f64, size: f32, past: f32) -> Option<Vec<Block>> {
         let mid = size as f64 / 2.;
         if (x0 + mid).hypot(z0 + mid) > (FOOT + 30. + size) as f64 { return None; }
-        let own = |b: &Block| Block { mid: [(b.mid[0] as f64 - x0) as f32, b.mid[1], (b.mid[2] as f64 - z0) as f32], ..*b };
+        let own = |b: &Block| Block { mid: [(b.mid[0] as f64 - x0) as f32, b.mid[1], (b.mid[2] as f64 - z0) as f32], ..b.clone() };
         let is_near = |b: &Block| { let r = b.half[0].hypot(b.half[2]) + past; [b.mid[0], b.mid[2]].iter().all(|v| *v > -r && *v < size + r) };
         Some(self.stretches.iter().flat_map(|s| &s.blocks).map(own).filter(is_near).collect())
     }
@@ -188,9 +202,9 @@ impl Mountain {
     pub fn json(&self) -> String {
         let [x, z] = self.beach();
         let spots: Vec<String> = self.stretches.iter().map(|s| {
-            let at = |d: f32| [s.from[0] + s.along[0] * d, s.from[1] + s.along[1] * d];
-            let ([x, z], names) = (at(s.hard[0] - REST), s.moves.iter().map(|m| format!("\"{}\"", m.name())).collect::<Vec<_>>());
-            format!("{{\"x\":{x},\"z\":{z},\"y\":{},\"yaw\":{},\"long\":{},\"up\":{},\"moves\":[{}]}}", s.height(s.hard[0] - REST), (-s.along[0]).atan2(-s.along[1]), s.hard[1] - s.hard[0] + REST, s.climbs, names.join(","))
+            let rests = s.hard[0] - REST + 1.5;
+            let ([x, z], names) = ([s.from[0] + s.along[0] * rests, s.from[1] + s.along[1] * rests], s.moves.iter().map(|m| format!("\"{}\"", m.name())).collect::<Vec<_>>());
+            format!("{{\"x\":{x},\"z\":{z},\"y\":{},\"yaw\":{},\"long\":{},\"up\":{},\"moves\":[{}]}}", s.height(rests), (-s.along[0]).atan2(-s.along[1]), s.hard[1] - s.hard[0] + REST, s.climbs, names.join(","))
         }).collect();
         format!("{{\"x\":{x},\"z\":{z},\"yaw\":{},\"summit\":{},\"half\":{HALF},\"sections\":[{}]}}", x.atan2(z), self.summit(), spots.join(","))
     }
@@ -200,6 +214,12 @@ impl Mountain {
 fn turned_by(long: f32, from: f32, to: f32) -> f32 { ((from * from + to * to - long * long) / (2. * from * to)).clamp(-1., 1.).acos() }
 
 impl Stretch {
+    /// How high it is where what is hard begins.
+    pub fn foot(&self) -> f32 { self.height(self.hard[0] - 0.1 - UNDERCUT) }
+
+    /// How high the ground is once past what is hard.
+    pub fn far_side(&self) -> f32 { self.height(self.hard[1] + UNDERCUT + 0.5) }
+
     /// How high the ground of the trail is so far along it. Under a chasm's footings it has fallen away already.
     fn height(&self, s: f32) -> f32 {
         let [a, b] = self.hard;
@@ -213,16 +233,17 @@ impl Stretch {
 
 /* ---- What a section is made of ---- */
 
-/// Works its way along a section, from footing to footing. Places are so far along, up from where it began, and out from the middle of the trail.
-struct Course { moves: &'static [Move], g: Rng, s: f32, y: f32, blocks: Vec<Block>, steps: Vec<[f32; 2]>, chasms: Vec<[f32; 2]> }
+/// Works its way along a section, from footing to footing. Places are so far along, up from where it began, and out from the middle of the trail;
+/// `d` is how far out whoever has come so far will be.
+struct Course { moves: &'static [Move], g: Rng, s: f32, y: f32, d: f32, blocks: Vec<Block>, steps: Vec<[f32; 2]>, chasms: Vec<[f32; 2]> }
 
 /// All of these are what the climber can do with something to spare, and cannot do without it: see tests/mountain.py.
 const GAP: f32 = 3.2;
 const GAP_TO_CATCH: f32 = 3.1;
 const RUN_OVER: f32 = 7.6;
-const TIPS_OVER: f32 = 5.7;
+const TIPS_OVER: f32 = 5.1;
 const WALL: f32 = 5.4;
-const OUT_OF_REACH: f32 = 2.05;
+const OUT_OF_REACH: f32 = 2.45;
 const LOW: f32 = 1.32;
 
 /// How far out from the middle of the trail the face beside it stands.
@@ -231,37 +252,103 @@ const RUNG: f32 = 0.48;
 const TALL: f32 = 5.;
 
 impl Course {
-    fn new(moves: &'static [Move], g: Rng) -> Course { Course { moves, g, s: 0., y: 0., blocks: vec![], steps: vec![], chasms: vec![] } }
+    fn new(moves: &'static [Move], g: Rng) -> Course { Course { moves, g, s: 0., y: 0., d: 0., blocks: vec![], steps: vec![], chasms: vec![] } }
 
     fn lay(&mut self) {
+        self.cairn();
+        self.lay_moves();
+        self.flanks();
+    }
+
+    /// Sheer rock on both sides of all that is hard, or there would be ways round it.
+    fn flanks(&mut self) {
+        let (from, to) = (-FOOTING - 0.5, self.s + FOOTING);
+        self.broken(Role::Blank, [from, to], [-CHASM - 3., self.y.max(0.) + 8.5], [-HALF - 5.5, -HALF - 0.3], 0.);
+    }
+
+    fn lay_moves(&mut self) {
         let does = |m: Move| self.moves.contains(&m);
         match self.moves {
             [Climb] => self.climb(WALL, None),
             [Crawl] => self.crawl(),
             [Climb, Leap] => self.climb(3. + OUT_OF_REACH + 1.4, Some(2.6)),
-            [Climb, Tips, Run] => { self.climb(WALL, None); self.s += 5.; self.over_nothing(|c| { c.tips(); c.ledge(4.); c.run(); }); }
+            [Climb, Tips, Run] => { self.climb(WALL, None); self.s += 5.8; self.over_nothing(|c| { c.tips(); c.ledge(4.); c.run(); }); }
             _ if does(Climb) => self.over_nothing_to_a_wall(does(Leap)),
             _ => self.over_nothing(|c| match c.moves { [Jump] => c.jumps(), [Run] => c.run(), [Tips] => c.tips(), _ => { c.run_and_jump_off(); c.s += GAP; } }),
         }
     }
 
-    fn put(&mut self, role: Role, along: [f32; 2], up: [f32; 2], out: [f32; 2]) {
+    fn put(&mut self, role: Role, along: [f32; 2], up: [f32; 2], out: [f32; 2]) { self.put_broken(role, [along, up, out], &[]); }
+
+    /// `cracks` are given from where the section begins.
+    fn put_broken(&mut self, role: Role, [along, up, out]: [[f32; 2]; 3], cracks: &[(V3, f32)]) {
         let mid = |r: [f32; 2]| (r[0] + r[1]) / 2.;
         let half = |r: [f32; 2]| (r[1] - r[0]) / 2.;
-        self.blocks.push(Block { mid: [mid(along), mid(up), mid(out)], half: [half(along), half(up), half(out)], along: [0.; 2], role });
+        let middle = [mid(along), mid(up), mid(out)];
+        self.blocks.push(Block { cracks: cracks.iter().map(|(n, far)| (*n, far - dot(*n, middle))).collect(), mid: middle, half: [half(along), half(up), half(out)], along: [0.; 2], out: [0.; 2], role });
     }
 
-    /// Something to stand on that comes up from the bottom of the chasm, in courses, none of them standing further out than the top.
-    fn pillar(&mut self, along: [f32; 2], out: [f32; 2]) {
-        let (top, thick) = (self.y + 0.05, self.g.r(1.1, 1.9));
-        self.put(Role::Footing, along, [top - thick, top], out);
-        let mut high = top - thick;
-        while high > self.y - CHASM {
-            let (low, mut inset) = (high - self.g.r(2.2, 4.5), || self.g.r(0.05, 0.4));
-            let (a, b) = ([along[0] + inset(), along[1] - inset()], [out[0] + inset(), out[1] - inset()]);
-            self.put(Role::Blank, a, [low, high], b);
-            high = low;
+    /// The same, shattered: whole it is just what was asked for, but it has cracked along slanting planes, and at its front each piece has lost up to so much.
+    fn broken(&mut self, role: Role, along: [f32; 2], up: [f32; 2], out: [f32; 2], lost: f32) { self.shatter(role, [along, up, out], vec![], lost); }
+
+    /// Less what is past a plane, so that it has no square outline.
+    fn sloped(&mut self, role: Role, sides: [[f32; 2]; 3], at: V3, n: V3, lost: f32) { let size = dot(n, n).sqrt(); self.shatter(role, sides, vec![(n.map(|v| v / size), dot(n, at) / size)], lost); }
+
+    /// Something that has come down and lies there.
+    fn boulder(&mut self, [s, y, d]: V3, size: f32) {
+        let mut half = || size * self.g.r(0.75, 1.2);
+        let sides = [[s - half(), s + half()], [y - 0.2, y + 1.3 * half()], [d - half(), d + half()]];
+        let cracks: Vec<(V3, f32)> = (0..7).map(|_| {
+            let n = [self.g.r(-1., 1.), self.g.r(-0.1, 1.), self.g.r(-1., 1.)];
+            let long = dot(n, n).sqrt().max(0.2);
+            (n.map(|v| v / long), (dot(n, [s, y + 0.4 * size, d])) / long + size * self.g.r(0.55, 0.85))
+        }).collect();
+        self.put_broken(Role::Blank, sides, &cracks);
+    }
+
+    fn shatter(&mut self, role: Role, sides: [[f32; 2]; 3], cracks: Vec<(V3, f32)>, lost: f32) {
+        let long = |k: usize| sides[k][1] - sides[k][0];
+        let k = (0..3).max_by(|a, b| long(*a).total_cmp(&long(*b))).unwrap();
+        if long(k) < self.g.r(2., 4.4) { return self.shard(role, sides, cracks, lost); }
+
+        let mut n = [0f32; 3].map(|_| self.g.r(-0.34, 0.34));
+        n[k] = 1.;
+        if k == 1 { n[0] *= 0.4; } // or it would be a stair
+        let through: V3 = std::array::from_fn(|q| mix(sides[q][0], sides[q][1], if q == k { self.g.r(0.36, 0.64) } else { 0.5 }));
+        let size = dot(n, n).sqrt();
+        let (n, far) = (n.map(|v| v / size), dot(n, through) / size);
+        for (sign, part) in [(1., [sides[k][0], through[k]]), (-1., [through[k], sides[k][1]])] {
+            let mut piece = sides;
+            let slack = 0.34 * (0..3).filter(|q| *q != k).map(long).sum::<f32>() / 2.; // the crack slants, so either piece may go this far past it
+            piece[k] = [(part[0] - if sign < 0. { slack } else { 0. }).max(sides[k][0]), (part[1] + if sign > 0. { slack } else { 0. }).min(sides[k][1])];
+            let own = [&cracks[..], &[(n.map(|v| v * sign), far * sign - 0.008)]].concat();
+            if long(k) < 2.6 || self.g.yes(0.04) { self.shard(role, piece, own, lost); } else { self.shatter_part(role, piece, part[1] - part[0], own, lost); }
         }
+    }
+
+    /// Goes on with a piece, whose own size along its last crack is less than its bounds.
+    fn shatter_part(&mut self, role: Role, sides: [[f32; 2]; 3], size: f32, cracks: Vec<(V3, f32)>, lost: f32) {
+        if size < 1.1 || cracks.len() > 6 { self.shard(role, sides, cracks, lost); } else { self.shatter(role, sides, cracks, lost); }
+    }
+
+    fn shard(&mut self, role: Role, sides: [[f32; 2]; 3], mut cracks: Vec<(V3, f32)>, lost: f32) {
+        if lost > 0. {
+            let (up, out) = (self.g.r(-0.07, 0.07), self.g.r(-0.07, 0.07));
+            let half = |k: usize| (sides[k][1] - sides[k][0]) / 2.;
+            let mid = |k: usize| (sides[k][0] + sides[k][1]) / 2.;
+            let front = sides[0][0] + up.abs() * half(1) + out.abs() * half(2) + self.g.r(0., lost);
+            let n = [-1., up, out];
+            cracks.push((n, dot(n, [front, mid(1), mid(2)])));
+        }
+        self.put_broken(role, sides, &cracks);
+    }
+
+    /// Something to stand on that comes up from the bottom of the chasm, and is widest at the top.
+    fn pillar(&mut self, along: [f32; 2], out: [f32; 2]) {
+        let (top, thick) = (self.y + 0.05, self.g.r(1.2, 2.));
+        self.broken(Role::Footing, along, [top - thick, top], out, 0.);
+        let in_by = [0; 4].map(|_| self.g.r(0.1, 0.5));
+        self.broken(Role::Blank, [along[0] + in_by[0], along[1] - in_by[1]], [self.y - CHASM, top - thick], [out[0] + in_by[2], out[1] - in_by[3]], 0.2);
     }
 
     /// A chasm all across the trail, from a footing to a footing, with something in between.
@@ -295,7 +382,17 @@ impl Course {
     fn ledge(&mut self, long: f32) { self.pillar([self.s, self.s + long], [-HALF, HALF * 0.4]); self.s += long; }
 
     /// The face of the mountain, stood out to beside the trail.
-    fn face(&mut self, role: Role, along: [f32; 2]) { let tall = TALL + self.g.r(0., 1.5); self.put(role, along, [self.y - CHASM, self.y + tall], [-HALF - 2.5, FACE]); }
+    fn face(&mut self, role: Role, along: [f32; 2]) {
+        let up = [self.y - CHASM, self.y + TALL + self.g.r(0., 1.5)];
+        let out = [-HALF - 2.5, FACE];
+        let falls = ([self.g.r(-0.3, 0.3), 1., -0.2], [mix(along[0], along[1], 0.5), up[1] - 0.8, FACE]); // its top, away and to one side
+        if role == Role::Blank { return self.sloped(role, [along, up, out], falls.1, falls.0, 0.); }
+        let top = (falls.0, dot(falls.0, falls.1));
+        let (at, slant) = (mix(along[0], along[1], self.g.r(0.4, 0.6)), self.g.r(-0.12, 0.12)); // a run goes on over a crack that stands upright
+        let through = dot([1., slant, 0.], [at, up[1] - 3., 0.]);
+        self.put_broken(role, [along, up, out], &[([1., slant, 0.], through), top]);
+        self.put_broken(role, [along, up, out], &[([-1., -slant, 0.], -through), top]);
+    }
 
     fn run(&mut self) { self.face(Role::Runway, [self.s - 2.5, self.s + RUN_OVER + 1.5]); self.s += RUN_OVER; }
 
@@ -303,47 +400,57 @@ impl Course {
     fn run_and_jump_off(&mut self) {
         self.face(Role::Runway, [self.s - 2.5, self.s + RUN_OVER]);
         self.s += RUN_OVER + 1.4;
+        self.d = 1.9;
         self.pillar([self.s, self.s + 3.6], [0.1, 3.9]);
         self.s += 3.6;
     }
 
     /// Good holds, further apart than an arm goes, with an edge for fingertips from each to the next.
     fn tips(&mut self) {
-        let (from, high) = (self.s, self.y + 1.95);
+        let (from, high) = (self.s, self.y + 1.8);
         self.face(Role::Blank, [from - 1.5, from + TIPS_OVER + 1.5]);
-        let mut hold = |role: Role, at: f32, half: f32, proud: f32| self.put(role, [from + at - half, from + at + half], [high - 0.16, high], [FACE - 0.1, FACE + proud]);
-        for at in [0.3, 2.75, 5.2] { hold(Role::Hold, at, 0.24, 0.15); }
-        for at in [0.85, 1.35, 1.85, 2.3, 3.3, 3.8, 4.3, 4.75] { hold(Role::Tip, at, 0.2, 0.028); }
+        let mut hold = |role: Role, at: f32, half: f32, proud: f32| self.put(role, [from + at - half, from + at + half], [high - 0.2, high], [FACE - 0.1, FACE + proud]);
+        for (at, half) in [(0.1, 0.24), (2.6, 0.45), (5.2, 0.5)] { hold(Role::Hold, at, half, 0.15); }
+        for at in [0.62, 1.12, 1.62, 1.95, 3.25, 3.75, 4.25, 4.46] { hold(Role::Tip, at, 0.2, 0.024); }
         self.s += TIPS_OVER;
+        self.d = 0.7;
     }
 
     /// A wall across the trail, with rungs up it; or none for a way above `leap`, and then a good one.
-    fn climb(&mut self, tall: f32, leap: Option<f32>) {
+    fn climb(&mut self, tall: f32, mut leap: Option<f32>) {
         let (s, y) = (self.s, self.y);
         let bottom = if self.chasms.is_empty() { y - 2. } else { y - CHASM };
         let top = y + tall + 0.05;
-        let mut from = -HALF - 1.6;
-        while from < HALF { // side by side, as beds break, and all with the same face
-            let wide = self.g.r(2.6, 4.4);
-            let to = if HALF + 1.6 - from - wide < 2. { HALF + 1.6 } else { from + wide };
-            self.put(Role::Footing, [s, s + FOOTING], [bottom, top], [from, to]);
-            from = to;
-        }
+        let edge = [s, y, HALF + 5.]; // it falls back toward the top
+        let slope = [0., self.g.r(0.09, 0.16), 1.]; // no less steep than this, or it could be hopped up
+        self.sloped(Role::Blank, [[s, s + FOOTING], [bottom, top - 1.1], [-HALF - 1.6, HALF + 7.]], edge, slope, 0.14);
+        self.sloped(Role::Footing, [[s, s + FOOTING], [top - 1.1, top], [-HALF - 1.6, HALF + 7.]], edge, slope, 0.05);
+        for (d, size) in [(self.d + 2.7, 0.5), (self.d + 3.7, 0.85), (-HALF + 0.9, 1.1)] { let (along, size) = (self.g.r(0.6, 2.), size * self.g.r(0.8, 1.2)); if d < HALF - 0.6 { self.boulder([s + along, top, d], size); } }
+        let shoulder = self.g.r(1.5, 3.5); // it leans up against the mountain
+        self.broken(Role::Blank, [s - 0.4, s + FOOTING], [bottom, top + shoulder], [-HALF - 4., -HALF + 0.6], 0.3);
 
         let mut high = if self.chasms.is_empty() { y + 1.55 } else { y - 0.5 };
-        let mut aside = 0.;
+        let (mut aside, mut side_before, mut half_before) = (self.d, 1f32, 0.);
         while high < y + tall - 0.4 {
-            if leap.is_some_and(|l| high > y + l && high < y + l + OUT_OF_REACH) {
-                high = y + leap.unwrap() + OUT_OF_REACH;
-                self.rung(high, aside, 0.75);
+            if let Some(from) = leap.take_if(|l| high > y + *l - 0.12) { // from one good hold to another
+                self.rung(y + from, aside, 0.4);
+                self.rung(y + from + OUT_OF_REACH, aside, 0.75);
+                high = y + from + OUT_OF_REACH;
+                half_before = 0.;
                 high += RUNG;
                 continue;
             }
-            let (left, right) = (aside - self.g.r(0.2, 0.34), aside + self.g.r(0.2, 0.34));
-            self.rung(high, left, 0.2);
-            self.rung(high + 0.12, right, 0.2);
-            aside = (aside + self.g.r(-0.22, 0.22)).clamp(-1.4, 1.4);
-            high += RUNG;
+            let half = self.g.r(0.11, 0.24);
+            let side = if (aside - self.d).abs() > 1.2 { (self.d - aside).signum() } else if self.g.yes(0.8) { -side_before } else { side_before };
+            aside += side * (half + half_before + self.g.r(0.03, 0.12)); // clear of the last, or it would leave no room for a hand
+            (side_before, half_before) = (side, half);
+            let near = high + self.g.r(-0.03, 0.03);
+            self.rung(near, aside, half);
+            if self.g.yes(0.2) { // and some that one might go by instead
+                let (to, half) = (aside + side * self.g.r(0.95, 1.4), self.g.r(0.1, 0.24));
+                self.rung(near, to, half);
+            }
+            high += RUNG / 2.;
         }
         self.s += 1.;
         self.y += tall;
@@ -351,16 +458,32 @@ impl Course {
     }
 
     fn rung(&mut self, high: f32, aside: f32, half: f32) {
-        let (half, proud, thick) = (half * self.g.r(0.9, 1.3), self.g.r(0.12, 0.17), self.g.r(0.14, 0.24));
-        self.put(Role::Hold, [self.s - proud, self.s + 0.1], [high - thick, high], [aside - half, aside + half]);
+        let (proud, thick) = (self.g.r(0.1, 0.2), self.g.r(0.17, 0.23)); // less thick than this would leave fingers nothing to feel
+        let front = self.s - proud;
+        let under = |lean: f32, side: f32| { let n = [-0.6, -0.75, lean]; (n, dot(n, [front + 0.03, high - thick, aside + side * half])) };
+        self.put_broken(Role::Rung, [[front, self.s + 0.3], [high - thick, high], [aside - half, aside + half]], &[under(0., 0.), under(0.5, 0.6), under(-0.5, -0.6)]);
+    }
+
+    /// Three stones on one another, where a section begins.
+    fn cairn(&mut self) {
+        let mut high = -0.1;
+        for half in [0.34, 0.26, 0.17] {
+            let (thick, aside) = (half * self.g.r(0.9, 1.2), self.g.r(-0.05, 0.05));
+            self.put(Role::Blank, [aside - REST - half, aside - REST + half], [high, high + thick], [HALF - 1.1 - half, HALF - 1.1 + half]);
+            high += thick;
+        }
     }
 
     /// What has come down across the trail, with room under it to go on hands and knees.
     fn crawl(&mut self) {
         let (y, long) = (self.y, 5.5);
-        self.put(Role::Blank, [0.2, long - 0.3], [y + LOW, y + 6.2], [-HALF - 2., HALF + 1.6]);
-        self.put(Role::Blank, [0., long], [y - 1.5, y + 5.4], [-HALF - 2., -1.5]);
-        self.put(Role::Blank, [0.6, long], [y - 6., y + 4.8], [1.9, HALF + 2.4]);
+        self.put(Role::Blank, [0.3, long - 0.4], [y + LOW, y + 3.4], [-HALF, HALF + 0.6]);
+        let (lean, over) = (self.g.r(0.2, 0.5) * if self.g.yes(0.5) { 1. } else { -1. }, y + 5.4);
+        self.sloped(Role::Blank, [[0., long], [y + 3., y + 8.5], [-HALF - 3., HALF + 1.2]], [0., over, 0.], [0., 1., lean], 0.3);
+        self.boulder([1.6, y + 5., 2.6], 1.5);
+        self.boulder([1.2, y - 0.1, HALF - 0.3], 1.1);
+        self.broken(Role::Blank, [-0.3, long], [y - 1.5, y + 5.4], [-HALF - 3., -1.5], 0.3);
+        self.broken(Role::Blank, [0.4, long + 0.4], [y - 6., y + 4.8], [1.9, HALF + 2.4], 0.3);
         self.s += long;
     }
 }

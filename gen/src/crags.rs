@@ -2,7 +2,7 @@
 //! more in some stretches than in others. Every stone is a solid with flat faces, a little askew, with corners knocked off, and it stands out from the hill by an amount
 //! of its own. What is drawn, what a body meets and what a hand takes are all read off the same list of stones: `skin` draws them, the same ones however far off, so that
 //! nothing changes shape as someone comes closer; `rubble` builds up their faces, close by, of smaller stones of every size, whose edges are what hands take; `body` makes the boxes for the climber.
-use crate::mountain::{Block, Role};
+use crate::mountain::{Block, Mountain, Role};
 use crate::mesh::{add, cross, dot, len, lerp, mul, norm, sub, V3};
 use crate::noise::*;
 use crate::world::*;
@@ -141,7 +141,9 @@ impl Pile {
 }
 
 /// The rock under one square of the map, from its lowest to its highest. Lengths are from the square's corner, heights are the world's.
-pub struct Rock { seed: u32, x0: f64, z0: f64, pub size: f64, m: usize, h: Vec<f32>, cover: Vec<f32>, lift: Vec<f32>, sway: [Vec<f32>; 2], kind: Vec<u8>, beddings: Vec<Local>, ps: Vec<Point>, /** on a mountain with a trail: what of the trail is near, in the tile's own places. Nothing else there can be held */ trail: Option<Vec<Block>>, /** its stones, broken out when they are first asked for */ stones: OnceCell<Pile>, /** what `rubble` gave last, and for which height */ last: RefCell<Option<(f32, Rc<(Vec<Hold>, Pile)>)>>, /** between what heights there may be any; none if the first is the higher */ pub span: [f32; 2] }
+pub struct Rock { seed: u32, x0: f64, z0: f64, pub size: f64, m: usize, h: Vec<f32>, cover: Vec<f32>, lift: Vec<f32>, sway: [Vec<f32>; 2], kind: Vec<u8>, beddings: Vec<Local>, ps: Vec<Point>, /** on a mountain with a trail: what of the trail is near, in the tile's own places. Nothing else there can be held */ trail: Option<Trail>, /** its stones, broken out when they are first asked for */ stones: OnceCell<Pile>, /** what `rubble` gave last, and for which height */ last: RefCell<Option<(f32, Rc<(Vec<Hold>, Pile)>)>>, /** between what heights there may be any; none if the first is the higher */ pub span: [f32; 2] }
+/// What a tile on a mountain knows of its trail.
+struct Trail { mountain: Rc<Mountain>, blocks: Vec<Block> }
 /// A block still to be split: from and to, along its bedding's joints and upwards.
 type Cut = [[f32; 2]; 3];
 /// A spot on a line across the hill: how far along it, where that is, and how high the ground is there among the beds.
@@ -175,7 +177,7 @@ impl Rock {
         let m = (size / STEP) as usize + 1 + 2 * RIM; let place = |k: usize| (x0 + ((k / m) as f64 - RIM as f64) * STEP, z0 + ((k % m) as f64 - RIM as f64) * STEP); let s = w.seed;
         let ps: Vec<Point> = (0..m * m).map(|k| { let (x, z) = place(k); w.point(x, z, STEP as f32 * 1.6) }).collect(); let h: Vec<f32> = ps.iter().map(|p| p.h).collect();
         let (mut beddings, mut cells): (Vec<Local>, Vec<(i32, i32)>) = (vec![], vec![]); let mut r = Rock { seed: s, x0, z0, size, m, h, cover: vec![0.; m * m], lift: vec![0.; m * m], sway: [vec![0.; m * m], vec![0.; m * m]], kind: vec![0; m * m], beddings: vec![], ps, trail: None, stones: OnceCell::new(), last: RefCell::new(None), span: [1., 0.] }; let mut any = false;
-        r.trail = w.mountain.as_ref().and_then(|m| m.blocks_about(x0, z0, size as f32, PAST));
+        r.trail = w.mountain.as_ref().and_then(|m| m.blocks_about(x0, z0, size as f32, PAST).map(|blocks| Trail { mountain: m.clone(), blocks }));
         for k in 0..m * m {
             let p = &r.ps[k]; let g = &p.g.w[0].0; let kind = cells.iter().position(|c| *c == g.cell).unwrap_or_else(|| { cells.push(g.cell); let a = hash(g.seed, 0, 0, 93) as f64 / u32::MAX as f64; beddings.push(Local { rock: if r.trail.is_some() { PEAK } else { Bedding::of(s, g) }, angle: a * std::f64::consts::FRAC_PI_2, seed: g.seed }); cells.len() - 1 }); r.kind[k] = kind as u8;
             let (a, b) = ((k / m).clamp(1, m - 2), (k % m).clamp(1, m - 2)); let q = |i: usize, j: usize| r.h[i * m + j]; let most = |p: f32, n: f32| (p - q(a, b)).abs().max((n - q(a, b)).abs()) / STEP as f32; let steep = most(q(a - 1, b), q(a + 1, b)).hypot(most(q(a, b - 1), q(a, b + 1)));
@@ -187,7 +189,7 @@ impl Rock {
             let clear = clear * w.mountain.as_ref().map_or(1., |m| m.leaves_rock(x, z)); r.cover[k] = smooth(-0.1, 0.55, if r.trail.is_some() && steep > LOOSE { 1. } else { shows }) * clear; any |= r.cover[k] > 0.3;
         }
         r.beddings = beddings; if any { r.span = r.h.iter().zip(&r.cover).enumerate().fold([f32::MAX, f32::MIN], |a, (k, (h, c))| { let near = (-2..=2).any(|i: i32| (-2..=2).any(|j: i32| { let (p, q) = ((k / m) as i32 + i, (k % m) as i32 + j); p >= 0 && q >= 0 && p < m as i32 && q < m as i32 && r.cover[p as usize * m + q as usize] > 0.3 })); if *c > 0. || near { [a[0].min(h - 3.), a[1].max(h + 14.)] } else { a } }); }
-        for b in r.trail.iter().flatten() { let (low, high) = (b.mid[1] - b.half[1] - 1., b.mid[1] + b.half[1] + 1.); r.span = if r.span[0] < r.span[1] { [r.span[0].min(low), r.span[1].max(high)] } else { [low, high] }; } r
+        for b in r.trail.iter().flat_map(|t| &t.blocks) { let (low, high) = (b.mid[1] - b.half[1] - 1., b.mid[1] + b.half[1] + 1.); r.span = if r.span[0] < r.span[1] { [r.span[0].min(low), r.span[1].max(high)] } else { [low, high] }; } r
     }
     fn lattice(&self, x: f32, z: f32) -> (usize, usize, f32, f32) { let q = |v: f32| (v / STEP as f32 + RIM as f32).clamp(0., self.m as f32 - 1.001); let (u, v) = (q(x), q(z)); (u as usize, v as usize, u.fract(), v.fract()) }
     fn blend(&self, a: &[f32], x: f32, z: f32) -> f32 { let (i, j, u, v) = self.lattice(x, z); let k = i * self.m + j; mix(mix(a[k], a[k + 1], v), mix(a[k + self.m], a[k + self.m + 1], v), u) }
@@ -205,7 +207,7 @@ impl Rock {
 
     /// Every stone that shows, or nearly, of a tile and a little past it.
     fn quarry(&self) -> Vec<Stone> {
-        let m = self.m; let mut out: Vec<Stone> = self.trail.iter().flatten().filter_map(|b| made(b, self.seed)).collect(); let size = self.size as f32; let seed = self.seed;
+        let m = self.m; let mut out: Vec<Stone> = self.trail.iter().flat_map(|t| &t.blocks).filter_map(|b| made(b, self.seed)).collect(); let size = self.size as f32; let seed = self.seed;
         // for each point of the land, whether there is rock about it, and between what heights the hill is there
         let near: Vec<Option<[f32; 2]>> = (0..m * m).map(|k| { let mut o = [f32::MAX, f32::MIN]; let mut any = false; for a in (k / m).saturating_sub(2)..=(k / m + 2).min(m - 1) { for b in (k % m).saturating_sub(2)..=(k % m + 2).min(m - 1) { let q = a * m + b; any |= self.cover[q] > 0.3; o[0] = o[0].min(self.h[q]); o[1] = o[1].max(self.h[q]); } } any.then_some(o) }).collect();
         for kind in 0..self.beddings.len() { let j = self.joints(kind); let k = &j.k; if !near.iter().zip(&self.kind).any(|(n, q)| *q == j.kind && n.is_some()) { continue; }
@@ -225,7 +227,7 @@ impl Rock {
         let k = &j.k; let mut g = Rng::new(id); let long = [b[0][1] - b[0][0], (b[1][1] - b[1][0]) * 1.15, (b[2][1] - b[2][0]) * if k.column > 0. { 0.3 } else { 1.5 }]; let i = (0..3).max_by(|p, q| long[*p].total_cmp(&long[*q])).unwrap();
         let (n, mass) = { let [x, z] = self.place(j, (b[0][0] + b[0][1]) / 2., (b[1][0] + b[1][1]) / 2.); let y = (b[2][0] + b[2][1]) / 2. - self.blend(&self.lift, x, z); (noise3(self.seed ^ 63, (self.x0 + x as f64) / 13., b[2][0] as f64 / 10., (self.z0 + z as f64) / 13.), self.massiveness([x, y, z])) };
         let yes = k.crowd - 1.4 * mass + 1.1 * n + 0.45 * (long[i] / (k.least * 3.5) - 1.) - 0.12 * deep as f32; // what lies half on rock and half off it comes in smaller pieces, that end where the rock does
-        let edge = deep < 7 && long[i] > if self.size > 100. { 2.2 } else { 1.5 } && { let c = [(0., 0.), (0., 1.), (1., 0.), (1., 1.), (0.5, 0.5)].map(|(p, q)| { let [x, z] = self.place(j, mix(b[0][0], b[0][1], p), mix(b[1][0], b[1][1], q)); self.blend(&self.cover, x, z) }); c.iter().any(|c| *c > 0.6) && c.iter().any(|c| *c < 0.4) };
+        let edge = self.trail.is_none() && deep < 7 && long[i] > if self.size > 100. { 2.2 } else { 1.5 } && { let c = [(0., 0.), (0., 1.), (1., 0.), (1., 1.), (0.5, 0.5)].map(|(p, q)| { let [x, z] = self.place(j, mix(b[0][0], b[0][1], p), mix(b[1][0], b[1][1], q)); self.blend(&self.cover, x, z) }); c.iter().any(|c| *c > 0.6) && c.iter().any(|c| *c < 0.4) };
         let some = g.f() < yes && self.trail.is_none(); if edge || long[i] > (k.least * 1.9).max(if self.size > 100. { 6. } else { 0. }) && deep < 5 && some { let t = mix(b[i][0], b[i][1], g.r(0.34, 0.66)); for q in 0..2 { let mut c = b; c[i][1 - q] = t; self.split(j, c, name(id, q as i32, deep, 101), deep + 1, slabs, out); } return; }
         if let Some(s) = self.stone(j, b, &mut g) { out.push(Stone { id, ..s }); }
     }
@@ -303,7 +305,7 @@ impl Rock {
         let (gx, gz) = { let q = self.rise(&self.h, x, z); (q[0], q[1]) }; let steep = gx.hypot(gz); let (y0, mut y1) = (b[2][0] - lift, b[2][1] - lift); let calm = 1. - 0.85 * self.massiveness([x, (y0 + y1) / 2., z]); if y1 < low - 2.5 { return None; }
         // how far this stretch of the hill stands out: buttresses with broad backs, and squarer masses within them
         let rib = noise(self.seed ^ 53, (self.x0 + x as f64) / k.rib as f64, (self.z0 + z as f64) / k.rib as f64); let out = |u: f32, v: f32| { let (wu, wv) = (u as f64 + j.o[0], v as f64 + j.o[1]); let (p, ..) = cut(wu / (k.long as f64 * 2.4).max(6.), self.seed, 105); let (q, ..) = cut(wv / (k.deep as f64 * 2.8).max(6.), self.seed, 106); 0.45 + k.bulge * (0.55 * odds(self.seed, p, q, 107) + 0.9 * (rib + 0.15).max(0.)) };
-        let stand = steep.min(4.) * smooth(0.35, 1.1, steep) * whole * if self.trail.is_some() { 0.3 } else { 1. }; let more = stand * out(u, v); let least = stand * [(1.6, 0.), (-1.6, 0.), (0., 1.6), (0., -1.6)].iter().map(|(a, b)| out(u + a, v + b)).fold(out(u, v), f32::min); // and how far where that is least about it
+        let stand = steep.min(if self.trail.is_some() { 9. } else { 4. }) * smooth(0.35, 1.1, steep) * whole; let more = stand * out(u, v); let least = stand * [(1.6, 0.), (-1.6, 0.), (0., 1.6), (0., -1.6)].iter().map(|(a, b)| out(u + a, v + b)).fold(out(u, v), f32::min); // and how far where that is least about it
         let need = |y: f32| y - self.held(k, y + lift, steep) * whole; let top = high + more; if need(y0) + 0.1 > top { return None; }
         let rest = top + 0.25 + 0.5 * g.f() + 0.5 * (1. - calm); // what is left whole stands out a little more, for the hill bends and it does not
         let brow = { let up = [gx / steep.max(1e-3), gz / steep.max(1e-3)]; let far = (eu[0] * up[0] + eu[1] * up[1]).abs() * half[0] + (ev[0] * up[0] + ev[1] * up[1]).abs() * half[1]; self.crest(x, z, up, far + 5.5 + k.bed * 0.3).max(high) + 0.2 * g.f() - 0.02 };
@@ -318,6 +320,7 @@ impl Rock {
                 let hill = (0..7).map(|q| half[a] * (1. - q as f32 / 3.)).find(|d| [-0.85, 0., 0.85].iter().any(|l| { let l = l * half[1 - a]; self.ground(x + s * n[0] * d + side[0] * l, z + s * n[1] * d + side[1] * l) > y0 + 0.05 })).map_or(-half[a], |d| d + 0.2 + half[a] / 6.);
                 if t.max(hill) < -half[a] + 0.12 { return None; } o = o.min((t + proud).max(hill).max(-half[a] + 0.3)); } *reach = o;
             let lean = g.r(-0.03, 0.09) * calm; let turn = g.r(-0.09, 0.09) * calm; let q = norm([s * n[0] + turn * side[0], lean, s * n[1] + turn * side[1]]); faces.push((q, dot(q, [x + s * n[0] * o, yc, z + s * n[1] * o]))); } }
+        if let Some(t) = &self.trail { let near = |p: f32, q: f32| t.mountain.leaves_rock(self.x0 + (x + eu[0] * p + ev[0] * q) as f64, self.z0 + (z + eu[1] * p + ev[1] * q) as f64) < 0.35; if [reach[0][0], 0., -reach[0][1]].iter().any(|p| [reach[1][0], 0., -reach[1][1]].iter().any(|q| near(*p, *q))) { return None; } } // nothing leans out over it
         for s in [1f32, -1.] { let q = mul(up, s); faces.push((q, dot(q, mid) + hy * up[1] + if s < 0. { 0.12 } else { 0.03 + 0.06 * g.f() })); }
         // corners and edges knocked off; a column has all its upright ones cut, and so looks round
         let corner = |a: f32, c: f32, d: f32| { let p = |q: usize, s: f32| if s > 0. { reach[q][0] } else if s < 0. { -reach[q][1] } else { 0. }; let (p, q) = (p(0, a), p(1, c)); [x + eu[0] * p + ev[0] * q, yc + hy * d, z + eu[1] * p + ev[1] * q] };
@@ -359,7 +362,7 @@ impl Rock {
                     let mut t = Stone { sink: mul(n, -(out + 0.03)), tone: 0.86 + 0.28 * f(9), kin: Some((b.mid, b.tone)), ..Stone::blank(at(ca, cb, out / 2.), faces.into(), Use::Course) }; for q in box_ { for k in 0..3 { t.lo[k] = t.lo[k].min(q[k] - 0.04); t.hi[k] = t.hi[k].max(q[k] + 0.04); } }
                     if within(&t, 0.5) { holds.push(Hold { p: at(ca, yb - gap - 0.01, out - 0.04), side, w: (xb - xa) / 2., n: toward(n), face: [n[0], n[2]] }); set.push(t); } }
         } }
-        let n = (size / GAP) as i32; let [ox, oz] = [self.x0, self.z0].map(|q| (q / GAP as f64).round() as i64 as i32); for a in 0..n { for b in 0..n { let mut g = Rng::new(hash(s, ox.wrapping_add(a), oz.wrapping_add(b), 111)); self.litter((a as f32 + 0.5) * GAP, (b as f32 + 0.5) * GAP, &mut g, &mut set); } } set.retain(|s| within(s, 0.5));
+        let n = (size / GAP) as i32; let [ox, oz] = [self.x0, self.z0].map(|q| (q / GAP as f64).round() as i64 as i32); for a in 0..n { for b in 0..n { if self.trail.is_some() && self.blend(&self.cover, (a as f32 + 0.5) * GAP, (b as f32 + 0.5) * GAP) < 0.5 { continue; } let mut g = Rng::new(hash(s, ox.wrapping_add(a), oz.wrapping_add(b), 111)); self.litter((a as f32 + 0.5) * GAP, (b as f32 + 0.5) * GAP, &mut g, &mut set); } } set.retain(|s| within(s, 0.5));
         let r = Rc::new((holds, Pile::new(set, size))); *self.last.borrow_mut() = Some((low, r.clone())); r
     }
     /// How the face of a great stone is laid out, if it is steep and large enough to be built of others. Some stretches of a hill are sheer, a few strides across or a whole cliff.
@@ -384,21 +387,24 @@ struct Hold { p: V3, side: V3, w: f32, n: [f32; 2], face: [f32; 2] }
 /// A block of a trail as a stone. What feet and hands count on is where it was put; the rest is a little askew.
 fn made(b: &Block, seed: u32) -> Option<Stone> {
     let at = b.mid.map(|v| (v * 8.) as i32); let mut g = Rng::new(hash(seed, at[0].wrapping_mul(31).wrapping_add(at[1]), at[2], 113));
-    let (along, out) = ([b.along[0], 0., b.along[1]], [-b.along[1], 0., b.along[0]]); let [l, u, o] = b.half;
-    let small = matches!(b.role, Role::Hold | Role::Tip); let askew = if small { 0.05 } else if b.role == Role::Blank { 0.025 } else { 0.006 };
+    let (along, out) = ([b.along[0], 0., b.along[1]], [b.out[0], 0., b.out[1]]); let [l, u, o] = b.half;
+    let small = matches!(b.role, Role::Rung | Role::Hold | Role::Tip); let askew = match b.role { Role::Rung => 0.12, Role::Hold | Role::Tip => 0., _ => 0.005 / l.max(o) };
     let plane = |v: V3, far: f32| { let v = norm(v); (v, dot(v, b.mid) + far) };
     let mut faces = vec![plane([0., 1., 0.], u), plane([0., -1., 0.], u)];
     for (v, w, far) in [(along, out, l), (out, along, o)] { for s in [1f32, -1.] { faces.push(plane(add(mul(v, s), add(mul(w, g.r(-askew, askew)), [0., g.r(-askew, askew), 0.])), far)); } }
-    if !small { for _ in 0..3 { // corners knocked off, low down where nobody steps
+    faces.extend(b.cracks.iter().map(|(n, far)| plane(*n, *far / len(*n))));
+    if !small && b.cracks.is_empty() { for _ in 0..3 { // corners knocked off, low down where nobody steps
         let (s, t) = (if g.yes(0.5) { 1. } else { -1. }, if g.yes(0.5) { 1. } else { -1. }); let v = norm(add(add(mul(along, s * g.r(0.4, 1.)), mul(out, t * g.r(0.4, 1.))), [0., -g.r(0.1, 0.8), 0.]));
-        faces.push(plane(v, dot(v, add(add(mul(along, s * l), mul(out, t * o)), [0., -u, 0.])) - g.r(0.1, 0.5) * u.min(o).min(l)));
+        faces.push(plane(v, dot(v, add(add(mul(along, s * l), mul(out, t * o)), [0., -u, 0.])) - (g.r(0.1, 0.5) * u.min(o).min(l)).min(0.24)));
     } }
-    Some(Stone { slab: true, made: Some(b.role), id: g.u(), tone: if small { g.r(1.12, 1.2) } else { g.r(0.92, 1.06) }, turf: b.role == Role::Footing && g.yes(0.6), sink: [0., -(2. * u + 2.).min(15.9), 0.], ..Stone::new(b.mid, &faces, Use::Body)? })
+    Some(Stone { slab: true, made: Some(b.role), id: g.u(), tone: if small { g.r(1.12, 1.2) } else { g.r(0.92, 1.06) }, sink: [0., -(2. * u + 2.).min(15.9), 0.], ..Stone::new(b.mid, &faces, Use::Body)? })
 }
 /// Where hands may feel for its edge: along the top of each of its sides that is long enough.
 fn edges(b: &Block) -> Vec<Hold> {
-    let (along, out) = ([b.along[0], 0., b.along[1]], [-b.along[1], 0., b.along[0]]); let [l, u, o] = b.half;
-    [(along, out, l, o), (out, along, o, l)].into_iter().filter(|q| q.3 > 0.14).flat_map(|(v, side, far, w)| [1f32, -1.].map(|s| { let n = mul(v, s); Hold { p: add(add(b.mid, mul(n, far - 0.04)), [0., u - 0.01, 0.]), side, w, n: toward(n), face: [n[0], n[2]] } })).collect()
+    let (along, out) = ([b.along[0], 0., b.along[1]], [b.out[0], 0., b.out[1]]); let [l, u, o] = b.half;
+    let sides: &[(V3, V3, f32, f32)] = &[(mul(along, -1.), out, l, o), (out, along, o, l), (along, out, l, o), (mul(out, -1.), along, o, l)];
+    let sides = match b.role { Role::Rung => &sides[..1], Role::Hold | Role::Tip => &sides[1..2], _ => sides };
+    sides.iter().map(|&(n, side, far, w)| Hold { p: add(add(b.mid, mul(n, far - 0.04)), [0., u - 0.01, 0.]), side, w, n: toward(n), face: [n[0], n[2]] }).collect()
 }
 /// The nearest to it of the four ways that an edge can be held from.
 fn toward(n: V3) -> [f32; 2] { if n[0].abs() > n[2].abs() { [n[0].signum(), 0.] } else { [0., n[2].signum()] } }
@@ -440,7 +446,7 @@ impl Rock {
                 let mut edges: Vec<(f32, V3, f32)> = (0..p.len()).map(|k| { let v = sub(p[(k + 1) % p.len()], p[k]); let e = norm(cross(n, v)); (len(v), e, dot(e, p[k])) }).collect(); edges.sort_by(|a, b| b.0.total_cmp(&a.0));
                 let off = if s.small() { 0.12 } else { 0.5 }; let open: Vec<f32> = p.iter().map(|q| smooth(-0.4, 0.9, self.feel(set, add(add(*q, mul(sub(mid, *q), 0.05)), add(mul(n, off), [0., 0.1 * off, 0.]))) / off)).collect(); let mean = open.iter().sum::<f32>() / open.len() as f32; // corners in a nook are darker, but not so much that a flat face looks bent
                 let plan = self.plan(s, i, &p); let two = |v: f32| ((v * FINE).round().clamp(0., 65535.) as u16).to_le_bytes();
-                for (k, q) in p.iter().enumerate() { out.pos.extend(q); out.nor.extend(n); let mut m = *base; m[7] = self.over_ground(*q); m[9] = (mix(0.35, 1., mix(mean, open[k], 0.4)) * 255.) as u8; out.mat.extend(m); out.mat.extend::<[u8; 4]>(std::array::from_fn(|c| edges.get(c).map_or(255, |(_, e, d)| ((dot(*e, *q) - d) / EDGE * 255.).round().clamp(0., 255.) as u8)));
+                for (k, q) in p.iter().enumerate() { out.pos.extend(q); out.nor.extend(n); let mut m = *base; m[7] = if s.made == Some(Role::Footing) { (((BELOW + 0.25) / OVER) * 255.) as u8 } else { self.over_ground(*q) }; /* patches of the trail go on over its footings */ m[9] = (mix(0.35, 1., mix(mean, open[k], 0.4)) * 255.) as u8; out.mat.extend(m); out.mat.extend::<[u8; 4]>(std::array::from_fn(|c| edges.get(c).map_or(255, |(_, e, d)| ((dot(*e, *q) - d) / EDGE * 255.).round().clamp(0., 255.) as u8)));
                     match &plan { None => out.mat.extend([0; 12]), Some(l) => { let at = sub(*q, l.corner); for v in [dot(at, l.side), dot(at, l.up), l.w, l.h] { out.mat.extend(two(v)); } out.mat.extend(l.id.to_le_bytes()); } } }
                 for k in 2..p.len() as u32 { out.idx.extend([first, first + k - 1, first + k]); }
             }
@@ -462,8 +468,8 @@ impl Rock {
             let n = s.faces[i].0; if n[1].abs() > 0.15 { continue; }
             s.face(i, &mut p); let Some(l) = self.plan(s, i, &p) else { continue }; if l.sheer() < 0.9 || l.w < 1.4 || l.h < 1. { continue; }
             let at = |a: f32, b: f32| add(l.corner, add(mul(l.side, a * l.w), mul(l.up, b * l.h))); let mid = at(0.5, 0.5);
-            if !(0. ..size).contains(&mid[0]) || !(0. ..size).contains(&mid[2]) || !(foot..foot + size).contains(&mid[1]) { continue; }
-            if [0.2, 0.5, 0.8].iter().any(|a| { let q = add(at(*a, 0.6), mul(n, 0.3)); self.bare(q) < 0. }) { continue; }
+            if !(0. ..size).contains(&mid[0]) || !(0. ..size).contains(&mid[2]) || at(0.5, 1.)[1] < foot || at(0.5, 0.)[1] >= foot + size { continue; } // a tall one in every cube it goes through
+            if [0.3, 0.5, 0.7].iter().any(|a| { let q = add(at(*a, 0.85), mul(n, 0.3)); self.bare(q) < 0. }) { continue; }
             let (a, b, low, high) = (at(0., 0.5), at(1., 0.5), at(0.5, 0.)[1], at(0.5, 1.)[1]); out.extend([a[0], low, a[2], b[0], high, b[2], RUN]);
         } }
     }
@@ -471,7 +477,7 @@ impl Rock {
     /// What a body meets and a hand takes, for a near tile: x0 y0 z0 x1 y1 z1 and how solid, as `Ground.addBoxes` in the climber takes them.
     pub fn body(&self, foot: f32) -> Vec<f32> {
         const CELLS: usize = 64; const SIDE: usize = CELLS + 3; let mut out = vec![]; if self.size != NEAR || self.span[0] >= self.span[1] { return out; }
-        let on_trail: Option<Vec<Hold>> = self.trail.as_ref().map(|t| t.iter().filter(|b| matches!(b.role, Role::Footing | Role::Hold | Role::Tip)).flat_map(edges).collect());
+        let on_trail: Option<Vec<Hold>> = self.trail.as_ref().map(|t| t.blocks.iter().filter(|b| matches!(b.role, Role::Footing | Role::Rung | Role::Hold | Role::Tip)).flat_map(edges).collect());
         let (n, size) = (SIDE, self.size as f32); let cell = size / CELLS as f32; let head = foot + size; let at = |a: usize| (a as f32 - 1.) * cell; let ground: Vec<f32> = (0..n * n).map(|k| self.ground(at(k / n), at(k % n))).collect();
         let near = self.rubble(foot); let (holds, set) = &*near; let holds = on_trail.as_ref().unwrap_or(holds);
         // upright lines through the rock, and the stretches of each that are inside it, from the top down
@@ -599,6 +605,42 @@ mod tests {
             let (wide, narrow) = (Rock::new(&mut w, x, z, 64.), Rock::new(&mut w, x + 48., z + 48., NEAR)); if narrow.span[0] >= narrow.span[1] { continue; } tiles += 1;
             for q in 0..4000 { let mut g = Rng::new(q); let (a, b) = (g.r(1., 15.), g.r(1., 15.)); let y = narrow.ground(a, b) + g.r(-1., 5.); let (u, v) = (narrow.rock([a, y, b]), wide.rock([a + 48., y, b + 48.])); if u.min(v) > 0.5 { continue; } n += 1; differ += ((u < 0.) != (v < 0.) && (u - v).abs() > 0.02) as i32; } }
         println!("{tiles} tiles on borders: {differ} of {n} spots differ"); assert!(tiles > 5 && differ * 1000 < n);
+    }
+    /// Every face that is there to be run along can be, from end to end, and is told to the climber in every cube it goes through.
+    #[test] fn runways_are_clear() {
+        for seed in [7, 11, 23, 40] { let mut w = World::new(seed); w.raise_mountain(); let m = w.mountain.clone().unwrap();
+            for s in &m.stretches { for b in s.blocks.iter().filter(|b| b.role == Role::Runway) {
+                let face = [0, 2].map(|q| b.mid[q] + b.out[q / 2] * b.half[2]); let [x0, z0] = face.map(|v| (v as f64 / NEAR).floor() * NEAR); let r = Rock::new(&mut w, x0, z0, NEAR);
+                for a in [-0.8, -0.4, 0., 0.4, 0.8] { let q = [(face[0] as f64 - x0) as f32 + b.along[0] * a * b.half[0] + b.out[0] * 0.35, b.mid[1] + b.half[1] - 3., (face[1] as f64 - z0) as f32 + b.along[1] * a * b.half[0] + b.out[1] * 0.35]; let (rock, ground) = (r.rock(q), q[1] - r.ground(q[0], q[2])); assert!(rock > 0. && ground > 0., "world {seed}, {:?}: at {a} rock is {rock:.2} off and the ground {ground:.2} under", s.moves); }
+                let foot = ((b.mid[1] + b.half[1] - 3.) / NEAR as f32).floor() * NEAR as f32; let mut tiles: Vec<(i32, i32)> = [-0.7, -0.35, 0., 0.35, 0.7].map(|a| [0, 2].map(|q| ((face[q / 2] + b.along[q / 2] * a * b.half[0]) as f64 / NEAR).floor() as i32)).map(|t| (t[0], t[1])).into(); tiles.sort(); tiles.dedup();
+                let told: f32 = tiles.into_iter().map(|(i, j)| Rock::new(&mut w, i as f64 * NEAR, j as f64 * NEAR, NEAR).body(foot).chunks(7).filter(|c| c[6] == RUN).filter(|c| { let n = norm([-(c[5] - c[2]), 0., c[3] - c[0]]); n[0] * b.out[0] + n[2] * b.out[1] > 0.95 }).map(|c| (c[3] - c[0]).hypot(c[5] - c[2])).sum::<f32>()).sum(); assert!(told > b.half[0] * 1.9, "world {seed}: {told} m told of {}", b.half[0] * 2.);
+            } } }
+    }
+    /// Everything that is there to be held can be, by fingers or their tips as it should.
+    #[test] fn holds_on_the_trail_can_be_held() {
+        let (mut n, mut lost) = (0, 0); for seed in [7, 11, 23, 40] { let mut w = World::new(seed); w.raise_mountain(); let m = w.mountain.clone().unwrap();
+            for s in &m.stretches { for b in s.blocks.iter().filter(|b| matches!(b.role, Role::Rung | Role::Hold | Role::Tip)) {
+                let [x0, z0] = [0, 2].map(|q| (b.mid[q] as f64 / NEAR).floor() * NEAR); let r = Rock::new(&mut w, x0, z0, NEAR); let own = r.trail.as_ref().unwrap().blocks.iter().find(|q| q.role == b.role && len(sub(q.mid, [b.mid[0] - x0 as f32, b.mid[1], b.mid[2] - z0 as f32])) < 0.01).unwrap(); let hold = &edges(own)[0];
+                let near = r.rubble((b.mid[1] / NEAR as f32).floor() * NEAR as f32); let feel = |p: V3| r.feel(&near.1, p); let found = lip(&feel, hold.p, hold.n); n += 1;
+                if found.is_none_or(|l| l.crimp != (b.role == Role::Tip)) { lost += 1; if lost < 14 { println!("world {seed} {:?} {:?} {:.2} m long at {:?}: {:?}; {:.2} to the ground", s.moves, b.role, hold.w * 2., b.mid, found.map(|l| l.crimp), hold.p[1] - r.ground(hold.p[0], hold.p[2])); } }
+            } } } println!("{lost} of {n} holds lost"); assert!(lost * 25 < n);
+    }
+    /// Everywhere feet get to about a stretch of the trail from where its section begins, by steps, falls and jumps, taking no wall for a bar to a jump: the furthest along it, on the far side of what is hard.
+    fn afoot_past(w: &mut World, s: &crate::mountain::Stretch, leap: f32) -> Option<String> {
+        const FINE: f64 = 0.5; const JUMP: f32 = 1.3; let cell = |x: f64, z: f64| ((x / FINE).floor() as i32, (z / FINE).floor() as i32);
+        let at = |d: f32, o: f32| [0, 1].map(|q| (s.from[q] + s.along[q] * d + s.out[q] * o) as f64); let along = |x: f64, z: f64| { let v = [x as f32 - s.from[0], z as f32 - s.from[1]]; (v[0] * s.along[0] + v[1] * s.along[1], v[0] * s.out[0] + v[1] * s.out[1]) };
+        let inside = |x: f64, z: f64| { let (d, o) = along(x, z); d > s.hard[0] - 14. && d < s.hard[1] + 9. && o.abs() < 17. };
+        let mut stands: std::collections::HashMap<(i32, i32), Vec<f32>> = Default::default(); let mut tiles = std::collections::HashSet::new(); let (a, b) = (s.hard[0] - 14., s.hard[1] + 9.); let mut d = a; while d < b { for o in -4..=4 { let [x, z] = at(d, o as f32 * 4.); tiles.insert(((x / NEAR).floor() as i32, (z / NEAR).floor() as i32)); } d += 4.; }
+        for (i, j) in tiles { let (x0, z0) = (i as f64 * NEAR, j as f64 * NEAR); let r = Rock::new(w, x0, z0, NEAR); let blocked = |x: f32, y: f32, z: f32| [(0., 0.), (0.15, 0.1), (-0.1, 0.15), (-0.15, -0.1)].iter().any(|(a, b)| r.pile().along(x + a, z + b).iter().any(|a| a.0 < y + 1.6 && a.1 > y + 0.4));
+            for a in 0..32 { for b in 0..32 { let (x, z) = ((a as f32 + 0.5) * 0.5, (b as f32 + 0.5) * 0.5); if !inside(x0 + x as f64, z0 + z as f64) { continue; } let g = r.ground(x, z); let q = r.rise(&r.h, x, z); let mut v = vec![]; if q[0].hypot(q[1]) < 1.6 && !blocked(x, g, z) { v.push(g); } for t in r.pile().all.iter().filter(|s| s.made != Some(Role::Rung) && s.made != Some(Role::Hold)).filter_map(|s| s.along(x, z)) { if t.1 > g && !blocked(x, t.1, z) { v.push(t.1); } } stands.insert(cell(x0 + x as f64, z0 + z as f64), v); } } }
+        let [x, z] = at(s.hard[0] - 6., 0.); let y = w.height(x, z); let mut todo = std::collections::VecDeque::from([(cell(x, z), y, vec![])]); let mut seen: std::collections::HashSet<(i32, i32, i32)> = Default::default(); let far = (leap / FINE as f32).ceil() as i32;
+        while let Some((c, y, way)) = todo.pop_front() { for a in -far..=far { for b in -far..=far { let gap = ((a * a + b * b) as f32).sqrt() * FINE as f32; if gap > leap { continue; } let n = (c.0 + a, c.1 + b); for h in stands.get(&n).into_iter().flatten() {
+            if *h - y > if gap < 0.8 { JUMP } else { JUMP - (gap - 0.8) * 0.3 } || y - h > 9. || !seen.insert((n.0, n.1, (h * 4.) as i32)) { continue; } let (d, o) = along((n.0 as f64 + 0.5) * FINE, (n.1 as f64 + 0.5) * FINE); let mut way: Vec<String> = way.clone(); way.push(format!("{:.1}/{o:.1}/{:.1}", d - s.hard[0], h - s.foot()));
+            if d > s.hard[1] + 1.5 && *h > s.far_side() - 1.5 { return Some(way.join(" ")); } todo.push_back((n, *h, way)); } } } } None
+    }
+    /// No section can be got past by feet alone, and only those that ask for one by a jump at a run.
+    #[test] fn the_trail_cannot_be_got_round() {
+        let ways: Vec<_> = [7, 11, 23, 40, 5, 77, 1234, 999].map(|seed| std::thread::spawn(move || { let mut w = World::new(seed); w.raise_mountain(); let m = w.mountain.clone().unwrap(); let mut bad = 0; for (k, s) in m.stretches.iter().enumerate() { let jumps = s.moves.iter().all(|m| matches!(m, crate::mountain::Move::Jump | crate::mountain::Move::Crawl)); if let Some(v) = afoot_past(&mut w, s, if jumps { 2.4 } else { 4.4 }) { bad += 1; println!("world {seed}, section {k} {:?} is got round: {v}", s.moves); } } bad })).into_iter().map(|t| t.join().unwrap()).collect(); assert_eq!(ways, [0; 8]);
     }
     /// Whatever has lodged on a ledge lies on a stone that the wide tile draws too, and neither tile leaves the other's stones hanging.
     #[test] fn nothing_hangs_in_the_air() {
