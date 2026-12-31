@@ -86,10 +86,11 @@ impl World {
         let shift = hash(self.seed, i.div_euclid(5), j.div_euclid(5), 12) as i64 >> 3;
         let mut form = self.laws.forms[(i as i64 * 3 + j as i64 * 5 + shift).rem_euclid(FORMS as i64) as usize];
         if home && matches!(form, 1 | 3 | 7 | 8) { form = 0; } // begin somewhere you can stand and look about
-        if climbed { form = [1, 11, 9, 4, 1, 11][(shift + i as i64 * 2 + j as i64).rem_euclid(6) as usize]; }
+        let grown = self.mountain.as_ref().and_then(|_| mountain::climate_of(i));
+        if let Some(z) = &grown { form = z.form; } else if climbed { form = [1, 11, 9, 4, 1, 11][(shift + i as i64 * 2 + j as i64).rem_euclid(6) as usize]; }
         let c = &LAND[form];
         let (t, m) = ((g.r(c.t.0, c.t.1) + 0.34 * (self.laws.warmth - 0.5)).clamp(0.12, 1.), (g.r(c.m.0, c.m.1) + 0.4 * (self.laws.wet - 0.5)).clamp(0., 1.));
-        let (t, m) = if climbed { (0.55 + 0.1 * (t - 0.4), m.max(0.55)) } else { (t, m) };
+        let (t, m) = if let Some(z) = grown { (z.warm, z.wet) } else if climbed { (0.55 + 0.1 * (t - 0.4), m.max(0.55)) } else { (t, m) };
         let season = if t > 0.68 { 1 } else { *g.pick(&[0, 1, 1, 2]) };
         let v = |g: &mut Rng, h: u32, q: f32| { let c = hex(h); let k = g.r(1. - q, 1. + q); let w = g.r(-0.04, 0.04); [c[0] * k * (1. + w), c[1] * k, c[2] * k * (1. - w)] };
         let grass = |m: f32| { // straw, sage, meadow, moss, tundra
@@ -263,7 +264,7 @@ impl World {
     /// Height without sites. `finest` skips detail smaller than the caller can show.
     pub(crate) fn raw(&mut self, x: f64, z: f64, finest: f32) -> Point {
         let Some(land) = self.mountain.as_ref().map(|m| m.land(x, z)).filter(|l| l.own > 0.) else { return self.country(x, z, finest) };
-        if land.own >= 1. { let g = self.ground(x, z); let temp = g.sum(|r| r.t) - land.h.max(0.) / 1000.; return Point { h: land.h, g, edge: 999., level: 0., rim: -99., bank: 9e3, flow: [0.; 2], pan: 0., temp }; }
+        if land.own >= 1. { let g = self.ground(x, z); let temp = 0.62 - land.h.max(0.) * 0.00074; return Point { h: land.h, g, edge: 999., level: 0., rim: -99., bank: 9e3, flow: [0.; 2], pan: 0., temp }; }
         let mut p = self.country(x, z, finest); p.h = mix(p.h, land.h, land.own); let far = smooth(0.3, 0., land.own); p.level *= far; p.rim *= far; p
     }
     /// The same where there is no mountain.
@@ -276,7 +277,7 @@ impl World {
         let strength = g.land(|c| c.wear); let slope = gx.hypot(gz);
         if strength > 0.05 && h > -8. { h += self.wear(x, z, gx, gz, strength, g.land(|c| c.span), finest) * smooth(-4., 6., h); }
         if finest < 40. { h += 0.7 * fbm(self.seed ^ 20, x / 23., z / 23., 2) + 3. * smooth(0.5, 1.2, slope) * (0.4 - noise(self.seed ^ 21, x / 31., z / 31.).abs()); }
-        h = weathered(self.seed, x, z, h, slope, Build { cliff: mix(22., 44., self.laws.cliffs), rocky: smooth(0., 0.35, self.laws.cliffs) * smooth(3., 14., h) });
+        h = weathered(self.seed, x, z, h, [gx, gz], Build { cliff: mix(22., 44., self.laws.cliffs), rocky: smooth(0., 0.35, self.laws.cliffs) * smooth(3., 14., h), great: 0 });
         let vw = g.land(|c| c.valley); let canyon: f32 = g.sum(|r| (r.form == 5) as u32 as f32);
         let (l, d, flow, deep, pan) = self.water(x, z);
         let (mut level, mut rim, mut bank) = (0f32, -99f32, 9e3f32);
@@ -408,7 +409,7 @@ impl World {
     }
     /// How wooded a place is, 0 to 1. Trees like shelter, water and not being on cliffs.
     pub fn woods(&self, x: f64, z: f64, p: &Point, ny: f32) -> f32 {
-        let own = self.own_woods(x, z, p, ny);
+        let own = match &self.mountain { Some(m) if p.edge > 900. && m.is_all(x, z) => m.woods(x, z, p.h) * smooth(0.7, 0.84, ny), _ => self.own_woods(x, z, p, ny) };
         match &self.haunt { None => own, Some(h) => mix(own, h.wood(x, z) * bears_trees(p, ny), smooth(-6., 4., h.depth(x, z))) } // its clearings are its own
     }
     /// The same, but for any haunted wood.

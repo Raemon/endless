@@ -117,6 +117,7 @@ const THICKET: u32 = 3; const THICKEST: f32 = 0.75;
             if p.edge < if kind == 0 { 3. } else { 0.5 } { continue; }
             let mut woods = s.w.woods(wx, wz, &p, ny); let mut t = g.f(); let mut r = &p.g.w[0].0; for (q, w) in &p.g.w { r = q; t -= w; if t <= 0. { break; } }
             let (mut cell, ff, form, m, feature) = (r.cell, r.grass, r.form, r.m, r.feature); let mut dread = s.w.haunt.filter(|h| h.depth(wx, wz) > 0.); let open = noise(s.w.seed ^ 67, wx / 27., wz / 27.) + 0.6 * noise(s.w.seed ^ 68, wx / 74., wz / 74.); if dread.is_some() && kind == 0 { let own = s.w.own_woods(wx, wz, &p, ny); if roll <= own * 0.95 * smooth(-0.42, 0.22, open) { dread = None; woods = own; } } // a tree that stood there before the wood came stays what it was
+            let climbed = s.w.mountain.clone().filter(|m| m.is_all(wx, wz)); if let Some(m) = &climbed { cell = m.grows(wx, wz, p.h, g.f()); }
             if let Some(h) = &dread { cell = h.home; }
             let above = p.h - p.level; let slot;
             if kind == 0 { // thickets and glades, and each kind mostly among its own
@@ -126,7 +127,7 @@ const THICKET: u32 = 3; const THICKEST: f32 = 0.75;
             else if kind == THICKET { if roll > THICKEST * woods { continue; } slot = ((pick * 3.) as usize).min(2); }
             else {
                 let bed = noise(s.w.seed ^ 63, wx / 26., wz / 26.);
-                let shrub = 0.05 * ff + 0.16 * woods * smooth(0.95, 0.5, woods) + if form == 9 { 0.3 * smooth(-0.2, 0.3, bed) } else { 0. } + if form == 7 { 0.5 * smooth(1.2, 0.1, above.abs()) } else { 0. } + if m < 0.28 { 0.05 } else { 0. };
+                let shrub = 0.05 * ff + 0.16 * woods * smooth(0.95, 0.5, woods) + if form == 9 { 0.3 * smooth(-0.2, 0.3, bed) } else { 0. } + if form == 7 { 0.5 * smooth(1.2, 0.1, above.abs()) } else { 0. } + if m < 0.28 { 0.05 } else { 0. } + climbed.as_ref().map_or(0., |m| 0.2 * m.scrub(p.h) * smooth(-0.3, 0.3, bed));
                 let herb = 0.3 * ff * smooth(0.05, 0.42, bed) * (1. - woods * 0.8) + 0.02;
                 let deep = dread.map_or(0., |h| h.deep(wx, wz)); let (shrub, herb) = (shrub + 0.26 * deep, herb * (1. - 0.8 * deep));
                 let stone = 0.012 + 0.09 * smooth(0.93, 0.76, ny) + 0.05 * smooth(9., 0., p.bank) + if form == 9 || form == 8 { 0.02 } else { 0. };
@@ -140,7 +141,7 @@ const THICKET: u32 = 3; const THICKEST: f32 = 0.75;
             let age = (0.5 + 0.55 * noise(s.w.seed ^ 65, wx / 75., wz / 75.) + 0.8 * (g.f() - 0.5)).clamp(0., 1.); let wind = smooth(0.3, 0.9, noise(s.w.seed ^ 66, wx / 420., wz / 420.) + 0.4 * smooth(60., 260., p.h) + 0.3 * smooth(40., 5., p.h.max(0.)) * smooth(0.6, 0.2, woods));
             let mut sc = match slot { 0..=2 => mix(0.42, 1.24, age.sqrt()) * g.r(0.84, 1.12) * mix(0.6, 1., smooth(0.14, 0.3, p.temp)) * big, 3 => g.r(0.7, 1.35), 4 => g.r(0.7, 1.3), _ if kind == 2 => { let q = g.f(); 0.09 + 0.3 * q * q + 2.1 * q.powi(14) } // mostly small, seldom a boulder
                 _ => { let q = g.f(); 0.18 + 0.5 * q + 2.4 * q.powi(9) } };
-            if let (Some(h), 0..=3) = (&dread, slot) { sc *= h.ripe(wx, wz); }
+            if let (Some(h), 0..=3) = (&dread, slot) { sc *= h.ripe(wx, wz); } if let (Some(m), 0..=2) = (&climbed, slot) { sc *= m.stunts(p.h); }
             let age = if kind == THICKET { sc *= g.r(0.5, 0.85); if g.yes(0.93) { flora::DEAD_AGE } else { age } } else { age };
             let mut lift = 0.; if slot == 5 { lift = -0.22 * sc; if feature == 2 && sc > 0.55 && g.yes(0.6) { sc *= 1.8; lift = g.r(2., 16.); } } // hanging stones
             s.f[3].extend_from_slice(&[x as f32, y + lift, z as f32, g.r(0., 6.283), sc, slot as f32, cell.0 as f32, cell.1 as f32, age, wind]);

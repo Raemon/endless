@@ -21,6 +21,15 @@ pub struct Block { pub mid: V3, pub faces: Vec<(V3, f32)>, /** how far from the 
 
 pub struct Mountain { seed: u32, relief: Relief, tall: f32, /** where one starts */ beach: [f32; 2] }
 
+/// What grows on it, from the shore up: broad-leaved woods, then firs and pines, then what crouches among the rocks, then flowers and moss. Each has provinces of its own, off the map, to give it its kinds of plant.
+const ZONES: [Zone; 4] = [Zone { from: -99., warm: 0.58, wet: 0.72, form: 1 }, Zone { from: 170., warm: 0.36, wet: 0.68, form: 1 }, Zone { from: 350., warm: 0.27, wet: 0.5, form: 9 }, Zone { from: 500., warm: 0.2, wet: 0.62, form: 11 }];
+pub struct Zone { from: f32, pub warm: f32, pub wet: f32, /** what kind of country, which plants mind too */ pub form: usize }
+const OFF_THE_MAP: i32 = 1 << 20;
+/// Where trees give out: from where they begin to be stunted, up to the last.
+const TREELINE: [f32; 2] = [270., 430.];
+/// What a province is like that is there only for its plants; nothing if it is an ordinary one.
+pub fn climate_of(i: i32) -> Option<&'static Zone> { ZONES.get(i.wrapping_sub(OFF_THE_MAP) as usize) }
+
 /// The ground at a spot, and how much it is the mountain's.
 pub struct Land { pub h: f32, pub own: f32 }
 
@@ -48,15 +57,39 @@ impl Mountain {
         Land { h: self.height(x, z), own: smooth(REACH, DEEP_SEA, far) }
     }
 
+    /// Whether the land there is the mountain's altogether.
+    pub fn is_all(&self, x: f64, z: f64) -> bool { x.hypot(z) as f32 <= DEEP_SEA }
+
     fn height(&self, x: f64, z: f64) -> f32 {
         let (mut h, [gx, gz]) = self.relief.at(x as f32, z as f32);
         if h <= 0. { return h; }
         let high = smooth(FOOT, 60., h);
-        let rough = |salt: u32, far: f64| noise(self.seed ^ salt, x / far, z / far);
-        h += high * (7. * rough(704, 90.) + 2.6 * rough(705, 37.)) + 0.8 * rough(706, 21.) * smooth(0., 8., h);
+        let rolls = |x: f64, z: f64| { let n = |salt: u32, far: f64| noise(self.seed ^ salt, x / far, z / far); 7. * n(704, 90.) + 2.6 * n(705, 37.) };
+        let own = rolls(x, z); let slope = [gx + high * (rolls(x + 2., z) - own) / 2., gz + high * (rolls(x, z + 2.) - own) / 2.];
+        h += high * own + 0.8 * noise(self.seed ^ 706, x / 21., z / 21.) * smooth(0., 8., h);
         let up = h / self.tall;
-        let build = Build { cliff: mix(30., 66., smooth(0.1, 0.8, up)), rocky: high };
-        weathered(self.seed, x, z, h, gx.hypot(gz), build)
+        let build = Build { cliff: mix(30., 66., smooth(0.1, 0.8, up)), rocky: high, great: 3 };
+        weathered(self.seed, x, z, h, slope, build)
+    }
+
+    /// The province whose plants grow at a spot so high. One zone goes over into the next plant by plant: `toss` is a plant's own, from 0 to 1.
+    pub fn grows(&self, x: f64, z: f64, h: f32, toss: f32) -> (i32, i32) {
+        let up = h + 45. * noise(self.seed ^ 735, x / 140., z / 140.) + 90. * (toss - 0.5);
+        let zone = ZONES.iter().rposition(|z| up > z.from).unwrap_or(0) as i32;
+        (OFF_THE_MAP + zone, (noise(self.seed ^ 736, x / 420., z / 420.) > 0.) as i32) // two woods of each sort, or it would be the same all round
+    }
+    /// How large a tree grows there, beside one at the foot.
+    pub fn stunts(&self, h: f32) -> f32 { mix(1., 0.32, smooth(TREELINE[0], TREELINE[1], h)) }
+    /// How much low scrub there is over what grows anywhere: most where trees give out.
+    pub fn scrub(&self, h: f32) -> f32 { smooth(TREELINE[0], TREELINE[1], h) * smooth(560., 460., h) }
+    /// How wooded it is: thick at its foot but for glades, thinner and in clumps higher up, and nothing past the treeline. Where one starts there is a view of the summit.
+    pub fn woods(&self, x: f64, z: f64, h: f32) -> f32 {
+        let clumps = noise(self.seed ^ 737, x / 130., z / 130.) + 0.5 * noise(self.seed ^ 738, x / 45., z / 45.);
+        let thin = smooth(120., TREELINE[1], h + 40. * noise(self.seed ^ 739, x / 90., z / 90.));
+        let [bx, bz] = self.beach; let far = bx.hypot(bz); let (dx, dz) = (x as f32 - bx, z as f32 - bz);
+        let along = -(dx * bx + dz * bz) / far; let aside = (dx * bz - dz * bx).abs() / far;
+        let view = if along < 420. { smooth(10., 32., aside - 0.22 * along.max(0.)) } else { 1. };
+        smooth(thin * 1.5 - 0.75, thin * 1.5 - 0.1, clumps + 0.1) * smooth(1., 0.92, thin) * smooth(3., 9., h) * view
     }
 
     /// The shore from which most of the mountain is to be seen.
