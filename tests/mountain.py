@@ -9,7 +9,7 @@ t.ev("""window.Bot={
  /** A spot so far along a section, so far out and up from where its hard part begins; and where they are, the same way. */
  spot(s,d,up){const S=Bot.s;return {x:S.x+S.ax*(s+7.5)+S.ox*d,y:S.y+up,z:S.z+S.az*(s+7.5)+S.oz*d}},
  here(){const S=Bot.s,m=walk.limb.pos,dx=m.x-S.x,dz=m.z-S.z;return {s:dx*S.ax+dz*S.az-7.5,d:dx*S.ox+dz*S.oz,up:m.y-S.y}},
- async begin(k,d=0,s=-7.5){const q=ascent.sections[k],ax=-Math.sin(q.yaw),az=-Math.cos(q.yaw);let ox=-az,oz=ax;if(ox*q.x+oz*q.z<0){ox=-ox;oz=-oz}Bot.s={...q,ax,az,ox,oz};Bot.keys({});walk.limb.stamina=1;const p=Bot.spot(s,d,.1);await H.stay(p.x,p.y,p.z);walk.place(p.x,p.y,p.z);await Bot.run(20)},
+ async begin(k,d=0,s=-7.5){const q=ascent.sections[k],ax=-Math.sin(q.yaw),az=-Math.cos(q.yaw);let ox=-az,oz=ax;if(ox*q.x+oz*q.z<0){ox=-ox;oz=-oz}Bot.s={...q,ax,az,ox,oz};Bot.keys({});walk.limb.stamina=1;const p=Bot.spot(s,d,.1);await H.stay(p.x,p.y,p.z);const near=Bot.spot(-2,0,.1);await H.stay(near.x,near.y,near.z);await H.stay(p.x,p.y,p.z);walk.place(p.x,p.y,p.z);await Bot.run(20)},
  down:{},keys(o){for(const k of ['KeyW','KeyS','KeyA','KeyD','ShiftLeft','Space','KeyC'])if(!!o[k]!==!!Bot.down[k])H.key(k,(Bot.down[k]=!!o[k])?1:0)},
  async run(n,f){for(let i=0;i<n;i++){if(f&&f(i))return i;walk.tick(1/60);if(i%20===19){walk.stream(false);walk.settle(false);await new Promise(r=>setTimeout(r,1))}}return n},
  look(p){const e=walk.limb.eye,dx=p.x-e.x,dy=p.y-e.y,dz=p.z-e.z;walk.me.yaw=Math.atan2(-dx,-dz);walk.me.pitch=Math.atan2(dy,Math.hypot(dx,dz))},
@@ -30,9 +30,9 @@ t.ev("""window.Bot={
   return await Bot.run(secs*60,i=>{const up=Bot.here().up;if(up>to-.2&&l.onGround||Bot.dead())return true;if(l.mode==='mantle'||i<wait)return;const [a,b]=l.hands,free=[a,b].findIndex(h=>h.state==='free');Bot.keys({KeyW:1});
    if(l.mode!=='hang'){const h=(stuck++)%2,q=l.onGround&&seek(l.hands[h],l.pos.y+.6);if(q){Bot.keys({});walk.press.hands[h]=true}wait=i+25;return}
    if(free>=0){const o=l.hands[1-free],q=seek(l.hands[free],o.hold?o.hold.y-.3:-1e9);if(q){walk.press.hands[free]=true;wait=i+60;stuck=0}else{wait=i+10;if(++stuck>14)return Bot.stuck=true}return}
-   const h=Math.abs(a.hold.y-b.hold.y)<.06?(Bot.turn=!Bot.turn)?0:1:a.hold.y<b.hold.y?0:1;if(up>Bot.top+.05){Bot.top=up;Bot.same=0}else if(++Bot.same>5)return Bot.stuck=true;walk.press.hands[h]=true;wait=i+24})},
+   const h=Math.abs(a.hold.y-b.hold.y)<.06?(Bot.turn=!Bot.turn)?0:1:a.hold.y<b.hold.y?0:1;if(up>Bot.top+.05){Bot.top=up;Bot.same=0}else if(++Bot.same>3)return Bot.stuck=true;walk.press.hands[h]=true;wait=i+24})},
  /** Lets fly from the wall, straight up, and catches what comes. */
- async leap(){const l=walk.limb;Bot.keys({KeyW:1});for(let k=0;k<2;k++){const f=l.hands.findIndex(h=>h.state==='free');if(f>=0){walk.me.yaw=Bot.s.yaw;walk.me.pitch=.5;walk.press.hands[f]=true;await Bot.run(30)}}await Bot.run(50);const y=l.eye.y;walk.me.yaw=Bot.s.yaw;walk.me.pitch=1.15;Bot.keys({KeyW:1,Space:1});walk.press.jump=true;await Bot.run(45);Bot.keys({KeyW:1});let n=0;await Bot.run(70,i=>{if(i%6===0)for(const h of [0,1])if(l.hands[h].state==='free')walk.press.hands[h]=true;return l.mode==='hang'&&i>12});await Bot.run(20);return l.mode==='hang'&&l.eye.y>y+.7}};""")
+ async leap(){const l=walk.limb;Bot.keys({KeyW:1});for(let k=0;k<2;k++){const f=l.hands.findIndex(h=>h.state==='free');if(f>=0){walk.me.yaw=Bot.s.yaw;walk.me.pitch=.5;walk.press.hands[f]=true;await Bot.run(24)}}await Bot.run(24);const y=l.eye.y;walk.me.yaw=Bot.s.yaw;walk.me.pitch=1.15;Bot.keys({KeyW:1,Space:1});walk.press.jump=true;await Bot.run(45);Bot.keys({KeyW:1});let n=0;await Bot.run(70,i=>{if(i%6===0)for(const h of [0,1])if(l.hands[h].state==='free')walk.press.hands[h]=true;return l.mode==='hang'&&i>12});await Bot.run(20);return l.mode==='hang'&&l.eye.y>y+.7}};""")
 WAYS={
  'climb':"await Bot.dash(0,-1.2,[],{walk:1,most:260});await Bot.climb(Bot.s.up);",
  'jump':"await Bot.dash(0,17,[-.35,5.85,12.05]);",
@@ -68,7 +68,7 @@ for k,js in CHEATS.items():
     if done(r): bad.append('cheated %d'%k)
 # whoever falls comes back at the foot of the section they fell from, facing up it, and no lower
 if not only or 1 in only:
-    r=t.run("""const S=ascent.sections;restAt(0,0);await Bot.begin(3);await Bot.run(40);const high=reached();await Bot.begin(1);await Bot.run(40);const kept=reached(),said=whatIsAsked();walk.limb.die('fall');for(let i=0;i<500&&(walk.limb.mode==='dead'||walk.away()||i<40);i++){walk.tick(.03);await H.wait(15)}
+    r=t.run("""const S=ascent.sections;ascent.upTo=-1;await Bot.begin(3);await Bot.run(40);const high=ascent.upTo;await Bot.begin(1);await Bot.run(40);const kept=ascent.upTo;restAt(me.x,me.z);const said=whatIsAsked();walk.limb.die('fall');for(let i=0;i<500&&(walk.limb.mode==='dead'||walk.away()||i<40);i++){walk.tick(.03);await H.wait(15)}
      await Bot.run(20);const m=walk.me,turn=m.yaw-S[3].yaw;return {high,kept,said,back:+Math.hypot(m.x-S[3].x,m.z-S[3].z).toFixed(1),up:+(m.y-S[3].y).toFixed(1),facing:+Math.cos(turn).toFixed(2)}""")
     print('after a fall:',r); assert r['high']==r['kept']==3 and r['said']=='' and r['back']<2 and abs(r['up'])<1 and r['facing']>.99,r
 print(t.errors()[:3]); assert not bad,bad; t.b.close()

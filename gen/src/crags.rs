@@ -106,6 +106,8 @@ impl Stone {
         let mut s = Stone::blank(mid, faces.into(), what);
         let mut p = vec![]; for i in 0..s.n { s.face(i, &mut p); for v in &p { for q in 0..3 { s.lo[q] = s.lo[q].min(v[q]); s.hi[q] = s.hi[q].max(v[q]); } } } if s.lo[0] < s.hi[0] { Some(s) } else { None }
     }
+    /// A hold on a trail: nobody stands on it.
+    fn is_for_hands(&self) -> bool { matches!(self.made, Some(Role::Rung | Role::Hold | Role::Tip)) }
     /// Whether it is one of those set into the rest, or lying on them.
     fn small(&self) -> bool { matches!(self.what, Use::Course | Use::Rubble) }
     /// The corners of one of its faces, in order as seen from outside; none if the other faces leave nothing of it.
@@ -136,8 +138,8 @@ impl Pile {
     /// Those that may be within a hand's breadth of a place.
     fn about(&self, p: V3) -> &[u32] { if self.all.is_empty() { return &[]; } let q = |v: f32| (v / self.wide).floor(); let (a, b, y) = (q(p[0] + PAST), q(p[2] + PAST), q(p[1] - self.low)); if a < 0. || b < 0. || y < 0. || a >= self.n as f32 || b >= self.n as f32 || y >= self.tall as f32 { return &[]; } let k = (a as usize * self.n + b as usize) * self.tall + y as usize; &self.list[self.from[k] as usize..self.from[k + 1] as usize] }
     fn out(&self, p: V3, most: f32) -> f32 { self.about(p).iter().fold(most, |d, k| self.all[*k as usize].out(p, d)) }
-    /// The stretches of an upright line that are inside any.
-    fn along(&self, x: f32, z: f32) -> Vec<(f32, f32)> { if self.all.is_empty() { return vec![]; } let q = |v: f32| (((v + PAST) / self.wide).floor().max(0.) as usize).min(self.n - 1); let k = (q(x) * self.n + q(z)) * self.tall; let mut l = self.list[self.from[k] as usize..self.from[k + self.tall] as usize].to_vec(); l.sort_unstable(); l.dedup(); l.into_iter().filter_map(|k| self.all[k as usize].along(x, z)).collect() }
+    /// The stretches of an upright line that are inside any that bears a body.
+    fn along(&self, x: f32, z: f32) -> Vec<(f32, f32)> { if self.all.is_empty() { return vec![]; } let q = |v: f32| (((v + PAST) / self.wide).floor().max(0.) as usize).min(self.n - 1); let k = (q(x) * self.n + q(z)) * self.tall; let mut l = self.list[self.from[k] as usize..self.from[k + self.tall] as usize].to_vec(); l.sort_unstable(); l.dedup(); l.into_iter().map(|k| &self.all[k as usize]).filter(|s| !s.is_for_hands()).filter_map(|s| s.along(x, z)).collect() }
 }
 
 /// The rock under one square of the map, from its lowest to its highest. Lengths are from the square's corner, heights are the world's.
@@ -625,14 +627,14 @@ mod tests {
                 if found.is_none_or(|l| l.crimp != (b.role == Role::Tip)) { lost += 1; if lost < 14 { println!("world {seed} {:?} {:?} {:.2} m long at {:?}: {:?}; {:.2} to the ground", s.moves, b.role, hold.w * 2., b.mid, found.map(|l| l.crimp), hold.p[1] - r.ground(hold.p[0], hold.p[2])); } }
             } } } println!("{lost} of {n} holds lost"); assert!(lost * 25 < n);
     }
-    /// Everywhere feet get to about a stretch of the trail from where its section begins, by steps, falls and jumps, taking no wall for a bar to a jump: the furthest along it, on the far side of what is hard.
+    /// A way past a stretch's hard part by steps, falls and jumps alone, if there is one: so far along, out and up. No wall counts as a bar to a jump.
     fn afoot_past(w: &mut World, s: &crate::mountain::Stretch, leap: f32) -> Option<String> {
         const FINE: f64 = 0.5; const JUMP: f32 = 1.3; let cell = |x: f64, z: f64| ((x / FINE).floor() as i32, (z / FINE).floor() as i32);
         let at = |d: f32, o: f32| [0, 1].map(|q| (s.from[q] + s.along[q] * d + s.out[q] * o) as f64); let along = |x: f64, z: f64| { let v = [x as f32 - s.from[0], z as f32 - s.from[1]]; (v[0] * s.along[0] + v[1] * s.along[1], v[0] * s.out[0] + v[1] * s.out[1]) };
         let inside = |x: f64, z: f64| { let (d, o) = along(x, z); d > s.hard[0] - 14. && d < s.hard[1] + 9. && o.abs() < 17. };
         let mut stands: std::collections::HashMap<(i32, i32), Vec<f32>> = Default::default(); let mut tiles = std::collections::HashSet::new(); let (a, b) = (s.hard[0] - 14., s.hard[1] + 9.); let mut d = a; while d < b { for o in -4..=4 { let [x, z] = at(d, o as f32 * 4.); tiles.insert(((x / NEAR).floor() as i32, (z / NEAR).floor() as i32)); } d += 4.; }
         for (i, j) in tiles { let (x0, z0) = (i as f64 * NEAR, j as f64 * NEAR); let r = Rock::new(w, x0, z0, NEAR); let blocked = |x: f32, y: f32, z: f32| [(0., 0.), (0.15, 0.1), (-0.1, 0.15), (-0.15, -0.1)].iter().any(|(a, b)| r.pile().along(x + a, z + b).iter().any(|a| a.0 < y + 1.6 && a.1 > y + 0.4));
-            for a in 0..32 { for b in 0..32 { let (x, z) = ((a as f32 + 0.5) * 0.5, (b as f32 + 0.5) * 0.5); if !inside(x0 + x as f64, z0 + z as f64) { continue; } let g = r.ground(x, z); let q = r.rise(&r.h, x, z); let mut v = vec![]; if q[0].hypot(q[1]) < 1.6 && !blocked(x, g, z) { v.push(g); } for t in r.pile().all.iter().filter(|s| s.made != Some(Role::Rung) && s.made != Some(Role::Hold)).filter_map(|s| s.along(x, z)) { if t.1 > g && !blocked(x, t.1, z) { v.push(t.1); } } stands.insert(cell(x0 + x as f64, z0 + z as f64), v); } } }
+            for a in 0..32 { for b in 0..32 { let (x, z) = ((a as f32 + 0.5) * 0.5, (b as f32 + 0.5) * 0.5); if !inside(x0 + x as f64, z0 + z as f64) { continue; } let g = r.ground(x, z); let q = r.rise(&r.h, x, z); let mut v = vec![]; if q[0].hypot(q[1]) < 1.6 && !blocked(x, g, z) { v.push(g); } for t in r.pile().along(x, z) { if t.1 > g && !blocked(x, t.1, z) { v.push(t.1); } } stands.insert(cell(x0 + x as f64, z0 + z as f64), v); } } }
         let [x, z] = at(s.hard[0] - 6., 0.); let y = w.height(x, z); let mut todo = std::collections::VecDeque::from([(cell(x, z), y, vec![])]); let mut seen: std::collections::HashSet<(i32, i32, i32)> = Default::default(); let far = (leap / FINE as f32).ceil() as i32;
         while let Some((c, y, way)) = todo.pop_front() { for a in -far..=far { for b in -far..=far { let gap = ((a * a + b * b) as f32).sqrt() * FINE as f32; if gap > leap { continue; } let n = (c.0 + a, c.1 + b); for h in stands.get(&n).into_iter().flatten() {
             if *h - y > if gap < 0.8 { JUMP } else { JUMP - (gap - 0.8) * 0.3 } || y - h > 9. || !seen.insert((n.0, n.1, (h * 4.) as i32)) { continue; } let (d, o) = along((n.0 as f64 + 0.5) * FINE, (n.1 as f64 + 0.5) * FINE); let mut way: Vec<String> = way.clone(); way.push(format!("{:.1}/{o:.1}/{:.1}", d - s.hard[0], h - s.foot()));

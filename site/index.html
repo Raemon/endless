@@ -27,17 +27,17 @@ button.small{min-height:36px;font-size:15px;padding:0 16px}#title .row{margin-bo
 button{font:700 18px/1 Alegreya,Georgia,serif;min-height:48px;padding:0 24px;border:0;border-radius:999px;background:var(--sun);color:var(--deep);cursor:pointer}
 button.alt{background:#fffaf026;color:var(--ink);backdrop-filter:blur(6px)}
 #title::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(to top,#050203f5,#0a0406e0 55%,#0a0406b8);opacity:0;transition:opacity 1.2s}#title[data-mode=horror]::before{opacity:1}
-#world .row{margin:0 0 .3em}#world h2{margin:0}#mode{display:grid;grid-template-columns:repeat(3,minmax(0,150px));gap:10px;margin:.6em 0;padding:0;border:0}#mode label{--on:var(--sun);display:grid;justify-items:center;gap:6px;padding:14px 8px 11px;border-radius:14px;background:#fffaf01f;font-size:18px;font-weight:700;line-height:1.1;cursor:pointer;backdrop-filter:blur(6px)}#mode svg{width:60px;height:30px;fill:currentColor}#mode .cut{fill:none;stroke:#141c33;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}#mode input{position:absolute;opacity:0;pointer-events:none}
-#mode label:has(#mountain){--on:#bfe3f2}#mode label:has(:checked){background:var(--on);color:var(--deep);text-shadow:none}#mode label:has(#horror:checked){--on:#7a161d;color:var(--ink)}#mode :checked~svg .cut{stroke:var(--on)}#mode label:has(:focus-visible){outline:2px solid #fff;outline-offset:2px}
+#world h2{margin:0 0 .3em}#mode{display:grid;grid-template-columns:repeat(3,minmax(0,150px));gap:10px;margin:.6em 0;padding:0;border:0}#mode label{--on:var(--sun);display:grid;justify-items:center;gap:6px;padding:14px 8px 11px;border-radius:14px;background:#fffaf01f;font-size:18px;font-weight:700;line-height:1.1;cursor:pointer;backdrop-filter:blur(6px)}#mode svg{width:60px;height:30px;fill:currentColor}#mode .cut{fill:none;stroke:#141c33;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}#mode input{position:absolute;opacity:0;pointer-events:none}
+#mode label:has(#mountain){--on:#bfe3f2}#mode label:has(#horror){--on:#7a161d}#mode label:has(:checked){background:var(--on);color:var(--deep);text-shadow:none}#mode label:has(#horror:checked){color:var(--ink)}#mode :checked~svg .cut{stroke:var(--on)}#mode label:has(:focus-visible){outline:2px solid #fff;outline-offset:2px}
 button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{opacity:.75;cursor:progress}
 </style>
 <main id="title">
   <h1>The long way round</h1>
-  <section id="world" aria-label="This world"><div class="row"><h2 id="wname">&nbsp;</h2></div>
+  <section id="world" aria-label="This world"><h2 id="wname">&nbsp;</h2>
     <fieldset id="mode" aria-label="Kind of world">
       <label><input type="radio" name="mode" id="normal" checked><svg viewBox="0 0 48 24" aria-hidden="true"><path d="M0 24V17Q12 7 24 15T48 12V24Z"/><circle cx="37" cy="5" r="3"/></svg>Normal</label>
       <label><input type="radio" name="mode" id="mountain"><svg viewBox="0 0 48 24" aria-hidden="true"><path d="M6 24 24 1 42 24Z"/><path class="cut" d="M12 20 32 15 19 11 27 7"/></svg>Mountain</label>
-      <label><input type="radio" name="mode" id="horror"><svg viewBox="0 0 48 24" aria-hidden="true"><path d="M1 24 8 6l7 18ZM33 24l7-20 7 20ZM11 24 24 0l13 24Z"/><path class="cut" d="M20 16h2M26 16h2"/></svg>Horror</label>
+      <label><input type="radio" name="mode" id="horror"><svg viewBox="0 0 48 24" aria-hidden="true"><path d="M4 24Q8 12 5 1Q10 6 11 11L17 4Q14 13 15 24ZM33 24Q31 11 35 6L36 11 45 2Q40 13 43 24Z"/><path d="M19 12l4 2.6-4 .6ZM29 12l-4 2.6 4 .6Z"/></svg>Horror</label>
     </fieldset>
     <details><summary>Laws</summary><div id="laws"></div><button id="loose" class="alt small">Random</button></details></section>
   <div class="row"><button id="go" disabled>Loading</button><button id="new" class="alt">New world</button><button class="alt invite" hidden>Invite</button><button id="join" class="alt" hidden>Join</button></div>

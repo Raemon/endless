@@ -12,8 +12,7 @@ const LASTING = 0.65;
 const tuned = T as unknown as { strain: number[] };
 tuned.strain = tuned.strain.map((each) => each * LASTING);
 
-/** An edge with room for fingertips only is for getting past: what each hand on one takes of all they have, in a second.
- * Both, from fresh, hold for less than five seconds. */
+/** An edge with room for fingertips only is for getting past: what each hand on one takes of all they have, in a second. */
 const CRIMP_COST = 0.1;
 
 /** A leap is for want of any other way up. However hard it is, it takes this much of what the hands have, and there is
@@ -337,7 +336,8 @@ export class HillClimber extends BlockClimber {
     const { pos } = this;
     let ground = this.hills.floor(pos.x, pos.z, pos.y);
     if (pos.y >= ground) return;
-    if (ground - pos.y > SHEER * Math.hypot(pos.x - x, pos.z - z) + 0.01) {
+    const before = Math.max(pos.y, this.hills.floor(x, z, pos.y)); // not from as far under it as a fall has taken them
+    if (ground - before > SHEER * Math.hypot(pos.x - x, pos.z - z) + 0.01) {
       // as at a wall: the hill is not to be got up by leaping into it
       Object.assign(pos, { x, z });
       res.hx = res.hz = true;

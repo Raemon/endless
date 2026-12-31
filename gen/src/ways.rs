@@ -35,6 +35,7 @@ pub fn between(b: &mut B, w: &mut World, p: &Place) {
 /// The cells round a cell. One with water where a place would stand has nobody to see to what is on its land, so the first of these that has a place does.
 const ABOUT: [(i32, i32); 8] = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)];
 fn tend(b: &mut B, w: &mut World, p: &Place, (i, j): (i32, i32)) {
+    if w.is_wild(i, j) { return; }
     let own = (i, j) == (p.i, p.j); let seed = w.site(i, j).seed; let folk = if hash(seed, 0, 0, 121).is_multiple_of(2) { &p.st.founders } else { &p.st.heirs }; b.as_folk(folk); let great = own && matches!(p.s.kind, Kind::Landmark | Kind::Sky | Kind::Shrine | Kind::Relic | Kind::Beacon | Kind::Mill);
     let links: Vec<_> = people::roads(w, i, j).collect(); let home = onward(w, i, j);
     for (k, way) in links.into_iter().enumerate() { let mut g = Rng::new(hash(seed, k as i32, 0, 122)); let next = (i + way.0, j + way.1); let is_home = Some(way) == home; let left = if is_home { legs(w, next) + 1 } else { MOST }; let to_town = w.kind(next.0, next.1) == Kind::Town;

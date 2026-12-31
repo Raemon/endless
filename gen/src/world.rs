@@ -72,8 +72,8 @@ impl World {
     pub fn rolled(seed: u32, set: &[f32; 8]) -> Self { World { seed, laws: Laws::new(seed, set), domains: HashMap::new(), regions: HashMap::new(), sites: HashMap::new(), nodes: HashMap::new(), floors: HashMap::new(), grades: HashMap::new(), haunt: None, mountain: None } }
     /// Makes it a world to climb. Before anything is asked about the land.
     pub fn raise_mountain(&mut self) { self.mountain = Some(Rc::new(Mountain::new(self.seed))); }
-    /// Whether a spot is on the mountain or in the sea about it, where nobody has built.
-    fn is_wild(&self, x: f64, z: f64) -> bool { self.mountain.is_some() && x.hypot(z) < mountain::REACH as f64 + CELL }
+    /// Whether a cell is on the mountain or in the sea about it, where nobody has built, or gone, or left anything.
+    pub fn is_wild(&self, i: i32, j: i32) -> bool { self.mountain.is_some() && (i as f64).hypot(j as f64) * CELL < mountain::REACH as f64 + CELL }
 
     pub fn region(&mut self, i: i32, j: i32) -> Rc<Region> {
         if let Some(r) = self.regions.get(&(i, j)) { return r.clone(); }
@@ -317,7 +317,7 @@ impl World {
 
     /// What stands in a cell, without working out just where in it.
     pub fn kind(&mut self, i: i32, j: i32) -> Kind {
-        if self.is_wild(i as f64 * CELL, j as f64 * CELL) { return if (i, j) == (0, 0) { Beacon } else { Empty }; } // the summit is seen by its fire
+        if self.is_wild(i, j) { return if (i, j) == (0, 0) { Beacon } else { Empty }; } // the summit is seen by its fire
         let kind = self.domain(i, j).kind(i, j);
         if kind == Ruin && self.ground(i as f64 * CELL, j as f64 * CELL).w[0].0.form == 8 { Geyser } else { kind } // hot ground
     }
@@ -361,7 +361,6 @@ impl World {
 
     /// Every road close by: metres to it, which one it is, and how far along.
     fn roads_near(&mut self, x: f64, z: f64) -> Vec<(f32, (i32, i32, i32, i32), f64)> {
-        if self.is_wild(x, z) { return vec![]; }
         let (qx, qz) = self.wander(x, z, 1.); let (i, j) = ((x / CELL).round() as i64 as i32, (z / CELL).round() as i64 as i32); let mut v = vec![];
         for a in -1..=1 { for b in -1..=1 {
             let (i, j) = (i.wrapping_add(a), j.wrapping_add(b)); let p = self.site(i, j);
@@ -377,7 +376,7 @@ impl World {
     /// Roads wander a little from the straight line between places.
     fn wander(&self, x: f64, z: f64, way: f64) -> (f64, f64) { (x + way * 14. * noise(self.seed ^ 31, x / 105., z / 105.) as f64, z + way * 14. * noise(self.seed ^ 32, x / 105., z / 105.) as f64) }
     /// Metres to the nearest road, or trail.
-    pub fn path(&mut self, x: f64, z: f64) -> f32 { if self.is_wild(x, z) { return self.mountain.as_ref().unwrap().to_trail(x, z); } self.roads_near(x, z).iter().map(|r| r.0).fold(999., f32::min) }
+    pub fn path(&mut self, x: f64, z: f64) -> f32 { let trail = self.mountain.as_ref().map_or(999., |m| m.to_trail(x, z)); self.roads_near(x, z).iter().map(|r| r.0).fold(trail, f32::min) }
 
     /// Heights along a road, cut and banked so that it is never steeper than it must be to get from one end to the other.
     fn grade(&mut self, id: (i32, i32, i32, i32)) -> Rc<Vec<f32>> {
