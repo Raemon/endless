@@ -1,10 +1,11 @@
 import { approach, clamp, distance, lerp } from "@/lib/math";
 import { BlockClimber } from "../climber/blockClimber";
-import { aimedHold, sightOn } from "./aim";
+import { aimedHold } from "./aim";
 import { isOnFoot, otherHand, PA, type Point, type RigHand, type RigHold, type RigInput, type RigLedge, type StandSpot, type WrittenHold } from "../climber/pa";
 import { isCrimp, isGone, leanOf, type Ground } from "./ground";
 import { HEAD } from "./head";
 import { leanTo } from "./lean";
+import { sightOn } from "./sight";
 import { stayOnRock, wallAhead } from "./wallrun";
 
 const T = PA.TUNE;

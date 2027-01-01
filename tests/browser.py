@@ -12,6 +12,9 @@ SEEDED="""{let s=12345;Math.random=()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>1
 UNPAINTED="""window.paint=false;for(const k of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced']){const f=WebGL2RenderingContext.prototype[k];WebGL2RenderingContext.prototype[k]=function(){if(paint)return f.apply(this,arguments)}}
 """
 HELP="""window.H={/** What a bare climber is asked for in a frame: nothing, but for what is given. */ ask:(o={})=>({forward:0,right:0,run:false,jump:false,crouch:false,...o,pressed:{jump:false,crouch:false,letGo:false,hands:[false,false],...o.pressed}}),
+ /** A wall that faces them on open ground, with a rail across it at each of these heights, and the spot it stands on, from which they are counted. */
+ wall:(...rails)=>{const m=walk.me;let {x,z}=m;for(let k=0;k<400;k++){const px=m.x+k%20*4-40,pz=m.z+Math.floor(k/20)*4-40,q=Gen.now.spot(px,pz);if(q.slope<.12&&q.h>q.level+1&&walk.ground.query(px-3,q.h-1,pz-5,px+3,q.h+6,pz+6,[]).length===0){x=px;z=pz;break}}
+  const y=groundH(x,z);walk.ground.addBoxes(new Float64Array([x-3,y-2,z-2,x+3,y+7,z-1,1,...rails.flatMap(up=>[x-2,y+up-.1,z-1,x+2,y+up,z-.86,1])]));return {x,y,z}},
  wait:ms=>new Promise(r=>setTimeout(r,ms)),key:(c,d)=>dispatchEvent(new KeyboardEvent(d?'keydown':'keyup',{code:c})),
  seen:new Map(),site:async(i,j)=>{const k=i+','+j;if(!H.seen.has(k))H.seen.set(k,(await Gen.ask('site',i,j)).json);return H.seen.get(k)},
  /** The nearest place to the middle of the world of a kind (any, if 0) that will do, passing over the first few. */
