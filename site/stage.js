@@ -9,14 +9,44 @@ let time = 0, dt = 0;
 const soon = [], later = (s, f) => { soon.push({ t: time + s, f }); }, until = s => new Promise(r => later(s, r));
 /** Does what has been put off until now. */
 const catchUp = () => { for (let i = soon.length; i--;) if (soon[i].t <= time) soon.splice(i, 1)[0].f(); };
-/** For what is done now and then: call it every frame, and it says when. `now` makes it due, and `after` puts it off for so long. */
-const every = (s, first = 0) => { let t = first; const isDue = () => time >= t && (t = time + s, true); isDue.now = () => { t = 0; }; isDue.after = s => { t = time + s; }; return isDue; };
+const timers = [];
+/** For what is done now and then: call it every frame, and it says when. Made once each, never for every one of many: they are kept. `now` makes it due, and `after` puts it off for so long. */
+const every = (s, first = 0) => { let t = first; timers.push(by => { t += by; }); const isDue = () => time >= t && (t = time + s, true); isDue.now = () => { t = 0; }; isDue.after = s => { t = time + s; }; return isDue; };
+/** Sets the clock, and whatever waits on it along with it. */
+const setTime = to => { const by = to - time; time = to; for (const one of soon) one.t += by; for (const wait of timers) wait(by); };
 /** What share of the way to go this frame, to get there at so many times a second. */
 const eased = k => 1 - exp(-dt * k);
 /** Made the first time it is asked for. */
 const once = make => { let made; return () => made ??= make(); };
 /** By the browser's clock, for loading. */
 const wait = ms => new Promise(r => setTimeout(r, ms));
+
+const copy = text => navigator.clipboard ? navigator.clipboard.writeText(text).then(() => true, () => copyTheOldWay(text)) : copyTheOldWay(text);
+
+/** For pages that are not given the clipboard. */
+function copyTheOldWay(text) {
+  const t = document.createElement('textarea'), had = document.activeElement;
+  t.value = text;
+  t.style.cssText = 'position:fixed;opacity:0;user-select:text;-webkit-user-select:text';
+  document.body.append(t);
+  t.select();
+  const isDone = document.execCommand('copy');
+  t.remove();
+  had?.focus({ preventScroll: true });
+  return isDone;
+}
+
+const saying = new Set();
+
+async function copyAndSay(where, text) {
+  if (saying.has(where)) return;
+  saying.add(where);
+  const says = where.textContent;
+  where.textContent = await copy(text) ? 'Copied' : 'Could not copy';
+  await wait(1500);
+  where.textContent = says;
+  saying.delete(where);
+}
 
 const cv = $('view'), R = new THREE.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' });
 R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.info.autoReset = false;

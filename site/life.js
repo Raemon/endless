@@ -135,9 +135,13 @@ const doing = b => b.dead ? 'dead' : DOING[b.h.mode];
 /* ---- Stones that a push would settle. Nothing decides where they go but the hill. ---- */
 const boulders = [], loosening = every(2.5, 2);
 async function boulder(x, z) {
-  const [stone, rock] = await here(Promise.all([Gen.ask('cobble', ...moodNow.id.split(',').map(Number), floor(random() * 1e9)), Gen.ask('buried', x, z)])); loosening.after(2.5); if (rock.is) return; // under a cliff, and never to be seen
-  const r = .75 + random() * .8, m = new THREE.Mesh(madeGeom(stone.mesh), M.thing), y = farH(x, z);
-  m.scale.setScalar(r); m.castShadow = m.receiveShadow = true; put(m, x, y + r * .82, z); const b = { m, x, z, y: y + r * .82, r, vx: 0, vz: 0, vy: 0 }; b.hot = { act: 'push', r: 2.2 + r, x, y: y + r, z, b }; boulders.push(b);
+  const rock = await here(Gen.ask('buried', x, z)); loosening.after(2.5); if (rock.is) return; // under a cliff, and never to be seen
+  standStone([...moodNow.id.split(',').map(Number), floor(random() * 1e9)], x, z, .75 + random() * .8);
+}
+/** `of`: whose country it is from, and its number. */
+async function standStone(of, x, z, r) {
+  const stone = await here(Gen.ask('cobble', ...of)), m = new THREE.Mesh(madeGeom(stone.mesh), M.thing), y = farH(x, z);
+  m.scale.setScalar(r); m.castShadow = m.receiveShadow = true; put(m, x, y + r * .82, z); const b = { m, of, x, z, y: y + r * .82, r, vx: 0, vz: 0, vy: 0 }; b.hot = { act: 'push', r: 2.2 + r, x, y: y + r, z, b }; boulders.push(b); return b;
 }
 const shove = b => { const a = atan2(b.x - me.x, b.z - me.z); b.go = true; b.t = 0; b.vx = sin(a) * 1.7; b.vz = cos(a) * 1.7; Snd.puff(120, .3, .5, 1); };
 function stones() {

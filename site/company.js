@@ -235,12 +235,9 @@ async function joinOthers() {
 }
 
 async function invite(button) {
-  const url = location.origin + location.pathname + '#' + toHash(world), says = button.textContent;
+  const url = location.origin + location.pathname + '#' + toHash(world);
   if (touch && navigator.share) { navigator.share({ url }).catch(() => {}); return; }
-  await navigator.clipboard.writeText(url);
-  button.textContent = 'Copied';
-  await wait(1500);
-  button.textContent = says;
+  await copyAndSay(button, url);
 }
 
 $('join').onclick = joinOthers;
