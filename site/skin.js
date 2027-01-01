@@ -1,9 +1,8 @@
 // What keeps a head out of the stones as they are drawn: they stand out of the boxes that stop a body by as much as a hand's breadth, and may be seen before those have come. And what they hide.
 const Skin = (() => {
   const LASTS = .5; // how long what was looked up is good for, in seconds: stones may still be coming
-  const SPARE = .8; // how much further about is looked than is asked for, in metres
-  const ARMS = 2.6; // whoever looks along one line looks along others, to all that is in reach
-  const LONG = 8; // it is not worth looking up what is about so long a line
+  const SPARE = .6; // how much further about is looked than is asked for, in metres
+  const ARMS = 2; // whoever looks along one line looks along others, to all that is in reach
   const ROUNDS = 6; // how often a ball is moved, at most
   const LEFT = .02; // a ball this far in yet after the last of them has no room
   const DEEP = .1; // how far in a ball may have got: a back seen from further off belongs to a stone that others hide
@@ -20,7 +19,7 @@ const Skin = (() => {
       forget() { kept = []; },
     };
   }
-  const touched = remembering(), seen = remembering(); // apart, since a head is felt for far oftener, and among far fewer
+  const touched = remembering(), seen = remembering(), behind = remembering(); // what a head is felt for among, what hands reach, and what is between the head and a camera behind it: apart, for the first is far the fewest and the oftenest asked
   const tri = new THREE.Triangle(), ball = new Vector3(), nearest = new Vector3(), out = new Vector3();
   /** The triangles found, each as its corners and which way it faces, from the spot they were looked up about. */
   function facing({ found, x, y, z }) {
@@ -50,8 +49,11 @@ const Skin = (() => {
       Object.assign(spot, { x: ball.x + about.x, y: ball.y + about.y, z: ball.z + about.z }); return far < LEFT;
     },
     /** How much of a way is open, as far as stones are drawn. */
-    along(x, y, z, dx, dy, dz) { const from = { x, y, z }, far = hypot(dx, dy, dz); return Rocks.along({ ...from, dx, dy, dz, t: 1 }, far < LONG ? seen.about(from, max(far, ARMS - SPARE)).found : undefined); },
-    forget() { touched.forget(); seen.forget(); },
+    along(x, y, z, dx, dy, dz) {
+      const far = hypot(dx, dy, dz), found = far > ARMS ? behind.about({ x: x + dx / 2, y: y + dy / 2, z: z + dz / 2 }, far / 2).found : seen.about({ x, y, z }, ARMS).found;
+      return Rocks.along({ x, y, z, dx, dy, dz, t: 1 }, found);
+    },
+    forget() { touched.forget(); seen.forget(); behind.forget(); },
   };
 })();
 onLeaving(Skin.forget);
