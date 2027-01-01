@@ -1,22 +1,26 @@
 """The line that marks a hold: clear on one that a click takes, half as clear on one looked at that is out of reach, and nowhere else."""
 from browser import *
 t=T(7,400,260,init=UNPAINTED); t.go(); t.step(10,.02)
-t.run("""const l=walk.limb;let x=walk.me.x,z=walk.me.z;for(let k=0;k<400;k++){const px=walk.me.x+k%20*4-40,pz=walk.me.z+Math.floor(k/20)*4-40,q=Gen.now.spot(px,pz);if(q.slope<.12&&q.h>q.level+1&&walk.ground.query(px-3,q.h-1,pz-5,px+3,q.h+6,pz+6,[]).length===0){x=px;z=pz;break}}
- /* a wall with rails at head height and high over it, and open ground before it */
- const y=groundH(x,z);window.W0={x,y,z};walk.ground.addBoxes(new Float64Array([x-3,y-2,z-2,x+3,y+7,z-1,1, x-2,y+1.8,z-1,x+2,y+1.9,z-.86,1, x-2,y+4,z-1,x+2,y+4.1,z-.86,1]));
- /** Stands so far from the wall, looks at a spot that high on it, and tells what is marked: how clear each line is, and how high. */
- window.Far={marks(off,up){walk.place(W0.x,groundH(W0.x,W0.z-1+off)+.02,W0.z-1+off);for(let i=0;i<20;i++)walk.tick(1/60);return Far.look(up)},
- look(up){const e=l.eye;walk.me.yaw=Math.atan2(e.x-W0.x,e.z-W0.z+.86);walk.me.pitch=Math.atan2(W0.y+up-e.y,Math.hypot(e.x-W0.x,e.z-W0.z+.86));walk.tick(1/60);return Far.seen()},
- seen:()=>gripMarks.filter(m=>m.visible).map(m=>[m.material.opacity,+(m.position.y-W0.y).toFixed(1)]),
- click(){walk.press.hands[0]=true;for(let i=0;i<40;i++)walk.tick(1/60);return l.hands.filter(h=>h.state==='grip').length}}""")
+# a wall with a rail at head height and one high over it, and to the right of them a stone that lies askew
+t.ev("""{const l=walk.limb,turn=Math.tan(.5);window.W0=H.wall(1.9,4.1);walk.ground.addBoxes(new Float64Array([W0.x+2.3,W0.y+1.8,W0.z-.96,W0.x+2.7,W0.y+1.9,W0.z-.8,2+8*4+128*(32+10)]));
+ window.Far={run(n){for(let i=0;i<n;i++)walk.tick(1/60)},
+ /** Stands so far from the wall, looks at a spot on it, and tells what is marked: how clear each line is, and how high. */
+ from(off,up){walk.place(W0.x,groundH(W0.x,W0.z-1+off)+.02,W0.z-1+off);Far.run(20);return Far.look(up)},
+ look(up,right=0,out=.14){const e=l.eye,x=W0.x+right-e.x,z=W0.z-1+out-e.z;walk.me.yaw=Math.atan2(-x,-z);walk.me.pitch=Math.atan2(W0.y+up-e.y,Math.hypot(x,z));Far.run(1);return Far.marks().map(m=>[m.material.opacity,+(m.position.y-W0.y).toFixed(1)])},
+ marks:()=>gripMarks.filter(m=>m.visible),
+ /** How far the line is from a spot looked at on the edge of the stone that lies askew. */
+ askew(along){Far.look(1.9,2.5+along,.2+along*turn);const [m]=Far.marks();return m&&[m.material.opacity,Math.hypot(m.position.x+org.x-W0.x-2.5-along,m.position.z+org.z-W0.z+.8-along*turn)<.02]},
+ click(hand=0){walk.press.hands[hand]=true;Far.run(40);return l.hands.map(h=>h.state).join(' ')}}}""")
 def check(name,got,want): print(name.ljust(58),got,flush=True); assert got==want,(name,got,want)
-near=t.ev("Far.marks(.45,1.9)"); print('in reach',near); CLEAR=near[0][0]; assert CLEAR>.5 and all(m==[CLEAR,1.9] for m in near)
+near=t.ev("Far.from(.45,1.9)"); print('in reach',near); CLEAR=near[0][0]; assert CLEAR>.5 and all(m==[CLEAR,1.9] for m in near)
 HALF=CLEAR/2
-check('one line, half as clear, on a hold too far off',t.ev("Far.marks(3.5,1.9)"),[[HALF,1.9]]); check('and a click there takes nothing',t.ev("Far.click()"),0)
-check('on one too high',t.ev("Far.marks(1.2,4.1)"),[[HALF,4.1]]); check('and a click there takes nothing',t.ev("Far.click()"),0)
-check('none on bare wall',t.ev("Far.marks(3.5,3)"),[]); check('nor on what is a long way off',t.ev("Far.marks(9,1.9)"),[])
-t.ev("walk.ground.addBoxes(new Float64Array([W0.x-3,W0.y-2,W0.z+.5,W0.x+3,W0.y+3,W0.z+.7,3]))"); check('nor on what is hidden',t.ev("Far.marks(3.5,1.9)"),[])
-check('over the top of what hides the rest',t.ev("Far.marks(4.5,4.1)"),[[HALF,4.1]])
-check('on foot and in reach again',[t.ev("Far.marks(.45,1.9)")[0][0],t.ev("Far.click()")],[CLEAR,1]); check('hanging, the same',t.ev("Far.look(1.9)"),[[CLEAR,1.9]])
-t.ev("walk.limb.findGrip=()=>null"); check('and with nothing in reach, one higher up',t.ev("Far.look(4.1)"),[[HALF,4.1]]); check('but not the one the other hand has, nor what is in reach',t.ev("Far.look(1.9)"),[])
+check('one line, half as clear, on a hold too far off',t.ev("Far.from(3.5,1.9)"),[[HALF,1.9]]); check('on the very edge of a stone that lies askew',t.ev("[-.12,.12].map(Far.askew)"),[[HALF,True]]*2)
+t.ev("Far.look(1.9)"); check('a click there takes nothing',t.ev("Far.click()"),'free free')
+check('on one too high',t.ev("Far.from(1.2,4.1)"),[[HALF,4.1]]); check('a click there takes nothing',t.ev("Far.click()"),'free free')
+check('none on bare wall',t.ev("Far.from(3.5,2.4)"),[]); check('nor on what is a long way off',t.ev("Far.from(9,1.9)"),[])
+check('hanging from the lower rail, the other hand has it too',[t.ev("Far.from(.45,1.9)&&Far.click()"),t.ev("Far.look(1.9,.3)")],['grip free',[[CLEAR,1.9]]])
+check('the upper one is too far',t.ev("Far.look(4.1)"),[[HALF,4.1]]); check('a click there takes nothing',t.ev("Far.click(1)"),'grip free')
+check('none for what is in reach and cannot be had',t.ev("Far.look(1.9,-1)"),[])
+t.ev("walk.press.letGo=true;Far.run(30);walk.ground.addBoxes(new Float64Array([W0.x-3,W0.y-2,W0.z+.5,W0.x+3,W0.y+3,W0.z+.7,3]))"); check('nor on what is hidden',t.ev("Far.from(3.5,1.9)"),[])
+check('over the top of what hides the rest',t.ev("Far.from(4.5,4.1)"),[[HALF,4.1]])
 t.end()

@@ -2,6 +2,11 @@ export function clamp(value: number, lowest: number, highest: number): number {
   return Math.max(lowest, Math.min(highest, value));
 }
 
+type Spot = { x: number; y: number; z: number };
+export function distance(a: Spot, b: Spot): number {
+  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+}
+
 export function easeInOut(amount: number): number {
   return amount * amount * (3 - 2 * amount);
 }

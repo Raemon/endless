@@ -2,11 +2,12 @@ import { easeToward } from "@/lib/math";
 import { Figure } from "../climber/figure";
 import { PA, isOnFoot, type RigEvent, type RigHold, type RigInput } from "../climber/pa";
 import { Viewpoint } from "../climber/viewpoint";
+import { isInReach } from "./aim";
 import { HillClimber } from "./climber";
-import { holdInSight, isBeyond, isSameSpot } from "./farHold";
 import { GentleFeel } from "./feel";
 import { AskewHands } from "./hands";
-import { Ground, isCrimp, type Floor } from "./ground";
+import { facing, Ground, isCrimp, type Floor } from "./ground";
+import { holdInSight } from "./sight";
 
 /** What the player asks for this frame: which way they push, what they hold down, and what they have just pressed. */
 type Intent = {
@@ -101,7 +102,6 @@ class Walk {
     const level = this.waterAt(pos.x, pos.z);
     this.ground.water = level > -900 ? { y: level } : null;
     if (!isStill) {
-      climber.followWorld();
       this.owed = Math.min(this.owed + seconds, LONGEST_FRAME);
       this.ask(intent);
       for (; this.owed >= TICK; this.owed -= TICK) this.tick();
@@ -117,27 +117,24 @@ class Walk {
     this.pose(seconds);
   }
 
-  /** Where each empty hand would take hold if it were sent now; and, `isTooFar`, a hold looked at that one of the rest
-   * would take if it reached so far. */
+  /** What to mark: where each empty hand would take hold if it were sent now, or else the hold looked at, if it is too far away. */
   holds(): Offer[] {
     const { climber } = this;
     if (climber.mode === "mantle" || climber.exhausted) return [];
-    const taken = climber.hands.flatMap((hand, index) => {
+    const inReach = climber.hands.flatMap((hand, index) => {
       const hold = hand.state === "free" ? climber.findGrip(hand, true, true) : null;
       return hold ? [{ ...hold, hand: index, isTooFar: false }] : [];
     });
-    return [...taken, ...this.holdTooFar(taken)];
+    return inReach.length ? inReach : this.tooFar();
   }
 
-  /** One at most, whichever hands are short of it. */
-  private holdTooFar(taken: Offer[]): Offer[] {
+  /** One hold at most, for the first empty hand. Crouched on the ground, hands feel for an edge to go down by, wherever one looks. */
+  private tooFar(): Offer[] {
     const { climber } = this;
-    const idle = climber.hands.filter((hand, index) => hand.state === "free" && !taken.some((offer) => offer.hand === index));
-    if (!idle.length || (climber.crouched && climber.onGround)) return [];
+    const empty = climber.hands.filter(({ state }) => state === "free");
+    if (!empty.length || (climber.crouched && isOnFoot(climber))) return [];
     const hold = holdInSight(climber);
-    if (!hold || taken.some((offer) => isSameSpot(offer, hold))) return [];
-    const short = idle.find((hand) => isBeyond(climber, hand, hold));
-    return short ? [{ ...hold, hand: climber.hands.indexOf(short), isTooFar: true }] : [];
+    return hold && !empty.some((hand) => isInReach(climber, hand, hold)) ? [{ ...hold, hand: climber.hands.indexOf(empty[0]), isTooFar: true }] : [];
   }
 
   private ask({ forward, right, run, jump, crouch, pressed }: Intent) {
@@ -154,6 +151,7 @@ class Walk {
     input.yaw = view.yaw;
     input.pitch = view.pitch;
     view.beforeTick(climber);
+    climber.followWorld(TICK);
     climber.tick(TICK, input);
     view.afterTick(climber, TICK);
     for (const event of climber.events) view.hear(event);
@@ -173,4 +171,4 @@ class Walk {
   }
 }
 
-Object.assign(globalThis, { Climb: { Walk, TUNE: PA.TUNE, isOnFoot, isCrimp } });
+Object.assign(globalThis, { Climb: { Walk, TUNE: PA.TUNE, isOnFoot, isCrimp, facing } });

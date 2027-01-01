@@ -8,9 +8,10 @@ const body = new Climb.Walk(underfoot, (x, z) => has(FLOATS) ? -999 : waterH(x, 
 Object.defineProperties(me, { yaw: { get: () => body.view.yaw, set: v => { body.view.yaw = v; } }, pitch: { get: () => body.view.pitch, set: v => { body.view.pitch = clamp(v, -1.5, 1.5); } } });
 const place = (x, y, z) => { me.x = was.x = x; me.y = y; me.z = was.z = z; me.vx = me.vy = me.vz = 0; body.put(x, y, z); };
 const rest = { x: 0, z: 0 }, restAt = (x, z) => { rest.x = x; rest.z = z; };
-const offTrunk = (nx, nz, by, foot, top) => { if (limb.pos.y < top - .3 && limb.pos.y + 1.6 > foot) body.push(nx * by, nz * by); };
-/** Whether the rock has come that is under a body in a cave, and all round it: where it has not, the hill is still solid. */
-const ALL_ROUND = [[0, 0], [.8, 0], [-.8, 0], [0, .8], [0, -.8]], standsFirm = () => ALL_ROUND.every(([a, b]) => Rocks.isFirm(me.x + a, me.y + .1, me.z + b));
+/** Keeps them from going further into a trunk or a boulder; and if they came into it from above, as off the slope it lies on, they slide out of it this fast. */
+const EASED_OUT = 1.5, offTrunk = (nx, nz, by, foot, top) => { const p = limb.pos, into = (me.x - p.x) * nx + (me.z - p.z) * nz; by = min(by, max(0, into) + EASED_OUT * dt); if (p.y < top - .3 && p.y + 1.6 > foot) body.push(nx * by, nz * by); };
+/** Whether the rock has come that is about a body in a cave, as far as a frame may take it and over its head: where it has not, the hill is still solid. */
+const ALL_ROUND = [[0, 0], [.8, 0], [-.8, 0], [0, .8], [0, -.8]].flatMap(([a, b]) => [-1, .1, 1.8].map(up => [a, up, b])), standsFirm = () => ALL_ROUND.every(([a, up, b]) => Rocks.isFirm(me.x + a, me.y + up, me.z + b));
 /** For how long they have been held still because the floor under them has not come; and when to give up on it, and set them down where they last rested. */
 let heldFor = 0; const LONGEST_HELD = 8;
 let dying = 0; const safe = { x: 0, y: 0, z: 0 }; // where they last stood: what is saved, so nobody comes back in mid-air
@@ -54,10 +55,10 @@ async function fallen() {
 const markShape = (() => { const g = new THREE.BufferGeometry(), at = [], face = (...q) => { for (const i of [0, 1, 2, 0, 2, 3]) at.push(...q[i]); }, l = .5, back = -.024, down = -.015, o = .003; // along x, up y, out from the rock z
   face([-l, o, o], [l, o, o], [l, o, back], [-l, o, back]); face([-l, down, o], [l, down, o], [l, o, o], [-l, o, o]); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); return g; })();
 const IN_REACH = .85, HOLD = new Color(3, 1.9, .5), TIPS_ONLY = new Color(3, .55, .25); // an edge with room for fingertips only will not be held for long
-const gripMarks = [0, 1].map(() => { const m = new THREE.Mesh(markShape, new THREE.MeshBasicMaterial({ color: HOLD.clone(), transparent: true, opacity: .8, side: 2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })); m.renderOrder = 9; m.visible = false; put(m, 0, 0, 0); m.userData.on = ''; return m; });
+const gripMarks = [0, 1].map(() => { const m = new THREE.Mesh(markShape, new THREE.MeshBasicMaterial({ color: HOLD.clone(), transparent: true, side: 2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })); m.renderOrder = 9; m.visible = false; put(m, 0, 0, 0); m.userData.on = ''; return m; });
 /** The edge a hold is on, felt for on what is drawn, as far as a few fingers' breadth to either side: from where to where, and which way the rock faces. */
 function edgeOf(q) {
-  const { slant = 0, sides } = q.L.box, c = cos(slant), s = sin(slant), nx = q.nx * c - q.nz * s, nz = q.nx * s + q.nz * c, half = min(.055, (q.L.hi - q.L.lo) / 2), OUT = .16, OVER = .1, rock = sides && Rocks.about(q.x, q.y, q.z, .26);
+  const { sides } = q.L.box, { nx, nz } = Climb.facing(q.L), half = min(.055, (q.L.hi - q.L.lo) / 2), OUT = .16, OVER = .1, rock = sides && Rocks.about(q.x, q.y, q.z, .26);
   const at = [-half, 0, half].map(a => [q.x + nz * a, q.y, q.z - nx * a]); if (!sides) return { ends: [at[0], at[2]], nx, nz }; // what people build is drawn just as it is held
   const felt = at.map(([x, y, z]) => {
     const k = Rocks.along({ x: x + nx * OUT, y: y - .025, z: z + nz * OUT, dx: -nx, dy: 0, dz: -nz, t: .36 }, rock); if (k >= .36) return null; const f = OUT - k;

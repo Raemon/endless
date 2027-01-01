@@ -32,10 +32,12 @@ export type RigBox = {
 };
 
 /** A top edge a hand fits on, along x or z from `lo` to `hi` at `e` across it, facing (nx, nz). */
-export type RigLedge = { y: number; nx: number; nz: number; alongZ: boolean; e: number; lo: number; hi: number };
+export type RigLedge = { y: number; nx: number; nz: number; alongZ: boolean; e: number; lo: number; hi: number; box: RigBox };
 
 /** Where a hand holds: a spot on an edge, which way it faces, and how much of the hand fits (0 tips to 2 all of it). */
-export type RigHold = Point & { nx: number; nz: number; cls: number; two: boolean; L: RigLedge };
+export type RigHold = Point & { nx: number; nz: number; cls: number; two: boolean; L: RigLedge; isLip?: boolean };
+
+export type WrittenHold = Pick<RigHold, "x" | "y" | "z" | "nx" | "nz" | "isLip">;
 
 /** Part of an edge a hand is on, holding it or pressing on it. */
 export type RigLip = Point & { nx: number; nz: number; two?: boolean };
@@ -46,6 +48,13 @@ export type RigHand = {
   hold: RigHold | null;
   /** Whether it has been asked to take hold, and when it last was. */
   armed: boolean;
+  /** How long until it can take hold again. */
+  cool: number;
+  /** Kept up, with nothing in it; and, while it gropes for what it cannot have, when it was sent. Neither asks for anything. */
+  raised?: boolean;
+  gropedAt?: number | null;
+  /** Whether it has something to carry. */
+  laden?: boolean;
   pressT: number;
   /** How long it has been reaching, of how long the reach takes. */
   rt: number;
@@ -142,8 +151,9 @@ export declare class RigPlayer {
   vel: Point;
   eye: Point;
   prevEye: Point;
-  aim: Point & { on: boolean };
+  /** Which way they look. */
   look: Point;
+  aim: Point & { on: boolean };
   hn: { x: number; z: number };
   hands: [RigHand, RigHand];
   mode: RigMode;
@@ -229,9 +239,22 @@ export declare class RigPlayer {
   moveCollide(dx: number, dy: number, dz: number, allowStep: boolean, res: { hx: boolean; hz: boolean; hy: number }): void;
   /** Whether a body could hang from both this spot and the other hand's hold. */
   roomBelow(x: number, y: number, z: number, nx: number, nz: number): boolean;
-  /** The hold at a spot on an edge, given as `lo` and `hi` are. */
-  makeHold(edge: RigLedge, at: number): RigHold;
   feasibleWith(hand: RigHand, x: number, y: number, z: number, nx: number, nz: number, other: RigHand): boolean;
+  /** Where a spot along an edge is; and a hold there. */
+  edgeX(edge: RigLedge, at: number): number;
+  edgeZ(edge: RigLedge, at: number): number;
+  makeHold(edge: RigLedge, at: number): RigHold;
+  /** The climber as plain data. What is held is written down as where it is, and `holdAt` finds it again. */
+  snapshot(): { hands: { hold: WrittenHold | null }[] };
+  holdAt(was: WrittenHold): RigHold | null;
+  /** Which way along an edge is a hand's own side. */
+  ownWay(hand: RigHand, edge: RigLedge): 1 | -1;
+  /** How far a hand at (x, z), on an edge facing (nx, nz), would be past the other hand's hold. */
+  pastOther(hand: RigHand, x: number, z: number, other: RigHold, nx: number, nz: number): number;
+  /** Whether a hand may take an edge at (x, z): on the near side of it, with room for a body that must turn to it, and not just let go. */
+  gripSpotOK(hand: RigHand, edge: RigLedge, x: number, z: number, shoulder: Point, square: number): boolean;
+  /** Crouched over a lip, the hold to let oneself down by. */
+  findLowering(hand: RigHand): RigHold | null;
   updateHands(seconds: number, input: RigInput): void;
   releaseHand(hand: RigHand): void;
   findGrip(hand: RigHand, ...how: [quiet?: boolean, preview?: boolean, nearest?: boolean, ask?: boolean]): RigHold | null;
@@ -250,9 +273,12 @@ export type RigArm = {
   fingers: Group[][];
   thumb: Group[];
   pose: Float32Array;
-  /** Where the wrist is, and the hand's turn. */
+  /** Where the wrist is, and where it is to be; and the hand's turn. */
   pos: Vector3;
+  tpos: Vector3;
   quat: Quaternion;
+  /** Bends the fingers toward a pose, or so far from it to another. */
+  aim(pose: Float32Array, other?: Float32Array, share?: number): void;
 };
 
 export type RigView = {
@@ -297,6 +323,17 @@ export declare class RigHands {
   /** Where the wrist goes for a hand to hold an edge; and how the hand is turned on it, leaning so far over it. */
   edgePos(arm: RigArm, hold: RigLip, lean: number, turn: Quaternion, pose: Float32Array, out: Vector3): Vector3;
   edgeQuat(hold: RigLip, lean: number, roll: number, out: Quaternion): Quaternion;
+  /** Which way the body faces, and its right. */
+  bf: Vector3;
+  br: Vector3;
+  /** How a raised hand is held, put into `at` and `turn`. */
+  raise(arm: RigArm, hand: RigHand, body: RigBody, shoulder: Vector3, at: Vector3, turn: Quaternion): void;
+  /** Last word on where an arm is to be (`tpos`), unless it is held to where it is. */
+  ease(arm: RigArm, hand: RigHand, shoulder: Vector3, isHeld: boolean, seconds: number): void;
+  /** Up before its shoulder, the elbow bent. */
+  ready(arm: RigArm, body: RigBody, shoulder: Vector3, side: number, at: Vector3, turn: Quaternion): void;
+  /** A hand's turn with its fingers along (x, z), tipped up so far, and rolled toward its thumb. */
+  palmQuat(x: number, z: number, tip: number, roll: number, out: Quaternion): Quaternion;
   update(seconds: number, view: RigView): void;
 }
 
@@ -321,6 +358,7 @@ type Rig = {
   Hands: typeof RigHands;
   Climbers: typeof RigClimbers;
   Feel: typeof RigFeel;
+  HAND_POSES: Record<"reach" | "ready" | "relaxed" | "loose", Float32Array>;
   TUNE: Record<string, number>;
   spring(s: { x: number; v: number }, target: number, omega: number, zeta: number, dt: number): number;
   noise1(x: number): number;
@@ -328,6 +366,8 @@ type Rig = {
 };
 
 export const PA = (globalThis as unknown as { PA: Rig }).PA;
+
+export const otherHand = ({ hands }: RigPlayer, { side }: RigHand): RigHand => hands[side < 0 ? 1 : 0];
 
 /** Standing, walking, crouched or sliding, rather than in the air, in water or on a wall. */
 export function isOnFoot({ mode, onGround }: RigPlayer): boolean {
