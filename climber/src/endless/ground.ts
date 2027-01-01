@@ -57,7 +57,7 @@ const SKIMS = 1.5;
 const HILL = { solid: true, thin: false, noLedge: true, kind: "hill" } as RigBox;
 /** The body of a rock face stands for its shape only roughly; whoever made its holds has felt for room on them. */
 const ROCK = "rock";
-/** How far in front of the stones that are drawn it may stand. */
+/** How far in front of what is drawn it may stand, or the box of a turned block of masonry, whose edges are told apart from it. */
 const ROUGHLY = 0.3;
 /** A ledge this near the ground has no room for a hand under it. */
 const BURIED = 0.12;
@@ -112,7 +112,7 @@ export class Ground extends PA.World {
     else this.pierced.delete(box.square);
   }
 
-  /** Adds boxes given as [x0, y0, z0, x1, y1, z1, how solid] (1 all through, 2 to hands and feet, 3 with no holds,
+  /** Adds boxes given as [x0, y0, z0, x1, y1, z1, how solid] (1 all through, 2 to hands and feet, 3 with no holds, and with all sides told if edges of its own are,
    * 4 the body of rock: no holds either, and never in the way of a hand's room on what is set into it;
    * 5 a top with room for fingertips only; or 6, which is no box but a face to run along, from (x0, z0) to (x1, z1), open to the right; or 7, a square where from y0 to y1 the ground is not the hill's but only what other boxes say;
    * plus 8 for each side that has a top edge to hold, 8 +x, 16 -x, 32 +z, 64 -z, or nothing if any may; and
@@ -207,7 +207,7 @@ export class Ground extends PA.World {
 
   private changed(boxes: RigBox[]) {
     // Rock comes and goes a few hundred boxes at a time. Its edges were felt out when it was made, and it stands clear of what people build, so nobody's ledges change.
-    if (boxes.every((box) => box.kind === ROCK || (box as Kept).sides)) return;
+    if (boxes.every((box) => box.kind === ROCK || (box.thin && (box as Kept).sides))) return;
     const change = { state: ++this.state, x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
     for (const box of boxes) {
       change.x0 = Math.min(change.x0, box.x0);
@@ -263,7 +263,7 @@ export class Ground extends PA.World {
   private cast(into: number, ...[x, y, z, dx, dy, dz, info]: Parameters<InstanceType<typeof PA.World>["raycast"]>): number {
     const hit: NonNullable<typeof info> = info ?? {};
     let met = super.raycast(x, y, z, dx, dy, dz, hit);
-    if (into && met <= 1 && hit.box?.kind === ROCK) met = Math.min(1, met + into / Math.hypot(dx, dy, dz));
+    if (into && met <= 1 && hit.box && isRough(hit.box as Kept)) met = Math.min(1, met + into / Math.hypot(dx, dy, dz));
     const steps = Math.min(MOST_RAY_STEPS, Math.ceil(Math.hypot(dx, dy, dz) / RAY_STEP));
     const last = Math.min(1, met);
     const isInHill = (t: number) => y + dy * t < this.floor(x + dx * t, z + dz * t, y + dy * t);
@@ -306,6 +306,8 @@ function whereFirst(isSo: (t: number) => boolean, not: number, so: number): numb
   }
   return so;
 }
+
+const isRough = ({ kind, noLedge, sides }: Kept): boolean => kind === ROCK || (noLedge && !!sides);
 
 /** Leaves only those that will do, in the same list. */
 function keep(boxes: RigBox[], isKept: (box: RigBox) => boolean): RigBox[] {
