@@ -6,6 +6,7 @@
 
   // boxes and ledges are hashed in 3D: a cliff of small voxels stacks hundreds of them over one patch of ground
   const CELL = 2, YCELL = 2, LCELL = 2, LYCELL = 2, OFF = 4096, MUL = 8192, YOFF = 512;
+  const SLACK = 0.01; // a body this far inside a wall is stopped by it still, and by nothing it only grazes: put down a hair inside one, it can walk along it and not into it
   const key = (ix, iz, iy) => ((iy + YOFF) * MUL + (ix + OFF)) * MUL + (iz + OFF);
 
   class World {
@@ -113,17 +114,17 @@
           b.st = st;
           if (b.thin) continue;
           if (axis === 0) {
-            if (!(b.y1 > y0 + E && b.y0 < y1 - E && b.z1 > z0 + E && b.z0 < z1 - E)) continue;
-            if (d > 0 && x1 <= b.x0 + 1e-4) { const m = Math.max(0, b.x0 - x1); if (m < d) { d = m; if (hit) hit.box = b; } }
-            else if (d < 0 && x0 >= b.x1 - 1e-4) { const m = Math.min(0, b.x1 - x0); if (m > d) { d = m; if (hit) hit.box = b; } }
+            if (!(b.y1 > y0 + E && b.y0 < y1 - E && b.z1 > z0 + SLACK && b.z0 < z1 - SLACK)) continue;
+            if (d > 0 && x1 <= b.x0 + SLACK) { const m = Math.max(0, b.x0 - x1); if (m < d) { d = m; if (hit) hit.box = b; } }
+            else if (d < 0 && x0 >= b.x1 - SLACK) { const m = Math.min(0, b.x1 - x0); if (m > d) { d = m; if (hit) hit.box = b; } }
           } else if (axis === 1) {
-            if (!(b.x1 > x0 + E && b.x0 < x1 - E && b.z1 > z0 + E && b.z0 < z1 - E)) continue;
+            if (!(b.x1 > x0 + SLACK && b.x0 < x1 - SLACK && b.z1 > z0 + SLACK && b.z0 < z1 - SLACK)) continue;
             if (d > 0 && y1 <= b.y0 + 1e-4) { const m = Math.max(0, b.y0 - y1); if (m < d) { d = m; if (hit) hit.box = b; } }
             else if (d < 0 && y0 >= b.y1 - 1e-4) { const m = Math.min(0, b.y1 - y0); if (m > d) { d = m; if (hit) hit.box = b; } }
           } else {
-            if (!(b.x1 > x0 + E && b.x0 < x1 - E && b.y1 > y0 + E && b.y0 < y1 - E)) continue;
-            if (d > 0 && z1 <= b.z0 + 1e-4) { const m = Math.max(0, b.z0 - z1); if (m < d) { d = m; if (hit) hit.box = b; } }
-            else if (d < 0 && z0 >= b.z1 - 1e-4) { const m = Math.min(0, b.z1 - z0); if (m > d) { d = m; if (hit) hit.box = b; } }
+            if (!(b.x1 > x0 + SLACK && b.x0 < x1 - SLACK && b.y1 > y0 + E && b.y0 < y1 - E)) continue;
+            if (d > 0 && z1 <= b.z0 + SLACK) { const m = Math.max(0, b.z0 - z1); if (m < d) { d = m; if (hit) hit.box = b; } }
+            else if (d < 0 && z0 >= b.z1 - SLACK) { const m = Math.min(0, b.z1 - z0); if (m > d) { d = m; if (hit) hit.box = b; } }
           }
         }
       }

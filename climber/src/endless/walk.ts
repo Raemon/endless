@@ -97,7 +97,7 @@ class Walk {
     const level = this.waterAt(pos.x, pos.z);
     this.ground.water = level > -900 ? { y: level } : null;
     if (!isStill) {
-      climber.followWorld();
+      climber.followWorld(seconds);
       this.owed = Math.min(this.owed + seconds, LONGEST_FRAME);
       this.ask(intent);
       for (; this.owed >= TICK; this.owed -= TICK) this.tick();

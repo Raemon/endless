@@ -65,6 +65,8 @@ const LOOSE = 0.86;
 const SHEER = 2.4;
 const SLIDE_PULL = 11;
 const SLIDE_DRAG = 1.5;
+/** How far to either side of them the slope is felt, in metres. */
+const FELT_SLOPE = 0.45;
 /** Running down anything steeper than this, faster than this, for this long, ends in a tumble. */
 const HEADLONG_SLOPE = 0.5;
 const HEADLONG_SPEED = 5;
@@ -76,6 +78,9 @@ const AFLOAT = 1.35;
  * the further that leaves it from its place, the faster it comes back. */
 const EASE = 2.5;
 const EASE_PER_METRE = 15;
+
+/** Of two rises, one behind and one ahead, what both have in common. A hill goes on as it came; the brink of a pit, or a beast's back, is on one side only. */
+const gentler = (behind: number, ahead: number) => (behind * ahead <= 0 ? 0 : Math.abs(behind) < Math.abs(ahead) ? behind : ahead);
 
 type Move = { hx: boolean; hz: boolean; hy: number };
 type Inner = {
@@ -262,9 +267,10 @@ export class HillClimber extends BlockClimber {
   slope(): { x: number; z: number } {
     const { x, y, z } = this.pos;
     const { floor } = this.hills;
-    if (y > floor(x, z, y) + 0.06) return { x: 0, z: 0 };
-    const e = 0.45;
-    return { x: (floor(x + e, z, y) - floor(x - e, z, y)) / (2 * e), z: (floor(x, z + e, y) - floor(x, z - e, y)) / (2 * e) };
+    const here = floor(x, z, y);
+    if (y > here + 0.06) return { x: 0, z: 0 };
+    const along = (dx: number, dz: number) => gentler(here - floor(x - dx, z - dz, y), floor(x + dx, z + dz, y) - here) / FELT_SLOPE;
+    return { x: along(FELT_SLOPE, 0), z: along(0, FELT_SLOPE) };
   }
 
   override tick(seconds: number, input: RigInput) {
@@ -336,12 +342,14 @@ export class HillClimber extends BlockClimber {
     const { pos } = this;
     let ground = this.hills.floor(pos.x, pos.z, pos.y);
     if (pos.y >= ground) return;
-    const before = Math.max(pos.y, this.hills.floor(x, z, pos.y)); // not from as far under it as a fall has taken them
-    if (ground - before > SHEER * Math.hypot(pos.x - x, pos.z - z) + 0.01) {
+    const was = this.hills.floor(x, z, pos.y);
+    const before = Math.max(pos.y, was); // not from as far under it as a fall has taken them
+    const isStep = allowStep && was < pos.y && ground - pos.y <= T.stepH; // off rock, or whatever else stands on the hill
+    if (!isStep && ground - before > SHEER * Math.hypot(pos.x - x, pos.z - z) + 0.01) {
       // as at a wall: the hill is not to be got up by leaping into it
       Object.assign(pos, { x, z });
       res.hx = res.hz = true;
-      ground = this.hills.floor(x, z, pos.y);
+      ground = was;
       if (pos.y >= ground) return;
     }
     this.lifted += ground - pos.y;
