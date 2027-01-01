@@ -69,6 +69,8 @@ const SLIDE_DRAG = 1.5;
 const HEADLONG_SLOPE = 0.5;
 const HEADLONG_SPEED = 5;
 const HEADLONG_SECONDS = 1.1;
+/** Off the ground for no longer than this, in seconds, they have only stepped down. */
+const STUMBLE = 0.15;
 /** Deeper than this a body on the bottom floats off it. */
 const AFLOAT = 1.35;
 
@@ -270,9 +272,11 @@ export class HillClimber extends BlockClimber {
   override tick(seconds: number, input: RigInput) {
     const { ease } = this;
     const wasOnFoot = isOnFoot(this);
+    const isAsked = this.hands.map(({ state }, index) => state === "free" && input.grabPressed[index]);
     this.lifted = 0;
     this.holdBackLeap(input);
     super.tick(seconds, input);
+    this.raiseHands(input, isAsked);
     if (isOnFoot(this) || this.mode === "swim") this.hasLeapt = false;
     const rising = isOnFoot(this) ? this.lifted / seconds : 0;
     if (wasOnFoot && isOnFoot(this)) ease.v -= rising - this.rising;
@@ -281,8 +285,28 @@ export class HillClimber extends BlockClimber {
     this.camStep += ease.x;
   }
 
+  /** An empty hand that was sent for something stays up, whether there was anything or not, until it or the body is needed. On a
+   * wall a free hand always is. */
+  private raiseHands(input: RigInput, isAsked: boolean[]) {
+    const onWall = this.mode === "hang";
+    const isAtEase = this.isStrolling(input) && !input.letGo && !input.crouchPressed;
+    this.hands.forEach((hand, index) => {
+      if (isAsked[index]) hand.gropedAt = this.time;
+      if (hand.state !== "free") hand.gropedAt = -Infinity;
+      hand.raised = hand.state === "free" && (onWall || (isAtEase && (isAsked[index] || (!!hand.raised && !this.wasOnWall))));
+    });
+    this.wasOnWall = onWall;
+  }
+  private wasOnWall = false;
+
+  private isStrolling({ run, mx, mz }: RigInput): boolean {
+    const isDropping = !this.onGround && (this.jumping || this.airTime > STUMBLE);
+    return this.mode === "loco" && !isDropping && !this.sliding && !(run && (mx || mz));
+  }
+
   override reset(at: Parameters<BlockClimber["reset"]>[0]) {
     super.reset(at);
+    for (const hand of this.hands) Object.assign(hand, { raised: false, gropedAt: -Infinity });
     if (this.ease) this.ease.x = this.ease.v = this.rising = 0;
   }
 

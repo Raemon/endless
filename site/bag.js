@@ -46,7 +46,8 @@ async function carryParcel() {
 }
 function holdParcel() {
   if (!parcel) return; const own = body.view.isFirstPerson, to = own ? cam : body.figure.hands.hands[0].hand; if (parcel.parent !== to) { to.add(parcel); if (own) { parcel.scale.setScalar(.36); parcel.position.set(-.44, -.4, -.72); parcel.rotation.set(.12, .5, 0); } else underArm(parcel); }
-  parcel.visible = !bird && playing && !dying && (limb.mode === 'loco' || !own); if (own) parcel.position.y = -.4 + sin(time * 7) * .006 * min(1, hypot(me.vx, me.vz));
+  parcel.visible = !bird && playing && !dying && (limb.mode === 'loco' || !own); if (limb.mode === 'loco') limb.hands[0].raised = false; // it has the parcel
+  if (own) parcel.position.y = -.4 + sin(time * 7) * .006 * min(1, hypot(me.vx, me.vz));
 }
 /** Leaves a tool lying, for whoever comes by. */
 function layDown(...thing) { const [id, x, y, z, look = newLook()] = thing, tag = floor(random() * 1e15).toString(36); layForAll(tag, [id, x, y, z, look]); return lie(tag, id, x, y, z, look); }

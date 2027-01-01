@@ -46,6 +46,9 @@ export type RigHand = {
   hold: RigHold | null;
   /** Whether it has been asked to take hold, and when it last was. */
   armed: boolean;
+  /** Kept in view, with nothing in it; and when it was last sent for what it could not have. Neither asks for anything. */
+  raised?: boolean;
+  gropedAt?: number;
   pressT: number;
   /** How long it has been reaching, of how long the reach takes. */
   rt: number;
@@ -250,6 +253,8 @@ export type RigArm = {
   /** Where the wrist is, and the hand's turn. */
   pos: Vector3;
   quat: Quaternion;
+  /** Bends the fingers toward a pose, or so far from it to another. */
+  aim(pose: Float32Array, other?: Float32Array, share?: number): void;
 };
 
 export type RigView = {
@@ -294,6 +299,13 @@ export declare class RigHands {
   /** Where the wrist goes for a hand to hold an edge; and how the hand is turned on it, leaning so far over it. */
   edgePos(arm: RigArm, hold: RigLip, lean: number, turn: Quaternion, pose: Float32Array, out: Vector3): Vector3;
   edgeQuat(hold: RigLip, lean: number, roll: number, out: Quaternion): Quaternion;
+  /** Which way the body faces, and its right. */
+  bf: Vector3;
+  br: Vector3;
+  /** How a raised hand is held, put into `at` and `turn`; or false, if there is no place for it in view. */
+  raise(arm: RigArm, hand: RigHand, shoulder: Vector3, at: Vector3, turn: Quaternion): boolean;
+  /** A hand's turn with its fingers along (x, z), tipped up so far, and rolled toward its thumb. */
+  palmQuat(x: number, z: number, tip: number, roll: number, out: Quaternion): Quaternion;
   update(seconds: number, view: RigView): void;
 }
 
@@ -318,6 +330,7 @@ type Rig = {
   Hands: typeof RigHands;
   Climbers: typeof RigClimbers;
   Feel: typeof RigFeel;
+  HAND_POSES: Record<"reach" | "ready" | "relaxed" | "loose", Float32Array>;
   TUNE: Record<string, number>;
   spring(s: { x: number; v: number }, target: number, omega: number, zeta: number, dt: number): number;
   noise1(x: number): number;

@@ -1077,6 +1077,8 @@
           _m.makeBasis(_c, _b, _d);
           tq.setFromRotationMatrix(_m);
           H.aim(POSES.spread); om = 34; pom = 30; ext = WRIST.press;
+        } else if (h.raised && this.raise(H, h, S, tp, tq)) {
+          life = 1; om = 20; qRate = 16;
         } else if (hang) {
           // a hand with nothing in it does not dangle, nor does it go toward a hold just because you look at one: only
           // a click sends it. Asked to take something with nothing there, it goes to the rock where you look and feels
