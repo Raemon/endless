@@ -1,7 +1,7 @@
 import { Quaternion, Vector3, type PerspectiveCamera } from "three";
 import { clamp, easeInOut, smoothstep } from "@/lib/math";
 import { PA, type RigArm, type RigBody, type RigHand, type RigHold, type RigLip, type RigView } from "../climber/pa";
-import { slantOn } from "./ground";
+import { facing } from "./ground";
 
 /** How far a wrist can be from its shoulder, in metres: at most, at most when the shoulder goes after it, and at least. */
 const ARM = 0.59;
@@ -170,11 +170,9 @@ export class AskewHands extends PA.Hands {
 
 /** Does something with an edge while it faces the way its stone does. */
 function square<T>(hold: RigLip, then: () => T): T {
-  const slant = "L" in hold && hold.L ? slantOn(hold as RigHold) : 0;
-  if (!slant) return then();
+  if (!("L" in hold && hold.L)) return then();
   const { nx, nz } = hold;
-  const [cos, sin] = [Math.cos(slant), Math.sin(slant)];
-  Object.assign(hold, { nx: nx * cos - nz * sin, nz: nx * sin + nz * cos });
+  Object.assign(hold, facing((hold as RigHold).L));
   const done = then();
   Object.assign(hold, { nx, nz });
   return done;

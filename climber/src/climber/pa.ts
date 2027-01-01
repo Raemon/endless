@@ -32,10 +32,12 @@ export type RigBox = {
 };
 
 /** A top edge a hand fits on, along x or z from `lo` to `hi` at `e` across it, facing (nx, nz). */
-export type RigLedge = { y: number; nx: number; nz: number; alongZ: boolean; e: number; lo: number; hi: number };
+export type RigLedge = { y: number; nx: number; nz: number; alongZ: boolean; e: number; lo: number; hi: number; box: RigBox };
 
 /** Where a hand holds: a spot on an edge, which way it faces, and how much of the hand fits (0 tips to 2 all of it). */
-export type RigHold = Point & { nx: number; nz: number; cls: number; two: boolean; L: RigLedge };
+export type RigHold = Point & { nx: number; nz: number; cls: number; two: boolean; L: RigLedge; isLip?: boolean };
+
+export type WrittenHold = Pick<RigHold, "x" | "y" | "z" | "nx" | "nz" | "isLip">;
 
 /** Part of an edge a hand is on, holding it or pressing on it. */
 export type RigLip = Point & { nx: number; nz: number; two?: boolean };
@@ -46,6 +48,8 @@ export type RigHand = {
   hold: RigHold | null;
   /** Whether it has been asked to take hold, and when it last was. */
   armed: boolean;
+  /** How long until it can take hold again. */
+  cool: number;
   /** Kept up, with nothing in it; and, while it gropes for what it cannot have, when it was sent. Neither asks for anything. */
   raised?: boolean;
   gropedAt?: number | null;
@@ -147,6 +151,8 @@ export declare class RigPlayer {
   vel: Point;
   eye: Point;
   prevEye: Point;
+  /** Which way they look. */
+  look: Point;
   aim: Point & { on: boolean };
   hn: { x: number; z: number };
   hands: [RigHand, RigHand];
@@ -210,6 +216,8 @@ export declare class RigPlayer {
   syncEye(): void;
   tick(seconds: number, input: RigInput): void;
   tickLoco(seconds: number, input: RigInput): void;
+  /** Moves a body that hangs by its hands. */
+  tickHang(seconds: number, input: RigInput): void;
   /** Somewhere behind an edge at (px, py, pz), facing (nx, nz), to get onto over it: up to `up` higher than it, reached
    * from in front of `from`, and no nearer than `back`. */
   standSpot(px: number, py: number, pz: number, nx: number, nz: number, up?: number, from?: Point, back?: number): StandSpot | null;
@@ -236,6 +244,21 @@ export declare class RigPlayer {
   /** Whether a body could hang from both this spot and the other hand's hold. */
   roomBelow(x: number, y: number, z: number, nx: number, nz: number): boolean;
   feasibleWith(hand: RigHand, x: number, y: number, z: number, nx: number, nz: number, other: RigHand): boolean;
+  /** Where a spot along an edge is; and a hold there. */
+  edgeX(edge: RigLedge, at: number): number;
+  edgeZ(edge: RigLedge, at: number): number;
+  makeHold(edge: RigLedge, at: number): RigHold;
+  /** The climber as plain data. What is held is written down as where it is, and `holdAt` finds it again. */
+  snapshot(): { hands: { hold: WrittenHold | null }[] };
+  holdAt(was: WrittenHold): RigHold | null;
+  /** Which way along an edge is a hand's own side. */
+  ownWay(hand: RigHand, edge: RigLedge): 1 | -1;
+  /** How far a hand at (x, z), on an edge facing (nx, nz), would be past the other hand's hold. */
+  pastOther(hand: RigHand, x: number, z: number, other: RigHold, nx: number, nz: number): number;
+  /** Whether a hand may take an edge at (x, z): on the near side of it, with room for a body that must turn to it, and not just let go. */
+  gripSpotOK(hand: RigHand, edge: RigLedge, x: number, z: number, shoulder: Point, square: number): boolean;
+  /** Crouched over a lip, the hold to let oneself down by. */
+  findLowering(hand: RigHand): RigHold | null;
   updateHands(seconds: number, input: RigInput): void;
   releaseHand(hand: RigHand): void;
   findGrip(hand: RigHand, ...how: [quiet?: boolean, preview?: boolean, nearest?: boolean, ask?: boolean]): RigHold | null;
@@ -347,6 +370,8 @@ type Rig = {
 };
 
 export const PA = (globalThis as unknown as { PA: Rig }).PA;
+
+export const otherHand = ({ hands }: RigPlayer, { side }: RigHand): RigHand => hands[side < 0 ? 1 : 0];
 
 /** Standing, walking, crouched or sliding, rather than in the air, in water or on a wall. */
 export function isOnFoot({ mode, onGround }: RigPlayer): boolean {

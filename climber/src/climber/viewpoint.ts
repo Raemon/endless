@@ -54,7 +54,7 @@ export class Viewpoint {
   private boom: (Boom & { stance: Stance; reach: number; zoom: number; wall: number }) | null = null;
 
   constructor(
-    private readonly world: RigWorld,
+    private readonly world: Pick<RigWorld, "raycast">,
     look: { yaw: number; pitch: number },
     /** Brings a spot near the head to where it may look from. */
     private readonly keepOut: (spot: Point, from?: Point) => void = () => {},
@@ -176,16 +176,13 @@ export class Viewpoint {
     const roll = this.tilt.x + PA.noise1(time * 31) * shaking;
     this.forward.copy(wayOf(this.yaw, this.pitch));
     this.eye.set(at.x + felt.x, at.y + dip + felt.y, at.z + felt.z);
-    const { x, y, z } = this.eye;
     this.keepOut(this.eye, between(player.prevEye, player.eye, share));
-    at.x += this.eye.x - x;
-    at.y += this.eye.y - y;
-    at.z += this.eye.z - z;
     if (this.isFirstPerson) {
       this.camera.position.copy(this.eye);
       this.camera.rotation.set(this.pitch - this.nod + this.tip.x * 0.08 + felt.pitch, this.yaw, roll + felt.roll);
     } else {
-      const steady = { x: at.x + felt.x * 0.2, y: at.y + felt.y * 0.2, z: at.z + felt.z * 0.2 };
+      const { x, y, z } = this.eye;
+      const steady = { x: x - felt.x * 0.8, y: y - dip - felt.y * 0.8, z: z - felt.z * 0.8 };
       this.standBehind(player, steady, seconds);
       this.camera.position.set(this.boom!.x, this.boom!.y, this.boom!.z);
       this.keepOut(this.camera.position);
@@ -197,10 +194,11 @@ export class Viewpoint {
 
   /** Bent low over steep ground, the head goes out ahead over the hands. */
   private eyeBetweenTicks({ eye, prevEye, bodyYaw }: RigPlayer, bent: number, share: number): Point {
+    const { x, z } = between(prevEye, eye, share);
     return {
-      x: lerp(prevEye.x, eye.x, share) - Math.sin(bodyYaw) * 0.2 * bent,
+      x: x - Math.sin(bodyYaw) * 0.2 * bent,
       y: lerp(this.stepBefore, this.stepNow, share) - 0.38 * bent,
-      z: lerp(prevEye.z, eye.z, share) - Math.cos(bodyYaw) * 0.2 * bent,
+      z: z - Math.cos(bodyYaw) * 0.2 * bent,
     };
   }
 

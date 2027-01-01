@@ -11,15 +11,16 @@ SEEDED="""{let s=12345;Math.random=()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>1
 """
 UNPAINTED="""window.paint=false;for(const k of ['drawElements','drawArrays','drawElementsInstanced','drawArraysInstanced']){const f=WebGL2RenderingContext.prototype[k];WebGL2RenderingContext.prototype[k]=function(){if(paint)return f.apply(this,arguments)}}
 """
-HELP="""window.H={wait:ms=>new Promise(r=>setTimeout(r,ms)),key:(c,d)=>dispatchEvent(new KeyboardEvent(d?'keydown':'keyup',{code:c})),
+HELP="""window.H={/** What a bare climber is asked for in a frame: nothing, but for what is given. */ ask:(o={})=>({forward:0,right:0,run:false,jump:false,crouch:false,...o,pressed:{jump:false,crouch:false,letGo:false,hands:[false,false],...o.pressed}}),
+ wait:ms=>new Promise(r=>setTimeout(r,ms)),key:(c,d)=>dispatchEvent(new KeyboardEvent(d?'keydown':'keyup',{code:c})),
  seen:new Map(),site:async(i,j)=>{const k=i+','+j;if(!H.seen.has(k))H.seen.set(k,(await Gen.ask('site',i,j)).json);return H.seen.get(k)},
  /** The nearest place to the middle of the world of a kind (any, if 0) that will do, passing over the first few. */
  find:async(kind,ok=()=>true,skip=0)=>{for(let r=0;r<40;r++)for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){if(Math.max(Math.abs(i),Math.abs(j))!==r)continue;const k=Gen.now.kind(i,j);if(!k||kind&&k!==kind)continue;const s=await H.site(i,j);if(ok(s)&&!skip--)return s}},
  town:()=>H.find(SHARED.KIND.Town,s=>s.alive),
  /** Goes to a place, and waits until it stands. */
  go:async(s,dx=0,dz=0)=>{await walk.travel(s.x+dx,s.z+dz);if(Math.hypot(walk.me.x-s.x,walk.me.z-s.z)>60)walk.place(s.x+dx,Gen.now.height(s.x+dx,s.z+dz)+.1,s.z+dz);/* in a wood one arrives at its edge */let q;for(let n=0;n<400&&!(q=walk.sites.get(s.i+','+s.j))?.grp;n++){walk.tick(.01);await H.wait(20)}walk.settle(true);return q},
- /** Stands at a spot, and stays there until all the rock about it has come. */
- stay:async(x,y,z)=>{for(let i=0,q=0;i<300&&q<6;i++){walk.place(x,y,z);walk.tick(.004);walk.stream(true);q=walk.rocks.ready()?q+1:0;await H.wait(15)}walk.settle(true)},
+ /** Stands at a spot, and stays there until all the rock about it has come; and in a cave, until there is a floor to stand on. Hardly any time goes by: after eight seconds without one they would be taken away. */
+ stay:async(x,y,z)=>{const once=async()=>{walk.place(x,y,z);walk.tick(.001);walk.stream(true);await H.wait(15)},inCave=y<Gen.now.height(x,z)-.5,isDrawn=()=>[...walk.rocks.tiles.values()].every(t=>t.d>9||!t.busy);for(let i=0,q=0;i<300&&q<6;i++){await once();q=walk.rocks.ready()?q+1:0}walk.settle(true);for(let i=0;i<2000&&inCave&&!(walk.rocks.ready()&&walk.rocks.isFirm(x,y,z)&&isDrawn());i++){await once();walk.settle(true)}},
  /** Stands so far from a thing, on one side of it, and looks at it. Gives what would be used. */
  face:(h,d,a)=>{const m=walk.me;walk.place(h.x+Math.sin(a)*d,h.y-1.15,h.z+Math.cos(a)*d);walk.settle(true);for(let i=0;i<8;i++)walk.tick(.02);m.yaw=Math.atan2(m.x-h.x,m.z-h.z);m.pitch=Math.atan2(h.y-(m.y+1.62),Math.hypot(m.x-h.x,m.z-h.z));for(let i=0;i<4;i++)walk.tick(.03);return walk.hot}}"""
 class T:

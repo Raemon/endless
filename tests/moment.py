@@ -9,11 +9,12 @@ def near(a,b,at=''):
     return [] if same else [(at,a,b)]
 if 'climb' in PARTS:
     t=T(7,480,300,laws='.r80',init=UNPAINTED+"Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>{window.copied=s}}});"); t.go(); t.step(20,.02)
-    held=t.run("""const l=walk.limb,m=walk.me,{x:X,z:Z}=m;for(let k=0;k<700;k++){const x=X+k%27*.7-9,z=Z-k/27*.7+3;
-      for(let a=0;a<4;a++){walk.place(x,Gen.now.height(x,z)+.02,z);m.yaw=a*Math.PI/2;m.pitch=.35;for(let i=0;i<3;i++)walk.tick(1/60);if(!l.findGrip(l.hands[0],true,true))continue;
-       walk.press.hands[0]=true;for(let i=0;i<40;i++)walk.tick(1/60);if(l.mode==='hang')return true}}return false"""); print('hangs by a hand:',held); assert held
+    held=t.run("""const l=walk.limb,m=walk.me,{x:X,y:Y,z:Z}=m,late=performance.now()+25000;do{for(let i=0;i<20;i++){walk.tick(.01);walk.settle(true);await H.wait(20)}
+      for(const L of walk.ground.ledgesNear(X,Z,16,[],Y-4,Y+8)){const at=(L.lo+L.hi)/2,ex=L.alongZ?L.e:at,ez=L.alongZ?at:L.e,x=ex+L.nx*.5,z=ez+L.nz*.5,y=Gen.now.height(x,z)+.02;if(L.y<y+1.3||L.y>y+2||l.standSpot(ex,L.y,ez,L.nx,L.nz)/* or W takes them over it */)continue;
+       walk.place(x,y,z);m.yaw=Math.atan2(L.nx,L.nz);m.pitch=Math.atan2(L.y-l.eye.y,.5);for(let i=0;i<3;i++)walk.tick(1/60);if(!l.findGrip(l.hands[0]))continue;
+       walk.press.hands[0]=true;for(let i=0;i<40;i++)walk.tick(1/60);if(l.mode==='hang')return true}walk.place(X,Y,Z)}while(performance.now()<late);return false"""); print('hangs by a hand:',held); assert held
     t.run("""const m=walk.me;walk.day=.61;walk.bag.items.push(3);walk.W.rain=.4;walk.opened.add('9,9');for(const b of walk.boulders)b.vx=1;layDown(2,m.x+2,m.y,m.z,[1,0,0]);sprout(m.x+9,m.y,m.z+9);fire(m.x+30,m.z+30,m.y);boulderAgain({of:[...moodNow.id.split(',').map(Number),5],r:1.2,at:[m.x+20,m.y+3,m.z+20,1,0,0,true,0],turned:[0,0,0,1]});
-     for(let i=0;i<260;i++){if(i%25===0)await H.wait(40);walk.tick(1/30);walk.limb.stamina=1}H.key('KeyW',1);for(let i=0;i<5;i++)walk.tick(1/60)""")
+     const isComing=()=>{const q=walk.momentNow();return !(q.herds.length&&q.boulders.length&&q.vines.length&&q.tools.length&&q.works.length)};for(let i=0;i<260||i<2000&&(i%25||isComing());i++){if(i%25===0)await H.wait(i<260?40:200);walk.tick(1/30);walk.limb.stamina=1}H.key('KeyW',1);for(let i=0;i<5;i++)walk.tick(1/60)""")
     assert t.ev("document.getElementById('moment').hidden"); t.ev("H.key('Escape',1)"); said=t.ev("document.getElementById('moment').innerText"); print('in the corner:',said); assert said.startswith('w7.r80 @ ')
     t.g.click('#moment'); t.g.wait_for_timeout(200); assert t.ev("document.getElementById('where').textContent")=='Copied'; text=t.ev("copied"); m=read(text); print(len(text),'characters;',len(m['herds']),'herds',len(m['boulders']),'stones',len(m['works']),'workings',len(m['tools']),'tools'); print(text[:300])
     assert m['held']['keys']==['KeyW'] and m['limb']['mode']=='hang' and m['herds'] and m['boulders'] and m['fires'] and m['vines'] and m['tools'] and 3 in m['bag']['items']

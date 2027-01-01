@@ -38,23 +38,27 @@ const Rocks = (() => {
   function hand() { if (handing) { const t = handing; handing = null; if (t.o) { t.o.geometry.setDrawRange(0, Infinity); t.o.frustumCulled = true; show(t, false); t.busy = false; surveying.now(); } } const t = fresh.shift(); if (t?.o) { handing = t; t.o.geometry.setDrawRange(0, 3); t.o.frustumCulled = false; show(t, true); } }
   function fell(t) { soften(t, true); if (t.o) { drop(t.o); t.o = null; } }
   async function load({ k, l, x, y, z, d }) {
-    const t = { l, x, y, z, d, busy: true, got: false, some: [], gone: NONE, from: null, o: null, solid: null, asked: false, boxes: null, leaves: 0, was: false }, s = SIDE(l); tiles.set(k, t); t.asked = !l && d < 24; busy++; const r = await here(Gen.ask('rock', x, y, z, s, t.asked)); busy--; t.got = true; if (t.asked) t.solid = r.solid; if (!r.idx.length) { t.busy = false; surveying.now(); return; }
+    const t = { l, x, y, z, d, busy: true, got: false, some: [], gone: NONE, from: null, o: null, solid: null, asked: false, boxes: null, leaves: 0, was: false }, s = SIDE(l); tiles.set(k, t); t.asked = !l && d < 24; busy++; const r = await here(Gen.ask('rock', x, y, z, s, t.asked)); busy--; t.got = true; t.some = r.some; if (t.asked) t.solid = r.solid; if (!r.idx.length) { t.busy = false; surveying.now(); return; }
     const g = landGeom(r, 4, 'aE', 'aP', 'aQ', 'aS'); for (const k of ['normal', 'aG']) (g.attributes[k].data || g.attributes[k]).onUpload(function () { this.array = null; }); // the graphics card has them now; places and triangles are kept, for `along`
-    const m = t.o = new THREE.Mesh(g, M.rock); g.setAttribute('aBorn', new THREE.InstancedBufferAttribute(new Float32Array([-NEVER, -NEVER, NEVER]), 3)); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = M.rockShadow; castsIn(m, ...[[0, 1], [0, 1, 2], [1, 2]][l]); m.visible = false; still(put(m, x * s, 0, z * s)); m.removeFromParent(); t.some = r.some; t.from = r.from; fresh.push(t);
+    const m = t.o = new THREE.Mesh(g, M.rock); g.setAttribute('aBorn', new THREE.InstancedBufferAttribute(new Float32Array([-NEVER, -NEVER, NEVER]), 3)); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = M.rockShadow; castsIn(m, ...[[0, 1], [0, 1, 2], [1, 2]][l]); m.visible = false; still(put(m, x * s, 0, z * s)); m.removeFromParent(); t.from = r.from; fresh.push(t);
   }
   /** Asks for the boxes of a narrow cube that came without them. */
   async function firm(t) { t.asked = true; busy++; const r = await here(Gen.ask('body', t.x, t.y, t.z)); busy--; t.solid = r.solid; }
   return {
     /** Asks for what is wanted: all hands to what is close, half the workers at most to what is further off, since they want the processor as much as the page does. */
     stream(now) { hand(); if (now) while (fresh.length) hand(); if (now) surveying.now(); if (surveying()) survey(now); while (want.length && busy < (now ? Gen.size() * 3 : want[0].d < 9 ? Gen.size() + 1 : max(1, Gen.size() >> 1))) load(want.shift()); },
-    /** Hands the closest tiles to the climber's world, a few hundred boxes at a time, and takes back those left behind. */
-    settle(now) { if (now) handling.now(); if (!handling()) return; for (const t of tiles.values()) { if (t.l) continue; const d = far(0, t.x, t.y, t.z); if (!t.asked && t.got && d < 24) firm(t); if (!t.solid) continue; if (d > 20 ? !t.boxes : d > 9 || isHard(t)) continue; if (d > 20) soften(t, now); else { const { x, y, z } = me, fits = y => limb.fits(x, y + .05, z, 1.2), free = d < 1 && fits(y); harden(t, now); if (free && !fits(y)) for (let up = .25; up < 60; up += .25) if (fits(y + up)) { place(x, y + up, z); break; } } if (!now) return; } }, // whoever got here before the rock did is not shut up in it
+    /** Hands the closest tiles to the climber's world, nearest first and a few hundred boxes at a time, and takes back those left behind. One that somebody is at is handed over whole: whoever got here before the rock did is then caught in it once, not bit by bit, and the climber makes room for them. */
+    settle(now) {
+      if (now) handling.now(); if (!handling()) return; const near = [], left = [];
+      for (const t of tiles.values()) { if (t.l) continue; const d = far(0, t.x, t.y, t.z); if (!t.asked && t.got && d < 24) firm(t); if (!t.solid) continue; if (d > 20 && t.boxes) left.push(t); else if (d <= 9 && !isHard(t)) near.push([d, t]); }
+      near.sort(([a], [b]) => a - b); for (const [d, t] of now ? near : near.slice(0, 1)) harden(t, now || d < 2); for (const t of now ? left : near.length ? [] : left.slice(0, 1)) soften(t, now);
+    },
     clear() { busy = 0; fresh.length = 0; handing = null; for (const t of tiles.values()) fell(t); tiles.clear(); spans.clear(); want = []; surveying.now(); },
     /** Whether the rock about a spot is there for a body to stand on: nobody should fall through a floor that is on its way. */
     isFirm(x, y, z) {
       const at = l => [x, y, z].map(v => floor(v / SIDE(l))), t = tiles.get(idOf(0, ...at(0))); if (t) return !!t.solid && !!isHard(t);
-      const wide = tiles.get(idOf(1, ...at(1))); if (!wide || wide.busy) return false; // or it is not coming, for there is nothing in it
-      return !wide.some.some(q => idOf(...part(wide, q)) === idOf(0, ...at(0)));
+      for (const l of [1, TOP]) { const wide = tiles.get(idOf(l, ...at(l))); if (wide) return !wide.busy && !wide.some.some(q => idOf(...part(wide, q)) === idOf(l - 1, ...at(l - 1))); } // or it is not coming, for there is nothing in it
+      const s = SIDE(TOP), span = spans.get(floor(x / s) + ':' + floor(z / s)); return !!span && (y < floor(span[0] / s) * s || y >= span[1]);
     },
     /** Whether what comes `first` has come. */
     ready: () => { for (const t of tiles.values()) if (first(t) && !t.got || !t.l && t.d < 11 && !t.solid) return false; const s = SIDE(TOP); return !want.some(first) && !!spans.get(floor(me.x / s) + ':' + floor(me.z / s)) && ![...spans.values()].includes(null); },
@@ -66,10 +70,10 @@ const Rocks = (() => {
       };
       if (among) { for (const { p, s, t, I } of among) for (let i = 0; i < I.length; i += 3) meet(p, x - t.x * s, y, z - t.z * s, I[i], I[i + 1], I[i + 2]); return best; }
       for (const t of tiles.values()) {
-        if (!t.o?.visible || t.busy) continue; const s = SIDE(t.l), ox = x - t.x * s, oy = y - t.y * s, oz = z - t.z * s, hit = (o, d) => abs(d) < 1e-9 ? o > 0 && o < s ? [-Infinity, Infinity] : [1, 0] : d > 0 ? [-o / d, (s - o) / d] : [(s - o) / d, -o / d];
+        if (!t.o?.visible || t.busy) continue; const s = SIDE(t.l), over = OVER[t.l], ox = x - t.x * s, oy = y - t.y * s, oz = z - t.z * s, hit = (o, d) => { const a = -over - o, b = s + over - o; return abs(d) < 1e-9 ? a < 0 && b > 0 ? [-Infinity, Infinity] : [1, 0] : d > 0 ? [a / d, b / d] : [b / d, a / d]; };
         const [a, b] = hit(ox, dx), [c, d] = hit(oy, dy), [e, f] = hit(oz, dz), from = max(a, c, e, 0), to = min(b, d, f); if (from > to || from > best) continue;
         // only the parts of it that the ray comes near: a wide cube has a hundred thousand triangles
-        const { index: { array: I }, attributes: { position: { array: p } } } = t.o.geometry, w = s / 4, over = OVER[t.l];
+        const { index: { array: I }, attributes: { position: { array: p } } } = t.o.geometry, w = s / 4;
         const beside = (o, d, k) => { const lo = k * w - over - o, hi = lo + w + 2 * over; if (abs(d) < 1e-9) { if (lo > 0 || hi < 0) far = -1; return; } near = max(near, min(lo / d, hi / d)); far = min(far, max(lo / d, hi / d)); }; let near, far;
         for (let q = 0; q < 64; q++) {
           const start = t.from[q], end = t.from[q + 1]; if (start === end || t.gone.includes(q)) continue; near = 0; far = best; beside(ox, dx, q & 3); beside(oy, dy, q >> 2 & 3); beside(oz, dz, q >> 4); if (near > far) continue;
@@ -81,8 +85,8 @@ const Rocks = (() => {
     /** What is drawn within `r` of a spot, for several short rays there. */
     about(x, y, z, r) {
       const all = []; for (const t of tiles.values()) {
-        if (!t.o?.visible || t.busy) continue; const s = SIDE(t.l), ox = x - t.x * s, oy = y - t.y * s, oz = z - t.z * s, REACH = 1 + r; if (min(ox, oy, oz) < -REACH || max(ox, oy, oz) > s + REACH) continue; // stones stand out over the sides of their tiles
-        const { index: { array: J }, attributes: { position: { array: p } } } = t.o.geometry, I = [], past = (a, b, c, o) => a < o - r && b < o - r && c < o - r || a > o + r && b > o + r && c > o + r, w = s / 4, over = OVER[t.l] + r, isFar = (o, k) => o < k * w - over || o > (k + 1) * w + over;
+        if (!t.o?.visible || t.busy) continue; const s = SIDE(t.l), ox = x - t.x * s, oy = y - t.y * s, oz = z - t.z * s, over = OVER[t.l] + r; if (min(ox, oy, oz) < -over || max(ox, oy, oz) > s + over) continue; // stones stand out over the sides of their tiles
+        const { index: { array: J }, attributes: { position: { array: p } } } = t.o.geometry, I = [], past = (a, b, c, o) => a < o - r && b < o - r && c < o - r || a > o + r && b > o + r && c > o + r, w = s / 4, isFar = (o, k) => o < k * w - over || o > (k + 1) * w + over;
         for (let q = 0; q < 64; q++) { if (t.gone.includes(q) || isFar(ox, q & 3) || isFar(oy, q >> 2 & 3) || isFar(oz, q >> 4)) continue;
           for (let i = t.from[q]; i < t.from[q + 1]; i += 3) { const A = J[i] * 3, B = J[i + 1] * 3, C = J[i + 2] * 3; if (past(p[A], p[B], p[C], ox) || past(p[A + 1], p[B + 1], p[C + 1], y) || past(p[A + 2], p[B + 2], p[C + 2], oz)) continue; I.push(A, B, C); } } if (I.length) all.push({ p, s, t, I });
       }

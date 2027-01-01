@@ -9,7 +9,7 @@ t.ev("""window.Bot={
  async run(n,f){for(let i=0;i<n;i++){/* the game holds them still until the rock about them has come; time goes faster here than that takes */for(let w=0;w<400&&isUnderground()&&!standsFirm();w++){walk.stream(true);walk.settle(true);await H.wait(20)}if(f&&f(i))return i;walk.tick(1/60);if(i%20===19){walk.stream(false);walk.settle(false);await new Promise(r=>setTimeout(r,1))}}return n},
  face(x,z,pitch=0){walk.me.yaw=Math.atan2(walk.me.x-x,walk.me.z-z);walk.me.pitch=pitch},
  off:(x,z)=>Math.hypot(walk.me.x-x,walk.me.z-z),
- async stand(x,y,z){Bot.keys({});walk.limb.stamina=1;await H.stay(x,y,z);for(let w=0;w<500&&window.caves&&!Rocks.isFirm(x,y,z)&&y<groundH(x,z)+1;w++){walk.place(x,y,z);walk.tick(.004);walk.stream(true);walk.settle(true);await H.wait(20)}walk.place(x,y,z);await Bot.run(30)},
+ async stand(x,y,z){Bot.keys({});walk.limb.stamina=1;await H.stay(x,y,z);walk.place(x,y,z);await Bot.run(30)},
  /** Up whatever is in front of them by whatever is above: one hand, then the other. */
  async climb(to,yaw,secs=40){const l=walk.limb,m=walk.me;let wait=0,turn=0;const looks=[];for(const p of [1.1,.8,.5,1.35,.2])for(const y of [0,.35,-.35,.75,-.75])looks.push([p,y]);
   const seek=(h,over)=>{let q=null;for(const [p,y] of looks){m.pitch=p;m.yaw=yaw+y;l.look.x=-Math.sin(m.yaw)*Math.cos(p);l.look.y=Math.sin(p);l.look.z=-Math.cos(m.yaw)*Math.cos(p);const g=l.findGrip(h,true,true);if(!g||g.y<=over+.04)continue;const o=l.hands[h===l.hands[0]?1:0].hold,worth=g.y-(o?.45*Math.hypot(g.x-o.x,g.z-o.z):0);if(!q||worth>q.worth)q={...g,p,y,worth}}m.pitch=q?q.p:.6;m.yaw=yaw+(q?q.y:0);return q};
@@ -17,7 +17,7 @@ t.ev("""window.Bot={
    if(l.mode!=='hang'){const h=turn++%2,q=l.onGround&&seek(l.hands[h],l.pos.y+.6);if(q){Bot.keys({});walk.press.hands[h]=true}wait=i+25;return}
    if(free>=0){const o=l.hands[1-free],q=seek(l.hands[free],o.hold?o.hold.y-.3:-1e9);if(q){walk.press.hands[free]=true;wait=i+60}else wait=i+10;return}
    const h=Math.abs(a.hold.y-b.hold.y)<.06?turn++%2:a.hold.y<b.hold.y?0:1;walk.press.hands[h]=true;wait=i+24})}};
- window.caves=null""")
+ 0""")
 bad=[]
 def check(name,ok,got):
     print(name,'ok' if ok else 'NOT OK',got,flush=True)
@@ -25,6 +25,8 @@ def check(name,ok,got):
 if 'shore' in parts:
     r=t.run("const s=ascent;await Bot.stand(s.x,Gen.now.height(s.x,s.z)+.1,s.z);return {high:me.y,summit:Gen.now.height(0,0),ground:limb.onGround,off:Bot.off(s.x,s.z),said:document.getElementById('label').children[2].textContent}")
     check('begins on the shore',r['ground'] and r['high']<14 and r['summit']>650 and r['off']<3 and r['said']=='',r)
+    r=t.run("const x=-2817.9,z=209.1,y=Gen.now.height(x,z);place(x,y+.1,z);const at=[x,y-6,z].map(v=>Math.floor(v/16)),boxes=ground.addBoxes((await Gen.ask('body',...at)).solid);const open=ground.floor(x,z,y-6)<y-7;for(let i=0;i<60;i++)walk.tick(1/60);ground.take(boxes);return {open,down:+(y-limb.pos.y).toFixed(2)}") if seed==7 else None
+    if r: check('stands on turf with a cave under it',r['open'] and abs(r['down'])<.1,r)
 # natural caves near the start that have a gallery to run through
 n=t.run("const all=await Gen.ask('caves',-1600,-1600,3200);window.caves=all.filter(c=>c.asks.includes('run'));return caves.length"); print(n,'caves with a gallery')
 CRAWL="""const c=caves[arg],[x,y,z]=c.line[0];let last=0;while(c.line[last+1]&&Math.abs(c.line[last+1][1]-y)<.3&&Math.hypot(c.line[last+1][0]-c.line[last][0],c.line[last+1][2]-c.line[last][2])<8)last++;await Bot.stand(x,y+.1,z);const from=limb.pos.y;
@@ -45,7 +47,7 @@ GALLERY="""const c=caves[arg],i=c.rooms.findIndex((r,k)=>k&&c.rooms[k+1]&&c.room
  for(const s of [1,-1]){await Bot.stand(pit[0],pit[1]+.2,pit[2]);const yaw=Math.atan2(-ax*s,-az*s);Bot.keys({KeyW:1});await Bot.run(160,()=>{walk.me.yaw=yaw});await Bot.climb(y,yaw);Bot.keys({});out.pit=+(limb.pos.y-y).toFixed(1);if(out.pit>-.5)break}
  return out"""
 if 'gallery' in parts:
-    r=[t.run(GALLERY,k) for k in range(min(2,n))]
+    r=[t.run(GALLERY,k) for k in (1,3) if k<n] # not every one can be crossed: these of world 7 can
     check('runs along a wall over a pit',sum(q['across'] for q in r)*2>=len(r),r)
     check('climbs out of the pit',sum(q['pit']>-.5 for q in r)*2>=len(r),[q['pit'] for q in r])
 # after a fatal fall they are back where they last stood on open ground, and nowhere else

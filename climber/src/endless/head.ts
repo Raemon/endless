@@ -1,8 +1,7 @@
 import type { Point, RigWorld } from "../climber/pa";
 import type { Ground } from "./ground";
 
-/** Stones as they are drawn stand out of the boxes that stop a body. This much about the eye is kept clear of them, in metres:
- * twice as far as the nearest that is drawn. */
+/** This much about the eye is kept clear of rock as it is drawn, in metres: twice as far off as the corners of the page's near plane. */
 export const HEAD = 0.2;
 /** A head is moved no further than this at once, so that it never comes out on the far side of a stone. */
 const STRIDE = HEAD * 0.75;
@@ -21,14 +20,12 @@ export function keepOut({ skin, floor }: Ground, spot: Point, from: Point = spot
   }
 }
 
-/** The world as it looks: what stops a line of sight is also rock as it is drawn. */
-export const asSeen = (ground: Ground): RigWorld =>
-  Object.create(ground, {
-    raycast: {
-      value: (...[x, y, z, dx, dy, dz, info]: Parameters<RigWorld["raycast"]>) => {
-        const met = ground.raycast(x, y, z, dx, dy, dz, info);
-        const open = ground.skin.along(x, y, z, dx, dy, dz);
-        return open < 1 ? Math.min(met, open) : met;
-      },
-    },
-  });
+/** What stops a line of sight: what stops a body, and rock as it is drawn. */
+export const sightIn = (ground: Ground): Pick<RigWorld, "raycast"> => ({
+  raycast(...way) {
+    const [x, y, z, dx, dy, dz] = way;
+    const open = ground.skin.along(x, y, z, dx, dy, dz);
+    const met = ground.raycast(...way);
+    return open < 1 ? Math.min(met, open) : met;
+  },
+});

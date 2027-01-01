@@ -4,9 +4,9 @@ import { PA, isOnFoot, type RigEvent, type RigHold, type RigInput } from "../cli
 import { Viewpoint } from "../climber/viewpoint";
 import { HillClimber } from "./climber";
 import { GentleFeel } from "./feel";
-import { asSeen, keepOut } from "./head";
+import { keepOut, sightIn } from "./head";
 import { AskewHands } from "./hands";
-import { Ground, isCrimp, type Floor } from "./ground";
+import { facing, Ground, isCrimp, type Floor } from "./ground";
 
 /** What the player asks for this frame: which way they push, what they hold down, and what they have just pressed. */
 type Intent = {
@@ -48,7 +48,9 @@ class Walk {
   constructor(floor: Floor, private readonly waterAt: (x: number, z: number) => number) {
     this.ground = new Ground(floor);
     this.climber = new HillClimber(this.ground);
-    this.view = new Viewpoint(asSeen(this.ground), { yaw: 0, pitch: 0 }, (spot, from) => keepOut(this.ground, spot, from));
+    this.view = new Viewpoint(sightIn(this.ground), { yaw: 0, pitch: 0 }, (spot, from) =>
+      keepOut(this.ground, spot, from && { ...from, y: from.y - this.climber.stoop }),
+    );
     this.ownTheLens();
   }
 
@@ -98,7 +100,6 @@ class Walk {
     const level = this.waterAt(pos.x, pos.z);
     this.ground.water = level > -900 ? { y: level } : null;
     if (!isStill) {
-      climber.followWorld();
       this.owed = Math.min(this.owed + seconds, LONGEST_FRAME);
       this.ask(intent);
       for (; this.owed >= TICK; this.owed -= TICK) this.tick();
@@ -138,6 +139,7 @@ class Walk {
     input.yaw = view.yaw;
     input.pitch = view.pitch;
     view.beforeTick(climber);
+    climber.followWorld(TICK);
     climber.tick(TICK, input);
     view.afterTick(climber, TICK);
     for (const event of climber.events) view.hear(event);
@@ -157,4 +159,4 @@ class Walk {
   }
 }
 
-Object.assign(globalThis, { Climb: { Walk, TUNE: PA.TUNE, isOnFoot, isCrimp } });
+Object.assign(globalThis, { Climb: { Walk, TUNE: PA.TUNE, isOnFoot, isCrimp, facing } });

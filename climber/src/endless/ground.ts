@@ -1,4 +1,5 @@
 import { Faces, type RunFace } from "./faces";
+import { SLACK } from "../climber/blockClimber";
 import { PA, type Point, type RigBox, type RigHold, type RigLedge } from "../climber/pa";
 
 /** How high the open ground is under (x, z), for a body whose feet are at y. */
@@ -12,24 +13,51 @@ type Hash = { grid: Cells; _insert(b: RigBox): void; _unindex(b: RigBox): void }
 const HOW = { HANDS_AND_FEET: 2, SMOOTH: 3, ROCK: 4, CRIMP: 5, FACE: 6, PIERCED: 7 };
 /** How far a stone's face is turned from the side its edge is held from, in radians: crags.rs counts it in twentieths, 32 for none. */
 const slantOf = (how: number) => (how < 128 ? 0 : (Math.floor(how / 128) - 32) / 20);
-export const slantOn = ({ L }: RigHold): number => (L as RigLedge & { box: Kept }).box.slant;
+const slantOn = (edge: RigLedge): number => (edge.box as Kept).slant;
+/** Which way the stone of an edge really faces. */
+export function facing(edge: RigLedge): { nx: number; nz: number } {
+  const [cos, sin] = [Math.cos(slantOn(edge)), Math.sin(slantOn(edge))];
+  return { nx: edge.nx * cos - edge.nz * sin, nz: edge.nx * sin + edge.nz * cos };
+}
+/** How far off the line `e` of its box the edge of a stone that lies askew is at a spot along it, toward +x or +z: nothing at the middle, and as much one way at one end as the other way at the other. */
+export function leanOf(edge: RigLedge, at: number): number {
+  const { box, alongZ } = edge;
+  const middle = (alongZ ? box.z0 + box.z1 : box.x0 + box.x1) / 2;
+  return (at - middle) * Math.tan(slantOn(edge)) * (alongZ ? -1 : 1);
+}
 /** Whether there is room for no more than fingertips on what a hand holds. */
-export const isCrimp = ({ L }: RigHold): boolean => !!(L as RigLedge & { box: Kept }).box.crimp;
+export const isCrimp = ({ L }: RigHold): boolean => !!(L.box as Kept).crimp;
 /** Whether the box a hand holds has been taken out of the world. */
-export const isGone = ({ L }: RigHold): boolean => !!(L as RigLedge & { box: Kept }).box.isGone;
+export const isGone = ({ L }: RigHold): boolean => !!(L.box as Kept).isGone;
 /** Where boxes came or went, and which state of the world that made. */
 type Change = { state: number; x0: number; z0: number; x1: number; z1: number };
 
-/** A square of the map, `PIERCE` metres wide, where the hill is not solid all the way down. */
+/** A square of the map, `PIERCE` metres wide, through one cube of rock: from y0 to y1 boxes say what is solid, not the hill. */
 type Pierced = RigBox & { square: string };
 const PIERCE = 0.5;
 const squareAt = (x: number, z: number) => `${Math.floor(x / PIERCE + 0.25)},${Math.floor(z / PIERCE + 0.25)}`;
-/** Lower than anything: what the ground is where only boxes say what is solid. */
-const BOTTOMLESS = -950;
 
-/** Rock as it is drawn, which the page knows: `clear` moves a spot until none of it is within `r`, and `along` is how much of a way is open. */
-export type Skin = { clear(spot: Point, r: number): void; along(x: number, y: number, z: number, dx: number, dy: number, dz: number): number };
-const BARE: Skin = { clear() {}, along: () => 1 };
+/** The top of what is left of the hill at y, or failing that under it, where boxes tell of some of it: `told`, highest first. */
+function topOfHill(told: readonly Pierced[], hill: number, y: number): number {
+  let top = hill;
+  for (const { y0, y1 } of told) {
+    if (y1 < top && Math.min(y, hill) >= y1) return top;
+    top = Math.min(top, y0);
+  }
+  return top;
+}
+
+/** Rock as it is drawn, which only the page knows. */
+export type Skin = {
+  /** Moves a spot until none of it is within `r`, or for so many rounds. Gives whether it came clear. */
+  clear(spot: Point, r: number): boolean;
+  /** How much of a way is open, from 0 to 1. */
+  along(x: number, y: number, z: number, dx: number, dy: number, dz: number): number;
+};
+const BARE: Skin = { clear: () => true, along: () => 1 };
+/** A hold is looked for just off the rock it is on, and a little may still be in the way, in metres: fingers go over an edge, and holds are not quite where they are drawn. */
+const OFF_ROCK = 0.03;
+const HIDES = 0.08;
 
 type FaceBox = RigBox & { face: RunFace };
 /** While they run along a face, rock that stands out of it by less than this is no bar. */
@@ -63,25 +91,46 @@ export class Ground extends PA.World {
   readonly faces = new Faces();
   skin = BARE;
 
-  /** How many cubes of rock say of each square that it is pierced. */
-  private readonly pierced = new Map<string, number>();
+  /** Whether drawn rock hides a hold from where they look. */
+  isHidden({ x, y, z }: Point, hold: RigHold): boolean {
+    const [dx, dy, dz] = [hold.x + hold.nx * OFF_ROCK - x, hold.y + OFF_ROCK - y, hold.z + hold.nz * OFF_ROCK - z];
+    return (1 - this.skin.along(x, y, z, dx, dy, dz)) * Math.hypot(dx, dy, dz) > HIDES;
+  }
+
+  /** Of each square, where boxes tell of it. */
+  private readonly pierced = new Map<string, Pierced[]>();
 
   constructor(private readonly hills: Floor) {
     super();
     this.killY = -900;
   }
 
-  readonly floor: Floor = (x, z, y) => (this.pierced.size && this.pierced.has(squareAt(x, z)) ? BOTTOMLESS : this.hills(x, z, y));
+  readonly floor: Floor = (x, z, y) => {
+    const hill = this.hills(x, z, y);
+    const told = this.pierced.size ? this.pierced.get(squareAt(x, z)) : undefined;
+    return told ? topOfHill(told, hill, y) : hill;
+  };
 
-  private pierce(square: string, by: 1 | -1) {
-    const count = (this.pierced.get(square) ?? 0) + by;
-    if (count > 0) this.pierced.set(square, count);
-    else this.pierced.delete(square);
+  /** How high the open hillside is, for a body at y; nothing where boxes say what is there, or if it is overhead. */
+  hillside(x: number, z: number, y: number): number | null {
+    const hill = this.hills(x, z, y);
+    return this.floor(x, z, y) === hill ? hill : null;
+  }
+
+  private pierce(box: Pierced) {
+    const told = this.pierced.get(box.square) ?? [];
+    this.pierced.set(box.square, [...told, box].sort((a, b) => b.y1 - a.y1));
+  }
+
+  private mend(box: Pierced) {
+    const told = this.pierced.get(box.square)!.filter((other) => other !== box);
+    if (told.length) this.pierced.set(box.square, told);
+    else this.pierced.delete(box.square);
   }
 
   /** Adds boxes given as [x0, y0, z0, x1, y1, z1, how solid] (1 all through, 2 to hands and feet, 3 with no holds,
    * 4 the body of rock: no holds either, and never in the way of a hand's room on what is set into it;
-   * 5 a top with room for fingertips only; or 6, which is no box but a face to run along, from (x0, z0) to (x1, z1), open to the right; or 7, a square where the ground is not the hill's but only what other boxes say;
+   * 5 a top with room for fingertips only; or 6, which is no box but a face to run along, from (x0, z0) to (x1, z1), open to the right; or 7, a square where from y0 to y1 the ground is not the hill's but only what other boxes say;
    * plus 8 for each side that has a top edge to hold, 8 +x, 16 -x, 32 +z, 64 -z, or nothing if any may; and
    * over that, times 128, how far the stone's face is turned from that side, as `slantOf` reads it). */
   addBoxes(all: Float64Array): RigBox[] {
@@ -95,9 +144,9 @@ export class Ground extends PA.World {
       }
       if (how === HOW.PIERCED) {
         const [x0, y0, z0, x1, y1, z1] = all.subarray(i, i + 6);
-        const square = squareAt((x0 + x1) / 2, (z0 + z1) / 2);
-        this.pierce(square, 1);
-        boxes.push({ ...HILL, x0, y0, z0, x1, y1, z1, kind: ROCK, square } as Pierced);
+        const square = { ...HILL, x0, y0, z0, x1, y1, z1, kind: ROCK, square: squareAt((x0 + x1) / 2, (z0 + z1) / 2) } as Pierced;
+        this.pierce(square);
+        boxes.push(square);
         continue;
       }
       const box = {
@@ -110,6 +159,17 @@ export class Ground extends PA.World {
     }
     this.changed(boxes);
     return boxes;
+  }
+
+  /** What a body only grazes does not stop it, and what it is a hair inside still does: put down against a wall, it can
+   * walk along it and not into it. */
+  override clip(...[x0, y0, z0, x1, y1, z1, axis, by, hit]: Parameters<InstanceType<typeof PA.World>["clip"]>): number {
+    const slimmer = (far: number) => super.clip(x0 + SLACK, y0, z0 + SLACK, x1 - SLACK, y1, z1 - SLACK, axis, far, hit);
+    if (axis === 1 || by === 0) return slimmer(by);
+    const slack = Math.sign(by) * SLACK;
+    const far = slimmer(by + slack);
+    if (far === by + slack) return by;
+    return by > 0 ? Math.max(0, far - slack) : Math.min(0, far - slack);
   }
 
   /** Does something as if the rock about a spot stood out no further than a face they run along; or, with no face, as if there were none. */
@@ -140,7 +200,7 @@ export class Ground extends PA.World {
     // The rig leaves an emptied cell in its map, and someone who walks for an hour empties a great many.
     for (const box of boxes) {
       if ("square" in box) {
-        this.pierce((box as Pierced).square, -1);
+        this.mend(box as Pierced);
         continue;
       }
       if ("face" in box) {
@@ -183,8 +243,6 @@ export class Ground extends PA.World {
     );
   }
 
-  /** While a hand looks for a hold: the body of the rock stands out in front of holds that are in plain sight. */
-  isAiming = false;
   private isFeeling = false;
   /** Whether room for a hand was felt for as the box was made: then other edges felt for beside it are no bar to it either. */
   private isFelt = false;
@@ -207,23 +265,29 @@ export class Ground extends PA.World {
     return met ?? (this.floor((x0 + x1) / 2, (z0 + z1) / 2, y1) > y0 + 0.02 ? HILL : null);
   }
 
-  override raycast(...[x, y, z, dx, dy, dz, info]: Parameters<InstanceType<typeof PA.World>["raycast"]>): number {
+  override raycast(...ray: Parameters<InstanceType<typeof PA.World>["raycast"]>): number {
+    return this.cast(0, ...ray);
+  }
+
+  /** How far along this way rock is seen, no further than `most`; for ever if none is. The body of the rock may stand out in front of holds that are in plain sight. */
+  seenAsFarAs({ x, y, z }: Point, way: Point, most: number): number {
+    const met = this.cast(ROUGHLY, x, y, z, way.x * most, way.y * most, way.z * most);
+    return met <= 1 ? met * most : Infinity;
+  }
+
+  /** As `raycast`, into the body of the rock by so much. */
+  private cast(into: number, ...[x, y, z, dx, dy, dz, info]: Parameters<InstanceType<typeof PA.World>["raycast"]>): number {
     const hit: NonNullable<typeof info> = info ?? {};
     let met = super.raycast(x, y, z, dx, dy, dz, hit);
-    if (this.isAiming && met <= 1 && hit.box?.kind === ROCK) met = Math.min(1, met + ROUGHLY / Math.hypot(dx, dy, dz));
+    if (into && met <= 1 && hit.box?.kind === ROCK) met = Math.min(1, met + into / Math.hypot(dx, dy, dz));
     const steps = Math.min(MOST_RAY_STEPS, Math.ceil(Math.hypot(dx, dy, dz) / RAY_STEP));
     const last = Math.min(1, met);
-    const under = (t: number) => y + dy * t - this.floor(x + dx * t, z + dz * t, y + dy * t);
-    let before = under(0);
-    if (before < 0) return met;
+    const isInHill = (t: number) => y + dy * t < this.floor(x + dx * t, z + dz * t, y + dy * t);
+    if (isInHill(0)) return met;
     for (let i = 1; i <= steps; i++) {
-      const t = (last * i) / steps;
-      const now = under(t);
-      if (now < 0) {
-        if (info) info.box = HILL;
-        return t - ((last / steps) * -now) / (before - now);
-      }
-      before = now;
+      if (!isInHill((last * i) / steps)) continue;
+      if (info) info.box = HILL;
+      return whereFirst(isInHill, (last * (i - 1)) / steps, (last * i) / steps);
     }
     return met;
   }
@@ -247,6 +311,16 @@ export class Ground extends PA.World {
     const [x, z] = alongZ ? [e, mid] : [mid, e];
     return this.floor(x + nx * 0.15, z + nz * 0.15, y) < y - BURIED;
   }
+}
+
+/** Between where something is not so and where it is, how far along it comes to be: to a few millimetres, for a step of a ray. */
+function whereFirst(isSo: (t: number) => boolean, not: number, so: number): number {
+  for (let halving = 0; halving < 8; halving++) {
+    const mid = (not + so) / 2;
+    if (isSo(mid)) so = mid;
+    else not = mid;
+  }
+  return so;
 }
 
 /** Leaves only those that will do, in the same list. */

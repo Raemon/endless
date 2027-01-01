@@ -1,9 +1,10 @@
-import { lerp } from "@/lib/math";
+import { approach, clamp, distance, lerp } from "@/lib/math";
 import { BlockClimber } from "../climber/blockClimber";
-import { isOnFoot, PA, type Point, type RigHand, type RigHold, type RigInput, type StandSpot } from "../climber/pa";
-import { isCrimp, isGone, type Ground } from "./ground";
+import { aimedHold, sightOn } from "./aim";
+import { isOnFoot, otherHand, PA, type Point, type RigHand, type RigHold, type RigInput, type RigLedge, type StandSpot, type WrittenHold } from "../climber/pa";
+import { isCrimp, isGone, leanOf, type Ground } from "./ground";
 import { HEAD } from "./head";
-import { canLeanTo, leanTo } from "./lean";
+import { leanTo } from "./lean";
 import { stayOnRock, wallAhead } from "./wallrun";
 
 const T = PA.TUNE;
@@ -23,20 +24,12 @@ const LEAP_COST = 0.5;
 /** Stairs and shelves of rock are taken at a run too, and the eye goes up them as one slope. */
 T.camStepW = 7;
 
-/** The climbing game's holds are rails and rows of pockets. Stones here lie anyhow: the next hold is often a little past
- * the other hand, and seldom right where one looks. */
+/** The climbing game's holds are rails and rows of pockets. Stones here lie anyhow: a hand that shuffles along unasked may go
+ * a little past the other. One that is sent goes further (`aim.ts`). */
 T.noCross = 0.25;
-/** (So a second click is never needed to put one hand past the other, and what is marked is what a click takes.) */
-T.crossAim = Infinity;
-/** For the very hold looked at, a hand goes further past the other. Any more than this wrings one of them off. */
-const CROSSES = 0.45;
-const LOOKED_AT = 0.15;
-const SNAP = T.snap;
-const SNAP_WIDE = { onWall: 4, onFoot: 1.1 }; // on a wall, with the face right up against it, that is whatever is before the eye
-/** How many holds are tried for one the body has room to lean to, and how far about one that it has not are passed over with it. */
-const LOOKS_AT_HOLDS = 5;
-const BESIDE_IT = 0.12;
-type HowToFind = [quiet?: boolean, preview?: boolean, nearest?: boolean, ask?: boolean];
+/** A hold this near to where one was is that one, in metres. */
+const SAME_HOLD = 0.005;
+type HowToFind = [quiet?: boolean, preview?: boolean, nearest?: boolean];
 
 /** Pulling for so many seconds and no higher for it, they are as high as they will get. It is longer than a heave takes to gather. */
 const STAYS_RISEN = 0.5;
@@ -45,6 +38,13 @@ const STANDOFF = T.standoff;
 const MOST_OUTWARD = 0.35;
 const GOES_OUT = 0.5;
 const COMES_IN = 0.15;
+/** Rock against the head moves the body off it no faster than this, in metres a second; what is left the view makes up for. */
+const PUSHED_A_SECOND = 1.5;
+const CLEAR_ENOUGH = 1e-4;
+/** How far the head stoops under a roof, tried in such steps, and how fast. */
+const MOST_STOOP = 0.3;
+const STOOP_STEP = 0.05;
+const STOOPS_A_SECOND = 1;
 /** Slower than this a body is held, not pulled up. */
 const RISING = 0.05;
 
@@ -71,6 +71,8 @@ const LOOSE = 0.86;
 const SHEER = 2.4;
 const SLIDE_PULL = 11;
 const SLIDE_DRAG = 1.5;
+/** How far to either side of them the slope is felt, in metres. */
+const FELT_SLOPE = 0.45;
 /** Running down anything steeper than this, faster than this, for this long, ends in a tumble. */
 const HEADLONG_SLOPE = 0.5;
 const HEADLONG_SPEED = 5;
@@ -87,6 +89,14 @@ const AFLOAT = 1.35;
 const EASE = 2.5;
 const EASE_PER_METRE = 15;
 
+/** Of two rises, one behind and one ahead, what both have in common: a hill goes on as it came, and a beast's back is on
+ * one side only. Where there is no hill on one side, as at the brink of a pit, the other will do. */
+function gentler(behind: number | null, ahead: number | null): number {
+  if (behind === null || ahead === null) return behind ?? ahead ?? 0;
+  if (behind * ahead <= 0) return 0;
+  return Math.abs(behind) < Math.abs(ahead) ? behind : ahead;
+}
+
 type Move = { hx: boolean; hz: boolean; hy: number };
 type Inner = {
   moveCollide(dx: number, dy: number, dz: number, allowStep: boolean, res: Move): void;
@@ -97,54 +107,55 @@ type Inner = {
 /** The climber on open hills: feet follow the ground's own slope, and steep ground is hard to climb and harder to come
  * down. What they climb by hand is the boxes, as anywhere. */
 export class HillClimber extends BlockClimber {
-  /** What is looked at, or failing that the nearest to it a hand can get to. */
-  override findGrip(hand: RigHand, ...how: HowToFind): RigHold | null {
-    this.hills.isAiming = true;
-    const found = this.mode === "hang" ? (this.findLookedAt(hand, how) ?? this.findLeaning(hand, how)) : this.findOnFoot(hand, how);
-    this.hills.isAiming = false;
-    return found;
+  /** The rig's own search leaves a hand at the middle of a short edge, and to one side of where they look on a long one. Here
+   * it goes to the very spot, except to let oneself down over a lip. What is found is what is marked, so there is nothing more
+   * to find for the rig when it asks again for whatever is nearest. */
+  override findGrip(hand: RigHand, ...[, , isNearest]: HowToFind): RigHold | null {
+    if (this.exhausted || isNearest) return null;
+    if (this.crouched && isOnFoot(this)) return this.findLip(hand);
+    return aimedHold(this, hand) ?? this.besideOnLip(hand);
   }
 
-  private findOnFoot(hand: RigHand, how: HowToFind): RigHold | null {
-    const found = super.findGrip(hand, ...how);
-    return found || !isOnFoot(this) ? found : this.findWide(hand, how, SNAP_WIDE.onFoot);
+  private findLip(hand: RigHand): RigHold | null {
+    const lip = this.findLowering(hand);
+    return lip && { ...lip, isLip: true };
   }
 
-  private findWide(hand: RigHand, how: HowToFind, snap: number): RigHold | null {
-    T.snap = snap;
-    const found = super.findGrip(hand, ...how);
-    T.snap = SNAP;
-    return found;
+  /** Let down over a lip, they look away from the rock. The second hand goes beside the first. */
+  private besideOnLip(hand: RigHand): RigHold | null {
+    const { hold } = otherHand(this, hand);
+    const looksAway = this.fh.x * this.hn.x + this.fh.z * this.hn.z > 0.2;
+    return hold?.isLip && this.mode === "hang" && looksAway ? aimedHold(this, hand, sightOn(this.eye, hold)) : null;
   }
 
-  /** The very hold looked at, if it can be had at all. */
-  private findLookedAt(hand: RigHand, [quiet, preview, nearest]: HowToFind): RigHold | null {
-    if (nearest) return null;
-    const { noCross } = T;
-    T.noCross = CROSSES;
-    const found = this.findWide(hand, [quiet, preview], LOOKED_AT);
-    T.noCross = noCross;
-    return found && canLeanTo(this, hand, found) ? found : null;
+  /** Stones lie askew in boxes that do not: a spot along one is on the line of its own edge. */
+  override edgeX(edge: RigLedge, at: number): number {
+    return edge.alongZ ? edge.e + leanOf(edge, at) : at;
+  }
+
+  override edgeZ(edge: RigLedge, at: number): number {
+    return edge.alongZ ? at : edge.e + leanOf(edge, at);
+  }
+
+  /** What a hand held when it was written down, found again on its edge. */
+  override holdAt(was: WrittenHold): RigHold | null {
+    const { x, y, z, nx, nz, isLip } = was;
+    for (const edge of this.hills.ledgesNear(x, z, 0.3, [], y - SAME_HOLD, y + SAME_HOLD)) {
+      const hold = this.makeHold(edge, clamp(edge.alongZ ? z : x, edge.lo, edge.hi));
+      if (edge.nx === nx && edge.nz === nz && distance(hold, was) < SAME_HOLD) return { ...hold, isLip };
+    }
+    return null;
+  }
+
+  override snapshot() {
+    const written = super.snapshot();
+    written.hands.forEach(({ hold }, index) => hold && this.hands[index].hold?.isLip && Object.assign(hold, { isLip: true }));
+    return written;
   }
 
   /** The body is moved to see that there is room for it (`canLeanTo`), and is not turned to face the hold. */
   override roomBelow(...at: Parameters<InstanceType<typeof PA.Player>["roomBelow"]>): boolean {
     return this.mode === "hang" || super.roomBelow(...at);
-  }
-
-  /** On a wall, the best of what the body can lean to, rock allowing, without the other hand coming off. */
-  private findLeaning(hand: RigHand, how: HowToFind): RigHold | null {
-    const { ignore } = this;
-    const before = ignore.length;
-    let found: RigHold | null = null;
-    for (let look = 0; look < LOOKS_AT_HOLDS; look++) {
-      found = super.findGrip(hand, ...how) ?? this.findWide(hand, how, SNAP_WIDE.onWall);
-      if (!found || canLeanTo(this, hand, found)) break;
-      ignore.push({ x: found.x, y: found.y, z: found.z, r: BESIDE_IT, until: this.time });
-      found = null;
-    }
-    ignore.length = before;
-    return found;
   }
 
   override feasibleWith(hand: RigHand, x: number, y: number, z: number, nx: number, nz: number, other: RigHand) {
@@ -271,10 +282,14 @@ export class HillClimber extends BlockClimber {
   /** The hills' slope where they stand, uphill along (x, z); nothing if they are up on something. */
   slope(): { x: number; z: number } {
     const { x, y, z } = this.pos;
-    const { floor } = this.hills;
-    if (y > floor(x, z, y) + 0.06) return { x: 0, z: 0 };
-    const e = 0.45;
-    return { x: (floor(x + e, z, y) - floor(x - e, z, y)) / (2 * e), z: (floor(x, z + e, y) - floor(x, z - e, y)) / (2 * e) };
+    const here = this.hills.hillside(x, z, y);
+    if (here === null || y > here + 0.06) return { x: 0, z: 0 };
+    const rise = (dx: number, dz: number, run: number) => {
+      const there = this.hills.hillside(x + dx, z + dz, y);
+      return there === null ? null : (there - here) / run;
+    };
+    const along = (dx: number, dz: number) => gentler(rise(-dx, -dz, -FELT_SLOPE), rise(dx, dz, FELT_SLOPE));
+    return { x: along(FELT_SLOPE, 0), z: along(0, FELT_SLOPE) };
   }
 
   override tick(seconds: number, input: RigInput) {
@@ -282,9 +297,7 @@ export class HillClimber extends BlockClimber {
     const wasOnFoot = isOnFoot(this);
     this.lifted = 0;
     this.holdBackLeap(input);
-    T.standoff = STANDOFF + this.outward;
     super.tick(seconds, input);
-    T.standoff = STANDOFF;
     this.raiseHands(input);
     if (isOnFoot(this) || this.mode === "swim") this.hasLeapt = false;
     const rising = isOnFoot(this) ? this.lifted / seconds : 0;
@@ -292,32 +305,82 @@ export class HillClimber extends BlockClimber {
     this.rising = rising;
     PA.spring(ease, 0, EASE + EASE_PER_METRE * Math.abs(ease.x), 1, seconds);
     this.camStep += ease.x;
-    this.holdHeadOff(seconds);
+    this.keepHeadClear(seconds);
+  }
+
+  /** Only the body is moved further off the wall: what a hand can have is reckoned as ever, for it is marked by that too. */
+  override tickHang(seconds: number, input: RigInput) {
+    T.standoff = STANDOFF + this.outward;
+    super.tickHang(seconds, input);
+    T.standoff = STANDOFF;
   }
 
   /** How much further off the wall they hang than they would, to get up past a stone over their head. */
   private outward = 0;
 
-  /** The body keeps far enough from rock for the head to be clear of it. */
-  private holdHeadOff(seconds: number) {
-    this.outward = Math.max(0, this.outward - COMES_IN * seconds);
-    if (this.mode === "dead" || this.mode === "mantle") return;
-    const { eye, vel } = this;
+  /** How much lower than they would they hold their head, under a low roof. */
+  stoop = 0;
+
+  /** The head stoops under rock if that will do; or else the body keeps far enough off for it to be clear. */
+  private keepHeadClear(seconds: number) {
+    const way = this.canBePushed() ? this.wayOffRock() : null;
+    const low = isOnFoot(this) && (way || this.isHeadUnderRock()) ? this.roomToStoop() : null;
+    this.stoop = approach(this.stoop, low ?? 0, STOOPS_A_SECOND * seconds);
+    this.camStep -= this.stoop;
+    this.leanOutRound(!!way && way.y < 0, seconds);
+    if (!way || low !== null) return;
+    this.pushOffRock(way, seconds);
+    this.stopMovingAgainst(way);
+  }
+
+  /** Over a lip the body goes its own way, and out of boxes by another. */
+  private canBePushed(): boolean {
+    return this.mode !== "dead" && this.mode !== "mantle" && !this.isMakingRoom;
+  }
+
+  /** From where the head is to where it would be clear; nothing if it is, or if there is no such place. */
+  private wayOffRock(): Point | null {
+    const { eye } = this;
     const head = { ...eye };
-    this.hills.skin.clear(head, HEAD);
-    const [x, up, z] = [head.x - eye.x, head.y - eye.y, head.z - eye.z];
-    const onFoot = isOnFoot(this);
-    if (onFoot && Math.abs(up) > Math.hypot(x, z)) return; // a roof: they stoop under it
-    const y = onFoot ? 0 : up;
-    const far = Math.hypot(x, y, z);
-    if (far < 1e-4) return;
-    if (this.mode === "hang" && this.moveUp && y < 0) this.outward = Math.min(MOST_OUTWARD, this.outward + (GOES_OUT + COMES_IN) * seconds);
-    this.moveCollide(x, y, z, false, this.moved);
+    if (!this.hills.skin.clear(head, HEAD)) return null;
+    const way = { x: head.x - eye.x, y: isOnFoot(this) ? 0 : head.y - eye.y, z: head.z - eye.z };
+    return Math.hypot(way.x, way.y, way.z) < CLEAR_ENOUGH ? null : way;
+  }
+
+  /** So deep in a roof that `clear` no longer feels it. */
+  private isHeadUnderRock(): boolean {
+    const { x, y, z } = this.eye;
+    return this.hills.skin.along(x, y - MOST_STOOP, z, 0, MOST_STOOP + HEAD, 0) < 1;
+  }
+
+  /** How little lower the head need be; nothing if even as low as it goes there is rock at it. */
+  private roomToStoop(): number | null {
+    let low: number | null = null;
+    for (let by = MOST_STOOP; by > 0 && this.isClearBelow(by); by -= STOOP_STEP) low = by;
+    return low;
+  }
+
+  private isClearBelow(by: number): boolean {
+    const { x, y, z } = this.eye;
+    const head = { x, y: y - by, z };
+    return this.hills.skin.clear(head, HEAD) && distance(head, { x, y: y - by, z }) < CLEAR_ENOUGH;
+  }
+
+  private leanOutRound(isUnderStone: boolean, seconds: number) {
+    const isHeldDown = this.mode === "hang" && this.moveUp && isUnderStone;
+    this.outward = clamp(this.outward + (isHeldDown ? GOES_OUT : -COMES_IN) * seconds, 0, MOST_OUTWARD);
+  }
+
+  private pushOffRock({ x, y, z }: Point, seconds: number) {
+    const share = Math.min(1, (PUSHED_A_SECOND * seconds) / Math.hypot(x, y, z));
+    this.moveCollide(x * share, y * share, z * share, false, this.moved);
     this.syncEye();
-    const into = Math.min(0, (vel.x * x + vel.y * y + vel.z * z) / far);
-    vel.x -= (x / far) * into;
-    vel.y -= (y / far) * into;
-    vel.z -= (z / far) * into;
+  }
+
+  private stopMovingAgainst({ x, y, z }: Point) {
+    const { vel } = this;
+    const against = Math.min(0, vel.x * x + vel.y * y + vel.z * z) / (x * x + y * y + z * z);
+    Object.assign(vel, { x: vel.x - x * against, y: vel.y - y * against, z: vel.z - z * against });
   }
 
   override updateArming(input: RigInput) {
@@ -332,6 +395,12 @@ export class HillClimber extends BlockClimber {
     const reaching = this.hands.filter(({ state }) => state === "reach");
     super.updateHands(seconds, input);
     for (const hand of reaching) if (hand.state === "free") hand.gropedAt = this.time;
+    if (this.mode === "hang") this.forgetMisses();
+  }
+
+  /** On a wall a click is for what is looked at then, not for what comes before the eye while the hand still gropes. */
+  private forgetMisses() {
+    for (const hand of this.hands) if (hand.state === "free" && hand.cool <= 0) hand.armed = false;
   }
 
   /** A hand that found nothing gropes, whatever the body does, and then stays up until it or the body is needed. On a wall any free
@@ -361,6 +430,7 @@ export class HillClimber extends BlockClimber {
   override reset(at: Parameters<BlockClimber["reset"]>[0]) {
     super.reset(at);
     for (const hand of this.hands) Object.assign(hand, { raised: false, gropedAt: null });
+    this.outward = this.stoop = 0;
     if (this.ease) this.ease.x = this.ease.v = this.rising = 0;
   }
 
@@ -414,12 +484,15 @@ export class HillClimber extends BlockClimber {
     const { pos } = this;
     let ground = this.hills.floor(pos.x, pos.z, pos.y);
     if (pos.y >= ground) return;
-    const before = Math.max(pos.y, this.hills.floor(x, z, pos.y)); // not from as far under it as a fall has taken them
-    if (ground - before > SHEER * Math.hypot(pos.x - x, pos.z - z) + 0.01) {
+    const groundBefore = this.hills.floor(x, z, pos.y);
+    const from = Math.max(pos.y, groundBefore); // not from as far under it as a fall has taken them
+    const isOffRock = this.hills.hillside(x, z, pos.y) === null; // where boxes say what is solid, on to where the hill does
+    const isStep = allowStep && isOffRock && ground - pos.y <= T.stepH;
+    if (!isStep && ground - from > SHEER * Math.hypot(pos.x - x, pos.z - z) + 0.01) {
       // as at a wall: the hill is not to be got up by leaping into it
       Object.assign(pos, { x, z });
       res.hx = res.hz = true;
-      ground = this.hills.floor(x, z, pos.y);
+      ground = groundBefore;
       if (pos.y >= ground) return;
     }
     this.lifted += ground - pos.y;
