@@ -6,11 +6,11 @@ import { PA, type Point, type RigBox, type RigHold, type RigLedge } from "../cli
 export type Floor = (x: number, z: number, y: number) => number;
 
 /** A box as the rig's hash keeps it; `ledgesAt` says which state of the world its ledges were worked out for. */
-type Kept = RigBox & { st: number; slant: number; crimp?: boolean; isGone?: boolean; sides?: number; ledges?: RigLedge[]; ledgesAt?: number };
+type Kept = RigBox & { st: number; slant: number; crimp?: boolean; rough?: boolean; isGone?: boolean; sides?: number; ledges?: RigLedge[]; ledgesAt?: number };
 type Cells = Pick<Map<number, RigBox[]>, "get">;
 type Hash = { grid: Cells; _insert(b: RigBox): void; _unindex(b: RigBox): void };
 /** What a box is, as the generator numbers them. */
-const HOW = { HANDS_AND_FEET: 2, SMOOTH: 3, ROCK: 4, CRIMP: 5, FACE: 6, PIERCED: 7 };
+const HOW = { ROUGH: 0, HANDS_AND_FEET: 2, SMOOTH: 3, ROCK: 4, CRIMP: 5, FACE: 6, PIERCED: 7 };
 /** How far a stone's face is turned from the side its edge is held from, in radians: crags.rs counts it in twentieths, 32 for none. */
 const slantOf = (how: number) => (how < 128 ? 0 : (Math.floor(how / 128) - 32) / 20);
 const slantOn = (edge: RigLedge): number => (edge.box as Kept).slant;
@@ -69,7 +69,7 @@ const SKIMS = 1.5;
 const HILL = { solid: true, thin: false, noLedge: true, kind: "hill" } as RigBox;
 /** The body of a rock face stands for its shape only roughly; whoever made its holds has felt for room on them. */
 const ROCK = "rock";
-/** How far in front of what is drawn it may stand, or the box of a turned block of masonry, whose edges are told apart from it. */
+/** How far in front of what is drawn that may stand, and the box of a turned block of masonry. */
 const ROUGHLY = 0.3;
 /** A ledge this near the ground has no room for a hand under it. */
 const BURIED = 0.12;
@@ -98,13 +98,13 @@ export class Ground extends PA.World {
     return isBarred(this.masonryAlong(from, way)) || isBarred(this.skin.along(from.x, from.y, from.z, way.x, way.y, way.z));
   }
 
-  /** How much of a way is open, from 0 to 1, of the blocks that are drawn just as their boxes are: those that nobody told edges for. */
+  /** How much of a way is open, from 0 to 1, before a block of masonry that is drawn just as its box is. Turned ones are not asked about, nor the boxes of edges. */
   private masonryAlong({ x, y, z }: Point, way: Point): number {
     const met = super.query(
       Math.min(x, x + way.x), Math.min(y, y + way.y), Math.min(z, z + way.z),
       Math.max(x, x + way.x), Math.max(y, y + way.y), Math.max(z, z + way.z), this.between,
     ) as Kept[];
-    const exact = met.filter((box) => box.kind !== ROCK && !box.sides);
+    const exact = met.filter((box) => !isRough(box) && !box.sides);
     return Math.min(1, ...exact.map((box) => entryInto(box, { x, y, z }, way)));
   }
   private readonly between: RigBox[] = [];
@@ -140,7 +140,7 @@ export class Ground extends PA.World {
     else this.pierced.delete(box.square);
   }
 
-  /** Adds boxes given as [x0, y0, z0, x1, y1, z1, how solid] (1 all through, 2 to hands and feet, 3 with no holds, and with all sides told if edges of its own are,
+  /** Adds boxes given as [x0, y0, z0, x1, y1, z1, how solid] (0 what stands for a turned block, which is only roughly there: its holds are told apart; 1 all through, 2 to hands and feet, 3 with no holds,
    * 4 the body of rock: no holds either, and never in the way of a hand's room on what is set into it;
    * 5 a top with room for fingertips only; or 6, which is no box but a face to run along, from (x0, z0) to (x1, z1), open to the right; or 7, a square where from y0 to y1 the ground is not the hill's but only what other boxes say;
    * plus 8 for each side that has a top edge to hold, 8 +x, 16 -x, 32 +z, 64 -z, or nothing if any may; and
@@ -163,7 +163,7 @@ export class Ground extends PA.World {
       }
       const box = {
         x0: all[i], y0: all[i + 1], z0: all[i + 2], x1: all[i + 3], y1: all[i + 4], z1: all[i + 5],
-        solid: true, thin: how === HOW.HANDS_AND_FEET || how === HOW.CRIMP, crimp: how === HOW.CRIMP, noLedge: how === HOW.SMOOTH || how === HOW.ROCK, kind: how === HOW.ROCK ? ROCK : "wall", st: 0,
+        solid: true, thin: how === HOW.HANDS_AND_FEET || how === HOW.CRIMP, crimp: how === HOW.CRIMP, noLedge: how === HOW.SMOOTH || how === HOW.ROCK || how === HOW.ROUGH, rough: how === HOW.ROUGH, kind: how === HOW.ROCK ? ROCK : "wall", st: 0,
         sides: Math.floor(all[i + 6] / 8) % 16 || undefined, slant: slantOf(all[i + 6]),
       } as Kept;
       (this as unknown as Hash)._insert(box);
@@ -235,7 +235,7 @@ export class Ground extends PA.World {
 
   private changed(boxes: RigBox[]) {
     // Rock comes and goes a few hundred boxes at a time. Its edges were felt out when it was made, and it stands clear of what people build, so nobody's ledges change.
-    if (boxes.every((box) => box.kind === ROCK || (box.thin && (box as Kept).sides))) return;
+    if (boxes.every((box) => box.kind === ROCK || (box as Kept).sides)) return;
     const change = { state: ++this.state, x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
     for (const box of boxes) {
       change.x0 = Math.min(change.x0, box.x0);
@@ -268,7 +268,7 @@ export class Ground extends PA.World {
 
   override query(...room: Parameters<InstanceType<typeof PA.World>["query"]>): RigBox[] {
     const met = super.query(...room);
-    return this.isFeeling ? keep(met, (box) => box.kind !== ROCK && !(this.isFelt && !!(box as Kept).sides)) : met;
+    return this.isFeeling ? keep(met, (box) => box.kind !== ROCK && !(this.isFelt && (!!(box as Kept).sides || (box as Kept).rough))) : met;
   }
 
   override blocked(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): RigBox | null {
@@ -281,13 +281,13 @@ export class Ground extends PA.World {
     return this.cast(0, ...ray);
   }
 
-  /** How far along this way rock is seen, no further than `most`; for ever if none is. The body of the rock may stand out in front of holds that are in plain sight. */
+  /** How far along this way rock is seen, no further than `most`; for ever if none is. What is only roughly there may stand out in front of holds that are in plain sight. */
   seenAsFarAs({ x, y, z }: Point, way: Point, most: number): number {
     const met = this.cast(ROUGHLY, x, y, z, way.x * most, way.y * most, way.z * most);
     return met <= 1 ? met * most : Infinity;
   }
 
-  /** As `raycast`, into the body of the rock by so much. */
+  /** As `raycast`, by so much into what is only roughly there. */
   private cast(into: number, ...[x, y, z, dx, dy, dz, info]: Parameters<InstanceType<typeof PA.World>["raycast"]>): number {
     const hit: NonNullable<typeof info> = info ?? {};
     let met = super.raycast(x, y, z, dx, dy, dz, hit);
@@ -343,7 +343,7 @@ function entryInto({ x0, y0, z0, x1, y1, z1 }: RigBox, from: Point, way: Point):
   return enters >= 0 && enters < leaves ? enters : Infinity;
 }
 
-const isRough = ({ kind, noLedge, sides }: Kept): boolean => kind === ROCK || (noLedge && !!sides);
+const isRough = ({ kind, rough = false }: Kept): boolean => kind === ROCK || rough;
 
 /** Leaves only those that will do, in the same list. */
 function keep(boxes: RigBox[], isKept: (box: RigBox) => boolean): RigBox[] {

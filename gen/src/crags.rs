@@ -452,10 +452,17 @@ pub const OVER: f32 = 13.;
 pub const SINK: [f32; 2] = [16., 0.6];
 /// What an edge for a hand counts the turn of its stone's face in, from the way it is held, in radians.
 pub const SLANT: f32 = 0.05;
+/// And what it counts from: that much is no turn at all.
+pub const STRAIGHT: f32 = 32.;
+/// How far back from an edge its box for hands goes, and how far down.
+pub const DEEP: f32 = 0.16;
+pub const TALL: f32 = 0.09;
 /// What a box is, as the climber counts it: an edge to hold, the body of the rock, an edge with room for fingertips only; and no box, but a face to run along.
-const EDGE_TOP: f32 = 2.;
+pub const EDGE_TOP: f32 = 2.;
 const BODY: f32 = 4.;
 const CRIMP: f32 = 5.;
+/// None of these is made here: the box of a turned block of masonry, which is only roughly where that is.
+pub const ROUGH: f32 = 0.;
 const RUN: f32 = 6.;
 /// Nor this: a column of the map where the ground is not solid all the way down, and is told in boxes.
 const PIERCED: f32 = 7.;
@@ -563,7 +570,7 @@ impl Rock {
             for i in a..a + l { for j in b..b + w { whole[i * HALF + j] = false; } } let at = |k: usize| (k as f32 * 2. - 0.5) * cell; out.extend([at(a), foot, at(b), at(a + l), head, at(b + w), BODY]); } }
         // Edges with room for fingers: of the holds that were set, and wherever a ledge has a lip.
         let mine = |p: &V3| p[0] >= 0. && p[2] >= 0. && p[0] < size && p[2] < size && p[1] >= foot && p[1] < head; let feel = |p: V3| self.feel(set, p); let floor = |p: V3| if self.hollows.is_empty() || self.hollow(p, 0.5) >= 0.5 { self.ground(p[0], p[2]) } else { f32::MIN };
-        let mut put = |i: usize, s: f32, e: f32, y: f32, (lo, hi): (f32, f32), slant: f32, crimp: bool| { let mut a = [0f32; 3]; let mut b = [0f32; 3]; let back = e - s * if crimp { 0.03 } else { 0.16 }; a[i * 2] = e.min(back); b[i * 2] = e.max(back); a[1] = y - 0.09; b[1] = y; a[2 - i * 2] = lo; b[2 - i * 2] = hi; out.extend(a); out.extend(b); out.push(if crimp { CRIMP } else { EDGE_TOP } + 8. * (1 << (i * 2 + (s < 0.) as usize)) as f32 + 128. * (slant / SLANT + 32.).round()); };
+        let mut put = |i: usize, s: f32, e: f32, y: f32, (lo, hi): (f32, f32), slant: f32, crimp: bool| { let mut a = [0f32; 3]; let mut b = [0f32; 3]; let back = e - s * if crimp { 0.03 } else { DEEP }; a[i * 2] = e.min(back); b[i * 2] = e.max(back); a[1] = y - TALL; b[1] = y; a[2 - i * 2] = lo; b[2 - i * 2] = hi; out.extend(a); out.extend(b); out.push(if crimp { CRIMP } else { EDGE_TOP } + 8. * (1 << (i * 2 + (s < 0.) as usize)) as f32 + 128. * (slant / SLANT + STRAIGHT).round()); };
         // what was felt for on small stones is not felt for again in the columns beside it
         let mut felt: std::collections::HashSet<[i32; 3]> = Default::default(); let cube = |p: V3| p.map(|v| (v / 0.25).floor() as i32);
         let over_floor = |(at, lip): (V3, Lip)| (lip.y > floor(at) + 0.3).then_some((at, lip)); let mut put_all = |row: &Row, spots: &[Option<(V3, Lip)>]| for (from, to, l) in row.edges(&feel, spots) { let i = row.hold.across(); put(i, row.hold.n[i], l.e, l.y, (from, to), row.hold.slant(), l.crimp); };
@@ -645,7 +652,7 @@ fn edge_with_room(feel: &dyn Fn(V3) -> f32, p: V3, n: [f32; 2], deep: f32) -> Op
         if !inside(far - deep, low) || inside(far - deep, high) { return None; }
         y = halve(low, high, 5, |m| inside(far - deep, m));
     }
-    let leans_back = deep == TIPS && !inside(far - 0.004, y - 0.01); // a face, not a lip: it is only so far back higher up
+    let leans_back = deep == TIPS && !inside(far - 0.004, y - 0.01); // there is room for tips only because the face slopes away, not because there is an edge
     let blocked = inside(far + 0.05, y - 0.04) || inside(far + 0.08, y + 0.03) || inside(far - deep + 0.005, y + 0.045);
     if blocked || leans_back { None } else { Some((p[i] + s * far, y)) }
 }

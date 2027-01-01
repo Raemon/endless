@@ -15,13 +15,13 @@ struct Walk { n: i32, at: HashMap<(i32, i32), Vec<(f32, bool)>>, solid: Vec<(V, 
 impl Walk {
     fn new(r: f32, blocks: &[f32], waits: &[Vec<f32>], open: bool, climb: bool) -> Walk {
         let n = (r / CELL).ceil() as i32; let w = (2 * n + 1) as usize; let mut cols: Vec<Vec<(f32, f32)>> = vec![vec![]; w * w]; let mut grips: Vec<Vec<f32>> = vec![vec![]; if climb { w * w } else { 0 }]; let mut solid = vec![];
-        let mut put = |lo: V, hi: V, hand: bool| {
+        let mut put = |lo: V, hi: V, hand: bool, grip: bool| {
             let span = |a: f32, b: f32, e: f32| ((((a - e) / CELL).ceil() as i32).max(-n), (((b + e) / CELL).floor() as i32).min(n));
             if !hand { solid.push((lo, hi)); let ((a, b), (c, d)) = (span(lo[0], hi[0], BODY), span(lo[2], hi[2], BODY)); for x in a..=b { for z in c..=d { cols[((x + n) as usize) * w + (z + n) as usize].push((lo[1], hi[1])); } } }
-            if climb { let ((a, b), (c, d)) = (span(lo[0], hi[0], 0.7), span(lo[2], hi[2], 0.7)); for x in a..=b { for z in c..=d { grips[((x + n) as usize) * w + (z + n) as usize].push(hi[1]); } } } };
-        for q in blocks.chunks(12) { let k = q[7] as u32; let (how, ax) = (k % 512 / 128, k % 128 / 32); if how == 0 { continue; } let (mut x, mut y, mut z) = (q[4], q[5], q[6]); let t = q[3].abs(); // as `boxes` in site/shape.js
-            if t > 0.5 && ax == 0 { let (c, s) = (q[3].cos().abs(), q[3].sin().abs()); (x, z) = ((x * c + z * s) * 0.86, (x * s + z * c) * 0.86); } else if ax > 0 && t > 0.3 { y = y.max(x.min(z).min(0.42) * t.sin() * 0.9); } put([q[0] - x, q[1] - y, q[2] - z], [q[0] + x, q[1] + y, q[2] + z], how == 2); }
-        for b in waits { if (b[1] == 1.) == open { put([b[2], b[3], b[4]], [b[5], b[6], b[7]], false); } }
+            if climb && grip { let ((a, b), (c, d)) = (span(lo[0], hi[0], 0.7), span(lo[2], hi[2], 0.7)); for x in a..=b { for z in c..=d { grips[((x + n) as usize) * w + (z + n) as usize].push(hi[1]); } } } };
+        for q in blocks.chunks(12) { let k = q[7] as u32; let (how, ax) = (k % 512 / 128, k % 128 / 32); if how == 0 { continue; } let (mut x, mut y, mut z) = (q[4], q[5], q[6]); let t = q[3].abs(); // as `roughHalf` in site/shape.js; where a turned one can be held is told there, and not counted on here
+            if t > 0.5 && ax == 0 { let (c, s) = (q[3].cos().abs(), q[3].sin().abs()); (x, z) = ((x * c + z * s) * 0.86, (x * s + z * c) * 0.86); } else if ax > 0 && t > 0.3 { y = y.max(x.min(z).min(0.42) * t.sin() * 0.9); } put([q[0] - x, q[1] - y, q[2] - z], [q[0] + x, q[1] + y, q[2] + z], how == 2, t < 0.02); }
+        for b in waits { if (b[1] == 1.) == open { put([b[2], b[3], b[4]], [b[5], b[6], b[7]], false, true); } }
         for c in &mut cols { c.sort_by(|a, b| a.0.total_cmp(&b.0)); } for g in &mut grips { g.sort_by(|a, b| a.total_cmp(b)); g.dedup(); }
         let col = |x: i32, z: i32| ((x + n) as usize) * w + (z + n) as usize; // the ground lies at 0
         let floors = |x: i32, z: i32| -> Vec<f32> { let c = &cols[col(x, z)]; let clear = |y: f32| !c.iter().any(|s| s.1 > y + 0.43 && s.0 < y + 1.7); let mut v: Vec<f32> = std::iter::once(0.).chain(c.iter().map(|s| s.1).filter(|y| *y > 0.)).filter(|y| clear(*y)).collect(); v.sort_by(|a, b| b.total_cmp(a)); v.dedup_by(|a, b| (*a - *b).abs() < 0.02); v };

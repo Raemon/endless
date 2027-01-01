@@ -1,5 +1,5 @@
 //! The numbers and lists that the page has to know as well. build.sh writes them into site/generator.js as `SHARED`, so there is one copy of each, here or where it is named.
-use crate::{crags, flora, laws, people, sites, tex, tools, world};
+use crate::{crags, flora, kit, laws, people, sites, tex, tools, world};
 
 /// What each number of a record is, in order. The page gets the place of each by its name, and `n`, how many there are.
 pub const BLOCK: [&str; 12] = ["x", "y", "z", "turn", "wide", "high", "deep", "kind", "r", "g", "b", "glow"]; // sites::pack
@@ -28,6 +28,6 @@ pub fn json() -> String {
     let wood = WOOD.iter().map(|(name, v)| format!("\"{name}\":{v}")).collect::<Vec<_>>().join(",");
     let places = |of: &[&str]| format!("{{{},\"n\":{}}}", of.iter().enumerate().map(|(i, n)| format!("\"{n}\":{i}")).collect::<Vec<_>>().join(","), of.len());
     let kinds = (0u8..).map_while(world::Kind::numbered).map(|(name, k)| format!("\"{name}\":{k}")).collect::<Vec<_>>().join(",");
-    format!("{{\"CELL\":{},\"SPAN\":{},\"KIND\":{{{kinds}}},\"MATTER\":{:?},\"PACK\":{:?},\"TOOLS\":{:?},\"WRAPS\":{:?},\"SPECIMENS\":{},\"POOL\":{},\"DEAD\":{},\"DEAD_AGE\":{},\"KINS\":{},\"EACH\":{},\"GREEN\":{},\"NEAR\":{},\"SINK\":{:?},\"EDGE\":{},\"BELOW\":{},\"OVER\":{},\"FINE\":{},\"SPLITS\":{},\"LAYERS\":{},\"GROWTHS\":{},\"WOOD\":{{{wood}}},\"LAWS\":{:?},\"BLOCK\":{},\"VERTEX\":{},\"PLANT\":{},\"LIE\":{},\"SPOT\":{}}}",
-        world::CELL, people::SPAN, people::MATTER, sites::PACK, tools::TOOLS, tools::WRAPS, tools::SPECIMENS, flora::POOL, flora::DEAD, flora::DEAD_AGE, flora::KINS, flora::EACH, crate::shoot::SIZE, crags::NEAR, crags::SINK, crags::EDGE, crags::BELOW, crags::OVER, crags::FINE, crags::SPLITS, tex::LAYERS, crate::growths::KINDS, laws::NAMES, places(&BLOCK), places(&VERTEX), places(&PLANT), places(&LIE), places(&SPOT))
+    format!("{{\"CELL\":{},\"SPAN\":{},\"KIND\":{{{kinds}}},\"MATTER\":{:?},\"PACK\":{:?},\"TOOLS\":{:?},\"WRAPS\":{:?},\"SPECIMENS\":{},\"POOL\":{},\"DEAD\":{},\"DEAD_AGE\":{},\"KINS\":{},\"EACH\":{},\"GREEN\":{},\"NEAR\":{},\"SINK\":{:?},\"EDGE\":{},\"BELOW\":{},\"OVER\":{},\"FINE\":{},\"SPLITS\":{},\"LAYERS\":{},\"GROWTHS\":{},\"WOOD\":{{{wood}}},\"LAWS\":{:?},\"BLOCK\":{},\"VERTEX\":{},\"PLANT\":{},\"LIE\":{},\"SPOT\":{},\"HOLD\":{{\"ROUGH\":{},\"EDGE\":{},\"NONE\":{},\"DEEP\":{},\"TALL\":{},\"SLANT\":{},\"STRAIGHT\":{}}}}}",
+        world::CELL, people::SPAN, people::MATTER, sites::PACK, tools::TOOLS, tools::WRAPS, tools::SPECIMENS, flora::POOL, flora::DEAD, flora::DEAD_AGE, flora::KINS, flora::EACH, crate::shoot::SIZE, crags::NEAR, crags::SINK, crags::EDGE, crags::BELOW, crags::OVER, crags::FINE, crags::SPLITS, tex::LAYERS, crate::growths::KINDS, laws::NAMES, places(&BLOCK), places(&VERTEX), places(&PLANT), places(&LIE), places(&SPOT), crags::ROUGH, crags::EDGE_TOP, kit::SMOOTH, crags::DEEP, crags::TALL, crags::SLANT, crags::STRAIGHT)
 }
