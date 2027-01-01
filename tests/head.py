@@ -1,6 +1,4 @@
-"""The eye is never in a stone that is drawn, though it stands out of the boxes that stop a body: walking up to one, jumping under one, pulling up past one, and seen from behind. Low roofs still let one by. The climber alone, among boxes, with stones drawn beside them.
-
-  python3 head.py high        instead, whether the page's own rock is felt far up a mountain"""
+"""The eye is never in a stone that is drawn, though it stands out of the boxes that stop a body: walking up to one, jumping under one, pulling up past one, and seen from behind. Low roofs still let one by. The climber alone, among boxes, with stones drawn beside them. Whether the page's own rock is felt is in holds.py, and what people build is in rooms.py."""
 from browser import *
 t=T(7,320,200); t.go(); t.step(3,.02)
 t.ev("""window.N={
@@ -24,7 +22,7 @@ r=t.ev("""(()=>{const wall=%s,out={},flat=()=>({forward:1});
   out.marks={near:9,jolt:0,wrong:all.filter(([a,b])=>a!==b).length,had:all.filter(([a])=>a).length,of:all.length}}
  {const nose=[[.2,1.3,-1,1,2.1,1]],w=N.climber([.33,-1,-1,2,5,1,4],nose);out.pressed=N.go(w,nose,200,i=>{w.push(Math.min(.02,Math.max(0,.15-w.climber.pos.x)),0);return {}});const xs=[];for(let i=0;i<60;i++){w.push(Math.min(.02,Math.max(0,.15-w.climber.pos.x)),0);w.advance(H.ask(),i%%2?1/50:1/75,1.6);xs.push(w.view.camera.position.x)}out.pressed.tremble=+(Math.max(...xs)-Math.min(...xs)).toFixed(4)}
  // how far under a roof so high they get, drawn a little lower than it stops them, beside how far with nothing drawn; and that it is the head that gives way
- {const under=(crouch,high,lower,skin)=>{const roof=[[-1,high-lower,-4,1,high+1,-.5]],w=N.climber([-1,high,-4,1,high+1,-.5,4],roof);if(!skin)w.ground.skin={clear:()=>true,along:()=>1};const {near}=N.go(w,roof,240,()=>({forward:1,crouch}));return {far:-w.climber.pos.z,near}};
+ {const under=(crouch,high,lower,skin)=>{const roof=[[-1,high-lower,-4,1,high+1,-.5]],w=N.climber([-1,high,-4,1,high+1,-.5,4],roof);if(!skin)w.ground.skin={clear:()=>true,offBuilt:(_,m)=>m,along:()=>1};const {near}=N.go(w,roof,240,()=>({forward:1,crouch}));return {far:-w.climber.pos.z,near}};
   out.roofs=[[true,[.95,1,1.02,1.08,1.15]],[false,[1.7,1.76,1.8,1.9]]].flatMap(([crouch,all])=>all.flatMap(high=>[0,.05].map(lower=>{const a=under(crouch,high,lower,true),b=under(crouch,high,lower,false);return [high,lower,+a.far.toFixed(2),+b.far.toFixed(2),a.near]})))}
  return out})()"""%WALL)
 roofs=r.pop('roofs')

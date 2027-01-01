@@ -16,6 +16,8 @@ HELP="""window.H={/** What a bare climber is asked for in a frame: nothing, but 
  wall:(...rails)=>{const m=walk.me;let {x,z}=m;for(let k=0;k<400;k++){const px=m.x+k%20*4-40,pz=m.z+Math.floor(k/20)*4-40,q=Gen.now.spot(px,pz);if(q.slope<.12&&q.h>q.level+1&&walk.ground.query(px-3,q.h-1,pz-5,px+3,q.h+6,pz+6,[]).length===0){x=px;z=pz;break}}
   const y=groundH(x,z);walk.ground.addBoxes(new Float64Array([x-3,y-2,z-2,x+3,y+7,z-1,1,...rails.flatMap(up=>[x-2,y+up-.1,z-1,x+2,y+up,z-.86,1])]));return {x,y,z}},
  wait:ms=>new Promise(r=>setTimeout(r,ms)),key:(c,d)=>dispatchEvent(new KeyboardEvent(d?'keydown':'keyup',{code:c})),
+ /** Has these squares of blocks be all that is drawn, for a climber alone in a world of its own. */
+ drawOnly:(ground,squares)=>{Masonry.squares=()=>squares;Rocks.about=()=>[];Skin.forget();ground.skin=Skin},
  seen:new Map(),site:async(i,j)=>{const k=i+','+j;if(!H.seen.has(k))H.seen.set(k,(await Gen.ask('site',i,j)).json);return H.seen.get(k)},
  /** The nearest place to the middle of the world of a kind (any, if 0) that will do, passing over the first few. */
  find:async(kind,ok=()=>true,skip=0)=>{for(let r=0;r<40;r++)for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){if(Math.max(Math.abs(i),Math.abs(j))!==r)continue;const k=Gen.now.kind(i,j);if(!k||kind&&k!==kind)continue;const s=await H.site(i,j);if(ok(s)&&!skip--)return s}},

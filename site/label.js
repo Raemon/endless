@@ -28,20 +28,13 @@ function nameGround() {
   ray.a = m[o + 8] > 115 || W.frost > .6 && !loose ? 'snow' : deg > 43 ? 'rock' : loose ? m[o + 7] > 115 ? 'sand' : m[o + 10] > 150 ? 'mud' : 'soil' : m[o + 9] > 100 ? 'leaf litter' : 'grass'; ray.b = 'ground'; ray.c = deg + '°';
 }
 
-/** Where a line first crosses the span -h to h, for each of three sides. */
-const slab = (x, y, z, dx, dy, dz, hx, hy, hz) => {
-  let a = 0, b = ray.t; for (let k = 0; k < 3; k++) { const p = k ? k > 1 ? z : y : x, d = k ? k > 1 ? dz : dy : dx, h = k ? k > 1 ? hz : hy : hx; if (abs(d) < 1e-9) { if (abs(p) > h) return -1; continue; } const u = (-h - p) / d, v = (h - p) / d; a = max(a, min(u, v)); b = min(b, max(u, v)); if (a > b) return -1; }
-  return a;
-};
+/** Whether a ray passes a square of blocks by. */
+const isPast = ({ lo, hi }, x, y, z, dx, dy, dz, most) => { const p = lo.map((v, k) => (v + hi[k]) / 2), h = lo.map((v, k) => (hi[k] - v) / 2); return !([x, y, z].every((v, k) => abs(v - p[k]) <= h[k]) || entry({ p, h, ways: LEVEL }, x, y, z, dx, dy, dz, most)); }, LEVEL = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 function rayBlocks(b, site) {
-  const ox = ray.x - b.at[0], oy = ray.y - b.at[1], oz = ray.z - b.at[2], { lo, hi, a } = b, { dx, dy, dz } = ray;
-  if (slab(ox - (lo[0] + hi[0]) / 2, oy - (lo[1] + hi[1]) / 2, oz - (lo[2] + hi[2]) / 2, dx, dy, dz, (hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2, (hi[2] - lo[2]) / 2) < 0) return;
+  const ox = ray.x - b.at[0], oy = ray.y - b.at[1], oz = ray.z - b.at[2], { a } = b, { dx, dy, dz } = ray; if (isPast(b, ox, oy, oz, dx, dy, dz, ray.t)) return;
   for (let i = 0, n = b.mesh.geometry.instanceCount * BLOCK.n; i < n; i += BLOCK.n) {
-    const x = ox - a[i], y = oy - a[i + 1], z = oz - a[i + 2], hx = a[i + BLOCK.wide], hy = a[i + BLOCK.high], hz = a[i + BLOCK.deep], turn = a[i + BLOCK.turn]; let t;
-    { const far = x * x + y * y + z * z, on = -(x * dx + y * dy + z * dz); if (far - on * on > hx * hx + hy * hy + hz * hz) continue; }
-    if (!turn) t = slab(x, y, z, dx, dy, dz, hx, hy, hz); // turned ones are turned back, as `spin` in look.js turned them
-    else { const c = cos(turn), s = sin(turn), { axis: ax } = unpack(a[i + BLOCK.kind]); t = ax < 1 ? slab(x * c - z * s, y, x * s + z * c, dx * c - dz * s, dy, dx * s + dz * c, hx, hy, hz) : ax < 2 ? slab(x, y * c + z * s, z * c - y * s, dx, dy * c + dz * s, dz * c - dy * s, hx, hy, hz) : slab(x * c + y * s, y * c - x * s, z, dx * c + dy * s, dy * c - dx * s, dz, hx, hy, hz); }
-    if (t > 0) { found(t, 'block', '', '', site); ray.block = b; ray.at = i; }
+    const x = ox - a[i], y = oy - a[i + 1], z = oz - a[i + 2], far = x * x + y * y + z * z, on = -(x * dx + y * dy + z * dz); if (far - on * on > a[i + BLOCK.wide] ** 2 + a[i + BLOCK.high] ** 2 + a[i + BLOCK.deep] ** 2) continue;
+    const t = entry(drawn(a, i), ox, oy, oz, dx, dy, dz, ray.t); if (t > 0) { found(t, 'block', '', '', site); ray.block = b; ray.at = i; }
   }
 }
 /** The generator says which piece of what a block is, as a path from the whole to the part. Where it does not, its shape is a fair guess. */

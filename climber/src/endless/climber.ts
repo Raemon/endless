@@ -3,7 +3,7 @@ import { BlockClimber } from "../climber/blockClimber";
 import { aimedHold } from "./aim";
 import { isOnFoot, otherHand, PA, type Point, type RigHand, type RigHold, type RigInput, type RigLedge, type StandSpot, type WrittenHold } from "../climber/pa";
 import { isCrimp, isGone, leanOf, type Ground } from "./ground";
-import { HEAD } from "./head";
+import { BUILT, HEAD } from "./head";
 import { leanTo } from "./lean";
 import { sightOn } from "./sight";
 import { stayOnRock, wallAhead } from "./wallrun";
@@ -42,10 +42,14 @@ const COMES_IN = 0.15;
 /** Rock against the head moves the body off it no faster than this, in metres a second; what is left the view makes up for. */
 const PUSHED_A_SECOND = 1.5;
 const CLEAR_ENOUGH = 1e-4;
+/** How far the top of a body is over its eye, at least. */
+const OVER_THE_EYE = 0.12;
 /** How far the head stoops under a roof, tried in such steps, and how fast. */
 const MOST_STOOP = 0.3;
 const STOOP_STEP = 0.05;
-const STOOPS_A_SECOND = 1;
+const STOOPS_A_SECOND = 1.5;
+/** So many seconds before they are under it. */
+const LOOKS_AHEAD = 0.12;
 /** Slower than this a body is held, not pulled up. */
 const RISING = 0.05;
 
@@ -338,11 +342,18 @@ export class HillClimber extends BlockClimber {
   /** How much lower than they would they hold their head, under a low roof. */
   stoop = 0;
 
-  /** The head stoops under rock if that will do; or else the body keeps far enough off for it to be clear. */
+  /** How much lower than the eye there is sure to be room for the head: while they get down, the eye lags behind the body. */
+  get lowerBy(): number {
+    return Math.max(this.stoop, this.eyeOff - (this.height - OVER_THE_EYE));
+  }
+
+  /** The head stoops under a roof or a beam if that will do; or else the body keeps far enough off rock for it to be clear. What people
+   * built never moves the body but by its boxes. */
   private keepHeadClear(seconds: number) {
     const way = this.canBePushed() ? this.wayOffRock() : null;
-    const low = isOnFoot(this) && (way || this.isHeadUnderRock()) ? this.roomToStoop() : null;
-    this.stoop = approach(this.stoop, low ?? 0, STOOPS_A_SECOND * seconds);
+    const { eye } = this;
+    const low = isOnFoot(this) && (way || this.isUnderSomething(eye)) ? this.roomToStoop(eye) : null;
+    this.stoop = approach(this.stoop, Math.max(low ?? 0, this.stoopAhead()), STOOPS_A_SECOND * seconds);
     this.camStep -= this.stoop;
     this.leanOutRound(!!way && way.y < 0, seconds);
     if (!way || low !== null) return;
@@ -359,28 +370,38 @@ export class HillClimber extends BlockClimber {
   private wayOffRock(): Point | null {
     const { eye } = this;
     const head = { ...eye };
-    if (!this.hills.skin.clear(head, HEAD)) return null;
+    if (!this.hills.skin.clear(head, HEAD, 0)) return null;
     const way = { x: head.x - eye.x, y: isOnFoot(this) ? 0 : head.y - eye.y, z: head.z - eye.z };
     return Math.hypot(way.x, way.y, way.z) < CLEAR_ENOUGH ? null : way;
   }
 
-  /** So deep in a roof that `clear` no longer feels it. */
-  private isHeadUnderRock(): boolean {
-    const { x, y, z } = this.eye;
-    return this.hills.skin.along(x, y - MOST_STOOP, z, 0, MOST_STOOP + HEAD, 0) < 1;
+  /** Whether the head is in a roof, perhaps so deep that `clear` no longer feels it, or what people built is close over it. */
+  private isUnderSomething({ x, y, z }: Point): boolean {
+    const { skin } = this.hills;
+    if (skin.along(x, y - MOST_STOOP, z, 0, MOST_STOOP, 0) < 1) return true;
+    const head = { x, y, z };
+    skin.clear(head, 0, BUILT);
+    return head.y < y - CLEAR_ENOUGH;
   }
 
-  /** How little lower the head need be; nothing if even as low as it goes there is rock at it. */
-  private roomToStoop(): number | null {
+  /** How low the head is to be for what they are about to walk under. */
+  private stoopAhead(): number {
+    if (!isOnFoot(this)) return 0;
+    const { eye, vel } = this;
+    const ahead = { x: eye.x + vel.x * LOOKS_AHEAD, y: eye.y, z: eye.z + vel.z * LOOKS_AHEAD };
+    return (this.isUnderSomething(ahead) && this.roomToStoop(ahead)) || 0;
+  }
+
+  /** How little lower the head need be there; nothing if even as low as it goes there is something at it. */
+  private roomToStoop(at: Point): number | null {
     let low: number | null = null;
-    for (let by = MOST_STOOP; by > 0 && this.isClearBelow(by); by -= STOOP_STEP) low = by;
+    for (let by = MOST_STOOP; by > 0 && this.isClearBelow(at, by); by -= STOOP_STEP) low = by;
     return low;
   }
 
-  private isClearBelow(by: number): boolean {
-    const { x, y, z } = this.eye;
+  private isClearBelow({ x, y, z }: Point, by: number): boolean {
     const head = { x, y: y - by, z };
-    return this.hills.skin.clear(head, HEAD) && distance(head, { x, y: y - by, z }) < CLEAR_ENOUGH;
+    return this.hills.skin.clear(head, HEAD, BUILT) && distance(head, { x, y: y - by, z }) < CLEAR_ENOUGH;
   }
 
   private leanOutRound(isUnderStone: boolean, seconds: number) {

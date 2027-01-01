@@ -54,7 +54,7 @@ class Walk {
     this.ground = new Ground(floor);
     this.climber = new HillClimber(this.ground);
     this.view = new Viewpoint(sightIn(this.ground), { yaw: 0, pitch: 0 }, (spot, from) =>
-      keepOut(this.ground, spot, from && { ...from, y: from.y - this.climber.stoop }),
+      keepOut(this.ground, spot, from && { ...from, y: from.y - this.climber.lowerBy }),
     );
     this.ownTheLens();
   }

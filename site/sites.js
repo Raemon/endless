@@ -79,4 +79,17 @@ function places() {
   }
   Snd.hum(near, pan);
 }
+
+/** What people build, as it is drawn: blocks, that is; of other parts few are in anyone's way. */
+const Masonry = {
+  squares: () => [...sites.values()].flatMap(s => s.blocks || []),
+  /** The blocks within `r` of a spot but for cloth and flames, each with its middle counted from there. */
+  about(x, y, z, r) {
+    const all = []; for (const b of Masonry.squares()) {
+      const { a, at, lo, hi } = b, p = [x - at[0], y - at[1], z - at[2]]; if (p.some((v, k) => v < lo[k] - r || v > hi[k] + r)) continue;
+      for (let i = 0; i < a.length; i += BLOCK.n) { const far = r + hypot(a[i + BLOCK.wide], a[i + BLOCK.high], a[i + BLOCK.deep]), dx = a[i] - p[0], dy = a[i + 1] - p[1], dz = a[i + 2] - p[2]; if (dx * dx + dy * dy + dz * dz > far * far) continue; const q = drawn(a, i); if (!q.isOpen) all.push({ p: [dx, dy, dz], h: q.h, ways: q.ways }); }
+    }
+    return all;
+  },
+};
 onLeaving(() => { sites.forEach(killSite); sites.clear(); siteBusy = 0; siting.now(); });
