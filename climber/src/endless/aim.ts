@@ -3,7 +3,7 @@ import { isOnFoot, otherHand, PA, type Point, type RigHand, type RigHold, type R
 import type { HillClimber } from "./climber";
 import { facing } from "./ground";
 import { canLeanTo } from "./lean";
-import { acrossOf, alongOf, edgesLookedAt, edgesMeant, holdInSight, isInAir, lowestHold, offSight, sightOf } from "./sight";
+import { acrossOf, alongOf, edgesLookedAt, holdInSight, isInAir, lowestHold, offSight, sightOf, type Looked, type Sight } from "./sight";
 
 const T = PA.TUNE;
 
@@ -29,14 +29,14 @@ const BEHIND = -0.3;
 /** The spot for a hand that is nearest to where they look, on the edge they mean by it; nothing if that is out of reach, whatever else is at hand. */
 export function aimedHold(climber: HillClimber, hand: RigHand, sight = sightOf(climber)): RigHold | null {
   const edges = edgesAbout(climber, hand);
-  const looked = isInAir(climber) ? edgesLookedAt(climber, sight, edges) : edgesMeant(climber, sight, edges);
+  const looked = edgesLookedAt(climber, sight, edges, isInAir(climber) ? Infinity : undefined); // in the air, whatever can be had will do
   if (!looked.length) return null;
   const meant = holdInSight(climber, sight) ?? climber.makeHold(looked[0].edge, looked[0].at);
   let best: RigHold | null = null;
   let least = Infinity;
   for (const { edge, at, off } of looked) {
     if (off >= least) break;
-    const hold = nearestOn(climber, hand, edge, at, edges);
+    const hold = nearestOn(climber, hand, sight, { edge, at, off }, edges);
     if (!hold || offSight(sight, hold) >= least || !(isInAir(climber) || isBeside(hold, meant))) continue;
     least = offSight(sight, hold);
     best = hold;
@@ -72,12 +72,12 @@ function edgesAbout(climber: HillClimber, hand: RigHand): RigLedge[] {
 }
 
 /** The hold on an edge nearest to where along it they look. */
-function nearestOn(climber: HillClimber, hand: RigHand, edge: RigLedge, at: number, edges: RigLedge[]): RigHold | null {
+function nearestOn(climber: HillClimber, hand: RigHand, sight: Sight, { edge, at }: Looked, edges: RigLedge[]): RigHold | null {
   const middle = alongOf(edge, climber.eye);
   const [low, high] = [edge.lo + marginAt(climber, edge, edges, edge.lo, -1), edge.hi - marginAt(climber, edge, edges, edge.hi, 1)];
   const from = clamp(clamp(at, middle - FURTHEST.across, middle + FURTHEST.across), low, high);
   const most = isInAir(climber) ? FURTHEST.across : GIVE.along;
-  const spot = nearestAlong(from, low, high, most, climber.ownWay(hand, edge), takes(climber, hand, edge));
+  const spot = nearestAlong(from, low, high, most, climber.ownWay(hand, edge), takes(climber, hand, sight, edge));
   return spot === null ? null : climber.makeHold(edge, spot);
 }
 
@@ -94,18 +94,26 @@ function marginAt(climber: HillClimber, edge: RigLedge, edges: RigLedge[], end: 
 }
 
 /** Whether a hand can take a spot on an edge: what is quickest to tell comes first. */
-function takes(climber: HillClimber, hand: RigHand, edge: RigLedge): (at: number) => boolean {
-  const other = otherHand(climber, hand);
+function takes(climber: HillClimber, hand: RigHand, sight: Sight, edge: RigLedge): (at: number) => boolean {
+  const held = otherHand(climber, hand).hold;
   const shoulder = shoulderOf(climber, hand);
-  const crosses = isInAir(climber) ? CROSSES.flung : CROSSES.sent;
   const { nx, nz } = facing(edge);
   const facesIt = -(climber.fh.x * nx + climber.fh.z * nz);
   return (at) => {
     const hold = climber.makeHold(edge, at);
-    if (other.hold && distance(hold, other.hold) < HANDS_APART) return false;
-    if (other.hold && climber.pastOther(hand, hold.x, hold.z, other.hold, edge.nx, edge.nz) > crosses) return false;
-    return climber.gripSpotOK(hand, edge, hold.x, hold.z, shoulder, facesIt) && isInReach(climber, hand, hold);
+    return (
+      (!held || isClearOf(climber, hand, held, hold)) &&
+      climber.gripSpotOK(hand, edge, hold.x, hold.z, shoulder, facesIt) &&
+      isInReach(climber, hand, hold) &&
+      !climber.hills.isHidden(sight.from, hold)
+    );
   };
+}
+
+/** Whether a hand there has room beside the other, and is not too far past it. */
+function isClearOf(climber: HillClimber, hand: RigHand, held: RigHold, { x, y, z, nx, nz }: RigHold): boolean {
+  const crosses = isInAir(climber) ? CROSSES.flung : CROSSES.sent;
+  return distance({ x, y, z }, held) >= HANDS_APART && climber.pastOther(hand, x, z, held, nx, nz) <= crosses;
 }
 
 /** The spot nearest to `at` that will do, no further than `most` from it, between two ends; of two about as near, the one on the hand's own side. */

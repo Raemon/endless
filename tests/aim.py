@@ -31,6 +31,9 @@ r=t.ev("""(()=>{const w=A.before(A.RAIL),l=w.climber;A.look(w,-.2,1.85,-.86);A.c
 check('let go, and put a little to one side',r,all(abs(x-m)<.02 and h is not None and abs(m-h)<.01 for x,m,h in r))
 r=t.ev("""[1.95,2.7,3.3,4.1].map(y=>{const w=A.before([...A.RAIL,-2,y-.1,-1,2,y,-.86,1]),l=w.climber;A.look(w,0,1.85,-.86);A.click(w,0);l.world.floor=()=>-50;A.look(w,.1,y,-.86);const marked=A.clear(w).length,h=A.click(w,1);return [y,marked,h&&+h.y.toFixed(2)]})""")
 check('an edge within reach is had, one above it is not',r,r==[[1.95,1,1.95],[2.7,1,2.7],[3.3,0,None],[4.1,0,None]])
+r=t.ev("""[.04,.12].map(over=>{const w=new Climb.Walk(()=>0,()=>-999),l=w.climber;w.put(0,.01,-.4,0);A.run(w,20);const e=l.eye,rise=(1.85+over-e.y)/(e.z+1),far=e.y+rise*(e.z+3.36);
+ w.ground.addBoxes(new Float64Array([-2,0,-1.2,2,1.85,-1,1,-3,-1,-4,3,6,-3.5,3,-2,far-.1,-3.5,2,far,-3.36,1]));A.look(w,0,far,-3.36);const all=w.holds();return [all.length>0,all.every(h=>h.isTooFar),all.every(h=>Math.abs(h.y-(all[0].isTooFar?far:1.85))<.001),!!A.click(w,1)]})""")
+check('past a near edge: just over it, and well over it',r,r==[[True,False,True,True],[True,True,True,False]])
 r=t.ev("""[[0,0],[.5,0],[-.9,.6],[.3,1.3],[1.5,0],[-1.7,-.3],[2.2,0],[3.1,0],[3.1,.8],[-2.6,-.9]].map(([yaw,pitch])=>{const w=A.before([...A.RAIL,-2,2.2,-1,2,2.3,-.86,1]),l=w.climber;A.look(w,0,1.85,-.86);A.click(w,0);l.world.floor=()=>-50;w.view.yaw=yaw;w.view.pitch=pitch;A.run(w,1);
  const m=A.clear(w).find(h=>h.hand===1),h=A.click(w,1);return [yaw,m?+m.x.toFixed(2)+'/'+m.y:null,h?+h.x.toFixed(2)+'/'+h.y:null,m&&h?Math.hypot(m.x-h.x,m.y-h.y,m.z-h.z)<.02:!m&&!h]})""")
 check('whatever a click takes was marked',[q[:3] for q in r],all(q[3] for q in r) and any(q[1] for q in r)); check('looking out from the wall it takes nothing',[q[2] for q in r[6:]],not any(q[2] for q in r[6:]))

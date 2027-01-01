@@ -32,21 +32,19 @@ export const isGone = ({ L }: RigHold): boolean => !!(L.box as Kept).isGone;
 /** Where boxes came or went, and which state of the world that made. */
 type Change = { state: number; x0: number; z0: number; x1: number; z1: number };
 
-/** A square of the map, `PIERCE` metres wide, through one cube of rock: in there boxes say what is solid, not the hill. */
-type Pierced = RigBox & { square: string; cube: number };
+/** A square of the map, `PIERCE` metres wide, through one cube of rock: from y0 to y1 boxes say what is solid, not the hill. */
+type Pierced = RigBox & { square: string };
 const PIERCE = 0.5;
 const squareAt = (x: number, z: number) => `${Math.floor(x / PIERCE + 0.25)},${Math.floor(z / PIERCE + 0.25)}`;
-/** Rock comes in cubes this wide. Each speaks only for the heights it covers; above and below it the hill is solid until another speaks. */
-const CUBE = 16;
-const cubeAt = (y: number) => Math.floor(y / CUBE);
 
-/** The top of what is left of the hill at y, or failing that under it, where some cubes of it are told in boxes. */
-function topOfHill(told: ReadonlySet<number>, hill: number, y: number): number {
-  let cube = cubeAt(Math.min(y, hill));
-  while (told.has(cube)) cube--;
-  const isInHill = cube === cubeAt(Math.min(y, hill));
-  while (isInHill && cube < cubeAt(hill) && !told.has(cube + 1)) cube++;
-  return Math.min(hill, (cube + 1) * CUBE);
+/** The top of what is left of the hill at y, or failing that under it, where boxes tell of some of it: `told`, highest first. */
+function topOfHill(told: readonly Pierced[], hill: number, y: number): number {
+  let top = hill;
+  for (const { y0, y1 } of told) {
+    if (y1 < top && Math.min(y, hill) >= y1) return top;
+    top = Math.min(top, y0);
+  }
+  return top;
 }
 
 type FaceBox = RigBox & { face: RunFace };
@@ -80,8 +78,11 @@ export class Ground extends PA.World {
 
   readonly faces = new Faces();
 
-  /** Which cubes over and under each square are told in boxes. */
-  private readonly pierced = new Map<string, Set<number>>();
+  /** Whether drawn rock hides a hold from where they look. Only the page knows what it draws. */
+  isHidden: (from: Point, hold: RigHold) => boolean = () => false;
+
+  /** Of each square, where boxes tell of it. */
+  private readonly pierced = new Map<string, Pierced[]>();
 
   constructor(private readonly hills: Floor) {
     super();
@@ -100,20 +101,20 @@ export class Ground extends PA.World {
     return this.floor(x, z, y) === hill ? hill : null;
   }
 
-  private pierce({ square, cube }: Pierced) {
-    if (!this.pierced.has(square)) this.pierced.set(square, new Set());
-    this.pierced.get(square)!.add(cube);
+  private pierce(box: Pierced) {
+    const told = this.pierced.get(box.square) ?? [];
+    this.pierced.set(box.square, [...told, box].sort((a, b) => b.y1 - a.y1));
   }
 
-  private mend({ square, cube }: Pierced) {
-    const told = this.pierced.get(square);
-    told?.delete(cube);
-    if (!told?.size) this.pierced.delete(square);
+  private mend(box: Pierced) {
+    const told = this.pierced.get(box.square)!.filter((other) => other !== box);
+    if (told.length) this.pierced.set(box.square, told);
+    else this.pierced.delete(box.square);
   }
 
   /** Adds boxes given as [x0, y0, z0, x1, y1, z1, how solid] (1 all through, 2 to hands and feet, 3 with no holds,
    * 4 the body of rock: no holds either, and never in the way of a hand's room on what is set into it;
-   * 5 a top with room for fingertips only; or 6, which is no box but a face to run along, from (x0, z0) to (x1, z1), open to the right; or 7, a square where from y0 up, as far as a cube goes, the ground is not the hill's but only what other boxes say;
+   * 5 a top with room for fingertips only; or 6, which is no box but a face to run along, from (x0, z0) to (x1, z1), open to the right; or 7, a square where from y0 to y1 the ground is not the hill's but only what other boxes say;
    * plus 8 for each side that has a top edge to hold, 8 +x, 16 -x, 32 +z, 64 -z, or nothing if any may; and
    * over that, times 128, how far the stone's face is turned from that side, as `slantOf` reads it). */
   addBoxes(all: Float64Array): RigBox[] {
@@ -127,7 +128,7 @@ export class Ground extends PA.World {
       }
       if (how === HOW.PIERCED) {
         const [x0, y0, z0, x1, y1, z1] = all.subarray(i, i + 6);
-        const square = { ...HILL, x0, y0, z0, x1, y1, z1, kind: ROCK, square: squareAt((x0 + x1) / 2, (z0 + z1) / 2), cube: cubeAt(y0) } as Pierced;
+        const square = { ...HILL, x0, y0, z0, x1, y1, z1, kind: ROCK, square: squareAt((x0 + x1) / 2, (z0 + z1) / 2) } as Pierced;
         this.pierce(square);
         boxes.push(square);
         continue;

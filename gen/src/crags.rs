@@ -479,15 +479,15 @@ impl Rock {
             if !inward && cutting.is_empty() && s.hi[1] < self.ground(x, z) - 1. - 2. * (s.hi[0] - s.lo[0]).max(s.hi[2] - s.lo[2]) { continue; } for i in 0..s.n { let mut n = s.faces[i].0; if !s.small() && far && n[1] < -0.5 { continue; } /* too far off to be seen from beneath */
                 if inward { n = s.wall(i, &mut p); } else { s.face(i, &mut p); } if p.is_empty() { continue; } let mid = mul(p.iter().fold([0.; 3], |a, q| add(a, *q)), 1. / p.len() as f32);
                 // what is against another stone or under the ground is never seen
-                let shut = |q: V3| self.pile().out(add(q, mul(n, 0.03)), 0.01) < 0. || q[1] < self.ground(q[0], q[2]) - 0.8; if !inward && !s.small() && (cutting.is_empty() || !cutting.iter().any(|h| h.touches(&p))) && shut(mid) && p.iter().all(|q| shut(lerp(*q, mid, 0.02))) && p.iter().enumerate().all(|(k, q)| shut(lerp(mul(add(*q, p[(k + 1) % p.len()]), 0.5), mid, 0.02))) { continue; } if s.what == Use::Course && (i == 5 || { let against = |q: V3| { let q = add(lerp(q, mid, 0.12), mul(n, 0.045)); set.out(q, 0.01) < 0. || self.pile().out(q, 0.01) < 0. }; against(mid) && p.iter().all(|q| against(*q)) }) { continue; }
+                let shut = |q: V3| self.pile().out(add(q, mul(n, 0.03)), 0.01) < 0. || q[1] < self.ground(q[0], q[2]) - 0.8; if !inward && !s.small() && (cutting.is_empty() || !cutting.iter().any(|h| h.touches(&p))) && shut(mid) && p.iter().all(|q| shut(lerp(*q, mid, 0.02))) && p.iter().enumerate().all(|(k, q)| shut(lerp(mul(add(*q, p[(k + 1) % p.len()]), 0.5), mid, 0.02))) { continue; } if s.what == Use::Course && (i == 5 || { let against = |q: V3| { let q = add(lerp(q, mid, 0.12), mul(n, 0.045)); set.out(q, 0.01) < 0. || self.bare(q) < 0. }; against(mid) && p.iter().all(|q| against(*q)) }) { continue; }
                 let base = mat.get_or_insert_with(|| self.stuff(w, s, x, y, z)); let area = (2..p.len()).map(|k| len(cross(sub(p[k - 1], p[0]), sub(p[k], p[0]))) / 2.).sum::<f32>(); if area < if far { 0.8 } else if self.size > NEAR && !s.small() { 0.06 } else { 0. } { continue; }
                 // how far each corner is from the four longest edges: the page finds from that how far any spot is from the nearest
                 let mut edges: Vec<(f32, V3, f32)> = (0..p.len()).map(|k| { let v = sub(p[(k + 1) % p.len()], p[k]); let e = norm(cross(n, v)); (len(v), e, dot(e, p[k])) }).collect(); edges.sort_by(|a, b| b.0.total_cmp(&a.0));
                 let off = if s.small() { 0.12 } else { 0.5 }; let open: Vec<f32> = p.iter().map(|q| smooth(-0.4, 0.9, self.feel(set, add(add(*q, mul(sub(mid, *q), 0.05)), add(mul(n, off), [0., 0.1 * off, 0.]))) / off)).collect(); let mean = open.iter().sum::<f32>() / open.len() as f32; // corners in a nook are darker, but not so much that a flat face looks bent
                 let plan = if inward && !s.wrought { None } else { self.plan(s, i, n, &p) }; let two = |v: f32| ((v * FINE).round().clamp(0., 65535.) as u16).to_le_bytes();
-                let pieces = if inward { self.in_rock(self.own(s, n, &p, &cutting)) } else if cutting.is_empty() { vec![p.clone()] } else { less(p.clone(), &cutting) }; let is_whole = pieces.len() == 1 && pieces[0].len() == p.len();
+                let pieces = if inward { self.in_rock(self.own(s, n, &p, &cutting)) } else if cutting.is_empty() || s.small() /* it stands out of the wall, in the hollow, and is held there */ { vec![p.clone()] } else { less(p.clone(), &cutting) }; let is_whole = pieces.len() == 1 && pieces[0].len() == p.len(); let sheltered = inward || s.small() && !cutting.is_empty(); // nothing grows or lies there
                 for piece in pieces { let first = (out.pos.len() / 3) as u32;
-                    for (k, q) in piece.iter().enumerate() { out.pos.extend(q); out.nor.extend(n); let mut m = *base; let open = if is_whole { open[k] } else { mean }; m[7] = if inward { 255 } else { self.over_ground(*q) }; m[9] = (mix(0.35, 1., mix(mean, open, 0.4)) * self.daylight(*q) * 255.) as u8; if inward { m[8] = 0; } out.mat.extend(m); out.mat.extend::<[u8; 4]>(std::array::from_fn(|c| edges.get(c).map_or(255, |(_, e, d)| ((dot(*e, *q) - d) / EDGE * 255.).round().clamp(0., 255.) as u8)));
+                    for (k, q) in piece.iter().enumerate() { out.pos.extend(q); out.nor.extend(n); let mut m = *base; let open = if is_whole { open[k] } else { mean }; m[7] = if sheltered { 255 } else { self.over_ground(*q) }; m[9] = (mix(0.35, 1., mix(mean, open, 0.4)) * self.daylight(*q) * 255.) as u8; if sheltered { m[8] = 0; } out.mat.extend(m); out.mat.extend::<[u8; 4]>(std::array::from_fn(|c| edges.get(c).map_or(255, |(_, e, d)| ((dot(*e, *q) - d) / EDGE * 255.).round().clamp(0., 255.) as u8)));
                         match &plan { None => out.mat.extend([0; 12]), Some(l) => { let at = sub(*q, l.corner); for v in [dot(at, l.side), dot(at, l.up), l.w, l.h] { out.mat.extend(two(v)); } out.mat.extend(l.id.to_le_bytes()); } } }
                     for k in 2..piece.len() as u32 { out.idx.extend([first, first + k - 1, first + k]); }
                 }
@@ -545,6 +545,7 @@ impl Rock {
         // over and under a cave the hill is no longer solid all the way down: there its ground is told in boxes too, by squares of four lines
         let pierced: Vec<bool> = (0..n * n).map(|k| { let mid = [k / n, k % n].map(|a| (((a.max(1) - 1) / 2 * 2 + 1) as f32 - 0.5) * cell); self.hollows.iter().any(|h| [0, 2].iter().zip(mid).all(|(q, v)| v > h.lo[*q] - BESIDE && v < h.hi[*q] + BESIDE)) }).collect();
         for k in 0..n * n { if pierced[k] { ground[k] = foot - 50.; } }
+        for a in (1..=CELLS).step_by(2) { for b in (1..=CELLS).step_by(2) { if pierced[a * n + b] { let [x, z] = [a, b].map(|a| (a as f32 - 1.5) * cell); out.extend([x, foot, z, x + 2. * cell, head, z + 2. * cell, PIERCED]); } } }
         let near = self.rubble(foot); let (holds, set) = &*near;
         // upright lines through the rock, and the stretches of each that are inside it, from the top down
         let runs: Vec<Vec<(f32, f32)>> = (0..n * n).map(|k| { let (x, z) = (at(k / n), at(k % n)); let mut all: Vec<(f32, f32)> = self.pile().along(x, z); if pierced[k] { all.push((foot - 60., hill[k])); all = self.hollows.iter().filter_map(|h| h.along(x, z)).fold(all, |all, (a, b)| all.into_iter().flat_map(|(lo, hi)| [(lo, hi.min(a)), (lo.max(b), hi)]).filter(|r| r.1 - r.0 > 0.02).collect()); } all.extend(set.along(x, z)); all.retain(|r| r.1 > ground[k] + 0.05); all.sort_by(|p, q| q.1.total_cmp(&p.1)); let mut v: Vec<(f32, f32)> = vec![]; for r in all { match v.last_mut() { Some(l) if r.1 > l.0 - 0.15 => l.0 = l.0.min(r.0), _ => v.push(r) } }
@@ -560,17 +561,15 @@ impl Rock {
         } }
         const HALF: usize = CELLS / 2; for a in 0..HALF { for b in 0..HALF { if !whole[a * HALF + b] { continue; } let mut w = 1; while b + w < HALF && whole[a * HALF + b + w] { w += 1; } let mut l = 1; while a + l < HALF && (b..b + w).all(|b| whole[(a + l) * HALF + b]) { l += 1; }
             for i in a..a + l { for j in b..b + w { whole[i * HALF + j] = false; } } let at = |k: usize| (k as f32 * 2. - 0.5) * cell; out.extend([at(a), foot, at(b), at(a + l), head, at(b + w), BODY]); } }
-        for a in (1..=CELLS).step_by(2) { for b in (1..=CELLS).step_by(2) { if pierced[a * n + b] { let [x, z] = [a, b].map(|a| (a as f32 - 1.5) * cell); out.extend([x, foot, z, x + 2. * cell, head, z + 2. * cell, PIERCED]); } } }
         // Edges with room for fingers: of the holds that were set, and wherever a ledge has a lip.
         let mine = |p: &V3| p[0] >= 0. && p[2] >= 0. && p[0] < size && p[2] < size && p[1] >= foot && p[1] < head; let feel = |p: V3| self.feel(set, p); let floor = |p: V3| if self.hollows.is_empty() || self.hollow(p, 0.5) >= 0.5 { self.ground(p[0], p[2]) } else { f32::MIN };
         let mut put = |i: usize, s: f32, e: f32, y: f32, (lo, hi): (f32, f32), slant: f32, crimp: bool| { let mut a = [0f32; 3]; let mut b = [0f32; 3]; let back = e - s * if crimp { 0.03 } else { 0.16 }; a[i * 2] = e.min(back); b[i * 2] = e.max(back); a[1] = y - 0.09; b[1] = y; a[2 - i * 2] = lo; b[2 - i * 2] = hi; out.extend(a); out.extend(b); out.push(if crimp { CRIMP } else { EDGE_TOP } + 8. * (1 << (i * 2 + (s < 0.) as usize)) as f32 + 128. * (slant / SLANT + 32.).round()); };
-        // felt for all along the top of each small stone, so that whatever looks as if it could be held can be. A stone that lies askew gets a row of short edges, each held in its middle, where it fits
+        // what was felt for on small stones is not felt for again in the columns beside it
         let mut felt: std::collections::HashSet<[i32; 3]> = Default::default(); let cube = |p: V3| p.map(|v| (v / 0.25).floor() as i32);
-        for q in holds { let i = (q.n[0] == 0.) as usize; let (s, along) = (q.n[i], q.side[2 - i * 2]); let slant = (q.n[0] * q.face[1] - q.n[1] * q.face[0]).atan2(q.n[0] * q.face[0] + q.n[1] * q.face[1]); let askew = slant.abs() > 0.12;
-            let long = 2. * q.w * along.abs(); if long < 0.07 { continue; } let many = (long / 0.13).round().max(1.); let step = long / many; let mut run: Option<(f32, f32, Lip)> = None; // from, to
-            for k in 0..=many as usize { let at = if k == many as usize { None } else { let t = ((k as f32 + 0.5) / many - 0.5) * 2. * q.w * along.signum(); let p = add(q.p, mul(q.side, t)); let c = p[2 - i * 2]; mine(&p).then(|| lip(&feel, p, q.n)).flatten().filter(|l| l.y > floor(p) + 0.3).map(|l| { let mut at = p; at[i * 2] = l.e; at[1] = l.y; felt.insert(cube(at)); (c, l) }) };
-                match (&mut run, at) { (Some(r), Some((c, l))) if !askew && r.2.crimp == l.crimp && (r.2.e - l.e).abs() < 0.025 && (r.2.y - l.y).abs() < 0.02 => r.1 = c + step / 2., (r, at) => { if let Some(r) = r.take() { put(i, s, r.2.e, r.2.y, (r.0, r.1), slant, r.2.crimp); } *r = at.map(|(c, l)| { let w = step.max(0.1) / 2.; (c - w, c + w, l) }); } } } }
-        let mut edge = |p: V3, n: [f32; 2], w: f32| if let Some(Lip { e, y, crimp }) = lip(&feel, p, n) { let i = (n[0] == 0.) as usize; let mut at = p; at[i * 2] = e; at[1] = y; let c = cube(at); if y > floor(p) + 0.3 && !(0..27).any(|k| felt.contains(&[c[0] + k % 3 - 1, c[1] + k / 3 % 3 - 1, c[2] + k / 9 - 1])) { put(i, n[i], e, y, (p[2 - i * 2] - w, p[2 - i * 2] + w), 0., crimp); } };
+        let over_floor = |(at, lip): (V3, Lip)| (lip.y > floor(at) + 0.3).then_some((at, lip)); let mut put_all = |row: &Row, spots: &[Option<(V3, Lip)>]| for (from, to, l) in row.edges(&feel, spots) { let i = row.hold.across(); put(i, row.hold.n[i], l.e, l.y, (from, to), row.hold.slant(), l.crimp); };
+        for hold in holds { let Some(row) = Row::new(hold, 0.13) else { continue }; let spots: Vec<_> = row.spots(&feel, mine).map(|s| s.and_then(over_floor)).collect(); felt.extend(spots.iter().flatten().map(|(at, _)| cube(*at))); put_all(&row, &spots); }
+        let is_felt = |p: V3| { let c = cube(p); (0..27).any(|k| felt.contains(&[c[0] + k % 3 - 1, c[1] + k / 3 % 3 - 1, c[2] + k / 9 - 1])) };
+        let mut edge = |p: V3, n: [f32; 2], w: f32| { let hold = Hold { p, side: [n[1].abs(), 0., n[0].abs()], w, n, face: n }; if let Some(row) = Row::new(&hold, 0.08) { let spots: Vec<_> = row.spots(&feel, |_| true).map(|s| s.and_then(over_floor).filter(|(at, _)| !is_felt(*at))).collect(); put_all(&row, &spots); } };
         for a in 1..=CELLS { for b in 1..=CELLS { for &(_, top) in &runs[a * n + b] { for (da, db) in [(1i32, 0i32), (-1, 0), (0, 1), (0, -1)] {
             let next = &runs[(a as i32 + da) as usize * n + (b as i32 + db) as usize]; if top >= head || next.iter().any(|r| r.0 < top && r.1 > top - 0.3) { continue; } if runs[(a as i32 - da) as usize * n + (b as i32 - db) as usize].iter().any(|r| r.0 < top + 0.3 && r.1 > top + 0.35) { continue; } // too steep behind it
             edge([at(a), top, at(b)], [da as f32, db as f32], cell / 2.); } } } }
@@ -578,9 +577,48 @@ impl Rock {
     }
 }
 
+impl Hold {
+    /// Which of its two numbers in `n` says how it is held: 0 from along x, 1 from along z.
+    fn across(&self) -> usize { (self.n[0] == 0.) as usize }
+    /// How far its stone's face is turned from the way it is held.
+    fn slant(&self) -> f32 { let (n, face) = (self.n, self.face); (n[0] * face[1] - n[1] * face[0]).atan2(n[0] * face[0] + n[1] * face[1]) }
+}
+/// The top of a small stone, felt for all along, so that whatever looks as if it could be held can be, and no further than it goes: at so many spots, a step apart.
+struct Row<'a> { hold: &'a Hold, many: usize, step: f32 }
+impl Row<'_> {
+    fn new(hold: &Hold, apart: f32) -> Option<Row<'_>> { let long = 2. * hold.w * hold.side[2 - hold.across() * 2].abs(); let many = (long / apart).round().max(1.); (long >= 0.07).then_some(Row { hold, many: many as usize, step: long / many }) }
+    /// So many steps along it.
+    fn at(&self, steps: f32) -> V3 { let h = self.hold; add(h.p, mul(h.side, (steps / self.many as f32 - 0.5) * 2. * h.w * h.side[2 - h.across() * 2].signum())) }
+    /// The lip in the middle of each step, if there is one, and where it is.
+    fn spots<'b>(&'b self, feel: &'b dyn Fn(V3) -> f32, is_own: impl Fn(&V3) -> bool + 'b) -> impl Iterator<Item = Option<(V3, Lip)>> + 'b {
+        (0..self.many).map(move |k| { let mut p = self.at(k as f32 + 0.5); if !is_own(&p) { return None; } let l = lip(feel, p, self.hold.n)?; p[self.hold.across() * 2] = l.e; p[1] = l.y; Some((p, l)) })
+    }
+    /// The edges there are along it: from where, to where. A stone that lies askew gets a short one for each step.
+    fn edges(&self, feel: &dyn Fn(V3) -> f32, spots: &[Option<(V3, Lip)>]) -> Vec<(f32, f32, Lip)> {
+        let askew = self.hold.slant().abs() > 0.12; let mut all: Vec<(f32, f32, Lip)> = vec![];
+        for (k, spot) in spots.iter().enumerate() {
+            let Some((at, l)) = spot else { continue }; let middle = at[2 - self.hold.across() * 2]; let to = middle + self.goes_on(feel, spots, k, 1.);
+            match all.last_mut() { Some(edge) if !askew && spots[k - 1].is_some() && edge.2.goes_on_as(l, 0.) => edge.1 = to, _ => all.push((middle - self.goes_on(feel, spots, k, -1.), to, *l)) }
+        }
+        all
+    }
+    /// How far the edge goes on to one side of a spot: half a step, unless the stone ends sooner or has a corner off.
+    fn goes_on(&self, feel: &dyn Fn(V3) -> f32, spots: &[Option<(V3, Lip)>], k: usize, way: f32) -> f32 {
+        const NEARLY_HALF: f32 = 0.45;
+        if spots.get(k.wrapping_add_signed(way as isize)).is_some_and(Option::is_some) { return self.step / 2.; }
+        let lean = way * NEARLY_HALF * self.step * self.hold.slant().tan() * if self.hold.across() == 0 { -1. } else { 1. };
+        let is_same = |l: &Lip| lip(feel, self.at(k as f32 + 0.5 + way * NEARLY_HALF), self.hold.n).is_some_and(|m| l.goes_on_as(&m, lean));
+        if spots[k].is_some_and(|(_, l)| is_same(&l)) { self.step / 2. } else { (self.step * 0.2).max(0.025) }
+    }
+}
+
 /// An edge fingers fit over: where across it, and how high, it is; and whether there is room for no more than their tips.
 #[derive(Clone, Copy)]
 struct Lip { e: f32, y: f32, crimp: bool }
+impl Lip {
+    /// Whether another lip is the same edge further along, where that is so much further out.
+    fn goes_on_as(&self, next: &Lip, lean: f32) -> bool { self.crimp == next.crimp && (next.e - self.e - lean).abs() < 0.025 && (next.y - self.y).abs() < 0.025 }
+}
 /// How far back from an edge there must be room over it: for fingers, and for their tips.
 const FINGERS: f32 = 0.045;
 const TIPS: f32 = 0.012;

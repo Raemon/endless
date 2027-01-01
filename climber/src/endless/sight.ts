@@ -3,8 +3,10 @@ import { isOnFoot, type Point, type RigHold, type RigLedge, type RigPlayer } fro
 import type { HillClimber } from "./climber";
 import { facing } from "./ground";
 
-/** How far from where they look an edge may be to be the one they mean (see `offSight`). In the air, whatever can be had will do. */
+/** How far from where they look an edge may be to be the one they mean (see `offSight`). */
 const MEANT = 0.35;
+/** An edge so near the eye that a hand may get to it, and no further off the line of sight than this, is meant rather than one far behind it. */
+const AT_HAND = { away: 2, off: 0.08 };
 /** Looking at a face is looking at the edge over it: a spot above the line of sight is so much nearer to it than one as far to the side or below. */
 const ABOVE = 0.33;
 /** From the eye to the fingers; and nearer the eye than this is no nearer. */
@@ -17,24 +19,22 @@ const IN_SIGHT = 0.05;
 const TOO_LOW_ON_FOOT = 0.32;
 /** Edges are felt for along the line of sight, a stride at a time. */
 const STRIDE = 1;
-/** An edge is seen by a spot just clear of it, out from it and over it. */
-const CLEAR = { out: 0.03, over: 0.02 };
 
 /** The line they look along: from where, which way, and as far as the rock it ends on. */
 export type Sight = { from: Point; way: Point; right: Point; up: Point; end: number };
 /** An edge, where along it they look, and how far off that is. */
 export type Looked = { edge: RigLedge; at: number; off: number };
 
-/** The hold they look at, whether or not a hand can have it; nothing if none is in plain sight. */
+/** The hold they look at, near or far, whether or not a hand can have it; nothing if none is in plain sight. */
 export function holdInSight(climber: HillClimber, sight = sightOf(climber)): RigHold | null {
-  for (const { edge, at } of edgesMeant(climber, sight, edgesAlong(climber, sight))) {
-    const hold = climber.makeHold(edge, at);
-    if (isInPlainSight(climber, sight.from, hold)) return hold;
-  }
-  return null;
+  const looked = edgesLookedAt(climber, sight, edgesAlong(climber, sight));
+  const spots = looked.map(({ edge, at, off }) => ({ hold: climber.makeHold(edge, at), off }));
+  const isAtHand = ({ hold, off }: (typeof spots)[0]) =>
+    off <= AT_HAND.off && distance(hold, sight.from) <= AT_HAND.away && !climber.hills.isHidden(sight.from, hold);
+  return (spots.find(isAtHand) ?? spots[0])?.hold ?? null;
 }
 
-/** The edges near the line of sight, as far as it goes, that are not too low for hands. */
+/** The edges near the line of sight, as far as it goes, that face the eye and are not too low for hands. */
 function edgesAlong(climber: HillClimber, { from, way, end }: Sight): RigLedge[] {
   const [beside, above] = [MEANT, MEANT / ABOVE]; // as far as `offSight` lets them be
   const edges = new Set<RigLedge>();
@@ -43,25 +43,25 @@ function edgesAlong(climber: HillClimber, { from, way, end }: Sight): RigLedge[]
     const low = Math.max(lowestHold(climber), y - STRIDE / 2 - beside);
     for (const edge of climber.hills.ledgesNear(x, z, STRIDE / 2 + beside, near, low, y + STRIDE / 2 + above)) edges.add(edge);
   }
-  return [...edges];
+  return [...edges].filter((edge) => facesEye(edge, climber.makeHold(edge, edge.lo), from));
 }
 const near: RigLedge[] = [];
 
-/** Whether a hold faces the eye, with nothing between. */
-function isInPlainSight({ hills }: HillClimber, eye: Point, { x, y, z, L }: RigHold): boolean {
-  const { nx, nz } = facing(L);
-  if ((eye.x - x) * nx + (eye.z - z) * nz < CLEAR.out) return false;
-  const { way, end } = sightOn(eye, { x: x + nx * CLEAR.out, y: y + CLEAR.over, z: z + nz * CLEAR.out });
-  return hills.seenAsFarAs(eye, way, end) >= end;
+function facesEye(edge: RigLedge, { x, z }: Point, eye: Point): boolean {
+  const { nx, nz } = facing(edge);
+  return (eye.x - x) * nx + (eye.z - z) * nz > 0;
 }
 
-/** Those of these edges that they may mean by where they look, whether or not a hand can have them, the likeliest first. */
-export const edgesMeant = (climber: HillClimber, sight: Sight, edges: RigLedge[]): Looked[] =>
-  edgesLookedAt(climber, sight, edges).filter(({ off }) => off <= MEANT);
-
-/** All of them, those nearest to where they look first. */
-export const edgesLookedAt = (climber: HillClimber, sight: Sight, edges: RigLedge[]): Looked[] =>
-  edges.flatMap((edge) => lookedAt(climber, sight, edge) ?? []).sort((a, b) => a.off - b.off);
+/** Those of these edges that they may mean by where they look, no further off than this, the likeliest first: nobody means what drawn rock hides. */
+export function edgesLookedAt(climber: HillClimber, sight: Sight, edges: RigLedge[], within = MEANT): Looked[] {
+  const looked = edges
+    .flatMap((edge) => lookedAt(climber, sight, edge) ?? [])
+    .filter(({ off }) => off <= within)
+    .sort((a, b) => a.off - b.off);
+  // Asking is slow, so those after the first that is seen are asked about only when it matters.
+  const firstSeen = looked.findIndex(({ edge, at }) => !climber.hills.isHidden(sight.from, climber.makeHold(edge, at)));
+  return firstSeen < 0 ? [] : looked.slice(firstSeen);
+}
 
 export const isInAir = ({ mode, onGround }: RigPlayer) => (mode === "loco" && !onGround) || mode === "wallrun";
 
