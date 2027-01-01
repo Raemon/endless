@@ -188,15 +188,15 @@ cd gen && cargo test --release
 
 These check, among other things, that every puzzle can be solved and none can be got stuck in, that roads lead to towns, that cliffs can be climbed from foot to top, that rivers never rise downstream, lakes lie flat, and the ground has no tears in it; and of what is built, that no two buildings are alike, that peoples build differently, that nothing overlaps, flickers or hangs in the air, and that every room can be walked to; and of places, that whatever is to be found there can be got to, and that nothing about a place gives away what it holds.
 
-The scripts in `tests/` play the game in headless Chrome and print what happened. `puzzles.py` takes the kinds of puzzle to do, so it can be run in parts side by side. They need Python with `playwright` and `pillow`, and a Chromium from `playwright install chromium`.
+The scripts in `tests/` play the game in headless Chrome and print what happened. Each takes less than a minute, or comes in parts that do; `all.py` has the list and runs them side by side. They need Python with `playwright` and `pillow`, and a Chromium from `playwright install chromium`.
 
 ```sh
-cd tests && python3 names.py && python3 smoke.py && python3 puzzles.py && python3 indoors.py && python3 hands.py && python3 climb.py && python3 leap.py && python3 memory.py && python3 grab.py && python3 bounce.py && python3 cling.py && python3 chains.py && python3 saving.py && python3 pause.py && python3 label.py && python3 horror.py && python3 mountain.py
+cd tests && python3 names.py && python3 all.py
 ```
 
-`mountain.py` takes a seed.
+`all.py mountain` runs those with that word in them.
 
-`company.py` puts two people in one world through the real server, and takes `people`, `world` or `horror` to do a part of it (first `npm ci --prefix server`). `npm test --prefix server` tests the server alone.
+`company.py` puts two people in one world through the real server, and takes a part to do: `people`, `world`, `hunted`, `tricks` or `late` (first `npm ci --prefix server`). `npm test --prefix server` tests the server alone.
 
 `python3 frames.py` measures instead: how long each frame keeps the page's thread busy, and what the slowest were doing.
 

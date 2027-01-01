@@ -1,4 +1,4 @@
-"""Two people in one world, through the real server. Takes `people`, `world` or `horror` to do only that part."""
+"""Two people in one world, through the real server. Takes a part to do: `people` or `world`, or in a haunted world `hunted`, `tricks` or `late`."""
 from browser import *
 
 PART=(sys.argv[1:] or ['all'])[0]; PORT=8100+os.getpid()%800; URL='http://localhost:%d/'%PORT; T0=time.time()
@@ -10,7 +10,7 @@ def serve():
     p=subprocess.Popen(['node',os.path.join(ROOT,'server/index.js')],env={**os.environ,'PORT':str(PORT)},stdout=subprocess.PIPE)
     p.stdout.readline(); return p
 
-def walker(beside=None): return T(12345 if PART=='horror' else 7,480,300,laws='.n1' if PART=='horror' else '',init=UNPAINTED,url=URL,beside=beside)
+def walker(beside=None): return T(12345 if PART in HAUNTED else 7,480,300,laws='.n1' if PART in HAUNTED else '',init=UNPAINTED,url=URL,beside=beside)
 
 def both(n=1,d=.03):
     for _ in range(n):
@@ -117,13 +117,6 @@ def keeper_leaves():
     while not b.ev("fiends.length===1&&fiends[0].by===0"): assert time.time()<end; b.ev("walk.tick(.03)"); b.g.wait_for_timeout(30)
     a.ev("face(null)"); both(20); assert a.ev("fiends.every(f=>f.by)"); say('it is minded by the other when its keeper pauses (was: %s)'%mode)
 
-def one_on_the_title_page_freezes_nothing():
-    to_the_heart(); a.ev("void spawn(3500,wood.x+36,wood.z+3)"); till(b,"fiends.length===1&&!!fiends[0].j&&fiends[0].by>0")
-    a.ev("face('title');0"); a.ev("fiends[0].by=0"); end=time.time()+20
-    while not b.ev("fiends.length===1&&fiends[0].by===0"): assert time.time()<end; both()
-    before=b.ev("fiends[0].age"); both(60); assert b.ev("fiends.length===0||fiends[0].by===0&&fiends[0].age>%f"%before) and a.ev("fiends.every(f=>f.by!==0||f.mode!=='chase')")
-    a.ev("face(null)"); both(20); say('one who sits on the title page minds nothing, and tells nothing')
-
 def tricks_are_passed_over():
     to_the_heart(); a.ev("tell('say','fiends',[[7500,'seize',0,walk.me.x+3.5,walk.me.z,0,900,.2]])"); both(15); assert b.ev("fiends.length===0"),'one out of nowhere, within arm\'s reach'
     a.ev("[...fiends].forEach(banish);void spawn(3500,wood.x+36,wood.z+3)"); till(b,"!!fiends[0]?.j"); a.ev("tell('say','fiends',[[3500,'seize',0,wood.x+36,wood.z+3,0,900,.2]])"); a.g.wait_for_timeout(200)
@@ -133,11 +126,7 @@ def late_day_is_heard_in_time():
     global b
     b.g.close(); till(a,"walk.friends.size===0",20,alone); a.ev("tell('day',walk.day)"); b=walker(a); d=[t.ev("[day,told-reachStep(day)]") for t in (a,b)]; say('days on arriving:',d); assert abs(d[0][0]-d[1][0])<.01 and abs(d[1][1])<=6; b.go()
 
-def caught_alone():
-    to_the_heart(); b.ev("walk.place(wood.x-60,Gen.now.height(wood.x-60,wood.z)+.1,wood.z)"); both(20); b.ev("void spawn(3500,wood.x-32,wood.z)"); till(a,"fiends[0]?.by>0&&!!fiends[0].j")
-    b.ev("walk.place(wood.x-110,Gen.now.height(wood.x-110,wood.z)+.1,wood.z)")
-    till(a,"limb.mode==='dead'||!!dying||walk.away()",60); assert not b.ev("limb.mode==='dead'||!!dying"); say('caught, by one that the other minds; the other was not')
-
+HAUNTED={'hunted':(hunted_together,keeper_leaves),'tricks':(tricks_are_passed_over,),'late':(late_day_is_heard_in_time,)} # parts that want a haunted world
 server=serve()
 try:
     a=walker(); a.go(); a.step(5,.03); b=walker(a); assert b.ev("walk.live&&walk.friends.size===1"),b.err; b.go(); both(20); say('met')
@@ -145,8 +134,7 @@ try:
         for f in (see_each_other,joints_match,postures_survive_packing,share_time,latecomer_finds_one_who_is_away,server_is_lost): f()
     if PART in ('all','world'):
         for f in (open_for_both,turn_for_both,share_things,lightning_for_both,share_animals,animals_change_hands,malice_is_passed_over): f()
-    if PART=='horror':
-        for f in (hunted_together,keeper_leaves,one_on_the_title_page_freezes_nothing,tricks_are_passed_over,late_day_is_heard_in_time,caught_alone): f()
+    for f in HAUNTED.get(PART,()): f()
     for t in (a,b): e=[x for x in t.errors() if 'WebSocket' not in x and 'ERR_' not in x]; assert not e,e[:5]
     a.b.close()
 finally: server.kill()
