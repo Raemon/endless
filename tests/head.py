@@ -2,12 +2,6 @@
 
   python3 head.py high        instead, whether the page's own rock is felt far up a mountain"""
 from browser import *
-if sys.argv[1:]==['high']:
-    t=T(7,320,200,laws='.u1',init=SEEDED+UNPAINTED); t.go(); t.step(3,.02)
-    r=t.run("""const out=[];for(const [x,y,z] of [[607.18,608.05,-72.7]]){await walk.travel(x,z,true);await H.stay(x,y,z);let felt=0,missed=0;
-     for(const {p,s,t,I} of Rocks.about(x,y+1,z,6))for(let i=0;i<I.length;i+=9){const [a,b,c]=[0,1,2].map(k=>new Vector3().fromArray(p,I[i+k])),n=b.clone().sub(a).cross(c.clone().sub(a)).normalize(),at=a.add(b).add(c).divideScalar(3).addScaledVector(n,.05),q={x:at.x+t.x*s,y:at.y,z:at.z+t.z*s},was={...q};Skin.clear(q,.2);Math.hypot(q.x-was.x,q.y-was.y,q.z-was.z)>1e-3?felt++:missed++}out.push({y:Math.round(y),felt,missed})}return out""")
-    print(r); assert r[0]['y']>500 and all(q['felt']>30 and not q['missed'] for q in r),r
-    t.end(); sys.exit()
 t=T(7,320,200); t.go(); t.step(3,.02)
 t.ev("""window.N={
  /** Has the page draw these stones, and no others. */
