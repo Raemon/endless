@@ -83,13 +83,13 @@ function places() {
 /** What people build, as it is drawn: blocks, and the parts that no block could make or that move, but for what is no wall to anyone. */
 const Masonry = {
   squares: () => [...sites.values()].flatMap(s => s.blocks || []),
-  /** The blocks within `r` of a spot but for cloth and flames, each with its middle counted from there. */
+  /** The blocks within `r` of a spot but for cloth and flames, each with its middle counted from there, and whether it stops a body. */
   blocks(x, y, z, r) {
     const all = []; for (const { a, at, lo, hi } of Masonry.squares()) {
       const p = [x - at[0], y - at[1], z - at[2]]; if (p.some((v, k) => v < lo[k] - r || v > hi[k] + r)) continue;
       for (let i = 0; i < a.length; i += BLOCK.n) {
         const far = r + hypot(a[i + BLOCK.wide], a[i + BLOCK.high], a[i + BLOCK.deep]), dx = a[i] - p[0], dy = a[i + 1] - p[1], dz = a[i + 2] - p[2]; if (dx * dx + dy * dy + dz * dz > far * far) continue;
-        const { isOpen, h, ways } = drawn(a, i); if (!isOpen) all.push({ p: [dx, dy, dz], h, ways });
+        const { isOpen, solid, h, ways } = drawn(a, i); if (!isOpen) all.push({ p: [dx, dy, dz], h, ways, stops: solid % 2 > 0 });
       }
     }
     return all;

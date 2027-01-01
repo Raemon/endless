@@ -1,11 +1,11 @@
 import { easeToward } from "@/lib/math";
 import { Figure } from "../climber/figure";
-import { PA, isOnFoot, type Point, type RigEvent, type RigHold, type RigInput } from "../climber/pa";
+import { PA, isOnFoot, type RigEvent, type RigHold, type RigInput } from "../climber/pa";
 import { Viewpoint } from "../climber/viewpoint";
 import { isInReach } from "./aim";
 import { HillClimber } from "./climber";
 import { GentleFeel } from "./feel";
-import { keepCameraOff, keepOffRock, Lean, sightIn } from "./head";
+import { CAMERA_LEANS, EYE_LEANS, keepOffRock, Lean, sightIn } from "./head";
 import { AskewHands } from "./hands";
 import { facing, Ground, isCrimp, type Floor } from "./ground";
 import { holdInSight } from "./sight";
@@ -38,7 +38,7 @@ class Walk {
   readonly ground: Ground;
   readonly climber: HillClimber;
   readonly view: Viewpoint;
-  private readonly lean: Lean;
+  private readonly leans: { eye: Lean; camera: Lean };
   readonly figure = new Figure(AskewHands);
   readonly events: RigEvent[] = [];
   private readonly input: RigInput = {
@@ -54,16 +54,12 @@ class Walk {
   constructor(floor: Floor, private readonly waterAt: (x: number, z: number) => number) {
     this.ground = new Ground(floor);
     this.climber = new HillClimber(this.ground);
-    this.lean = new Lean(this.ground);
-    this.view = new Viewpoint(sightIn(this.ground), { yaw: 0, pitch: 0 }, (spot, seconds, from) =>
-      from ? this.placeEye(spot, seconds, from) : keepCameraOff(this.ground, spot),
-    );
+    this.leans = { eye: new Lean(this.ground, EYE_LEANS), camera: new Lean(this.ground, CAMERA_LEANS) };
+    this.view = new Viewpoint(sightIn(this.ground), { yaw: 0, pitch: 0 }, (spot, seconds, from) => {
+      keepOffRock(this.ground, spot, from && { ...from, y: from.y - this.climber.stoop });
+      (from ? this.leans.eye : this.leans.camera).apply(spot, seconds);
+    });
     this.ownTheLens();
-  }
-
-  private placeEye(spot: Point, seconds: number, { x, y, z }: Point) {
-    keepOffRock(this.ground, spot, { x, y: y - this.climber.stoop, z });
-    this.lean.apply(spot, seconds);
   }
 
   /** The page has its own camera and field of view. The rig still looks through its own to bring a free hand into sight. */
@@ -90,7 +86,8 @@ class Walk {
     this.climber.reset({ x, y, z, yaw });
     this.climber.scree.x = this.climber.scree.z = 0;
     this.view.settle(this.climber);
-    this.lean.reset();
+    this.leans.eye.reset();
+    this.leans.camera.reset();
   }
 
   /** Something outside them moves them, a current or a trunk they lean on, as far as walls allow. */

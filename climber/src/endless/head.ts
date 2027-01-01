@@ -8,12 +8,13 @@ export const HEAD = 0.2;
 export const BUILT = 0.13;
 /** A head is moved no further than this at once, so that it never comes out on the far side of a stone. */
 const STRIDE = 0.1;
-/** How far the eye leans aside from what people built, and how fast, in metres a second. */
+/** How far an eye leans aside from what people built; and how fast, in metres a second, and how fast a camera does, which sweeps about more. */
 const MOST_LEAN = 0.2;
-const LEANS_A_SECOND = 0.7;
+export const EYE_LEANS = 0.7;
+export const CAMERA_LEANS = 2;
 
-/** Brings the eye from where the body has it as near to where it would be as rock allows. */
-export function keepOffRock({ skin, floor }: Ground, spot: Point, from: Point) {
+/** Brings an eye from where the body has it, or a camera behind it from where it is, as near to where it would be as rock allows. */
+export function keepOffRock({ skin, floor }: Ground, spot: Point, from: Point = spot) {
   const [dx, dy, dz] = [spot.x - from.x, spot.y - from.y, spot.z - from.z];
   const strides = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / STRIDE));
   Object.assign(spot, { x: from.x, y: from.y, z: from.z });
@@ -26,24 +27,18 @@ export function keepOffRock({ skin, floor }: Ground, spot: Point, from: Point) {
   }
 }
 
-/** Keeps a camera behind them off whatever is drawn. */
-export function keepCameraOff({ skin, floor }: Ground, spot: Point) {
-  skin.clear(spot, HEAD, BUILT);
-  spot.y = Math.max(spot.y, floor(spot.x, spot.z, spot.y) + HEAD / 2);
-}
-
-/** How the eye leans aside from what people built. Bodies pass through the lesser parts of that, sills and shelves and panes, and then the eye
+/** How an eye, or a camera behind it, leans aside from what people built. Bodies pass through the lesser parts of that, sills and shelves and panes, and then the eye
  * goes through with them: it leans only so far and only so fast, for a view that is in a shelf for a moment is better than one that leaps. */
 export class Lean {
   private readonly by = { x: 0, y: 0, z: 0 };
 
-  constructor(private readonly ground: Ground) {}
+  constructor(private readonly ground: Ground, private readonly aSecond: number) {}
 
   apply(spot: Point, seconds: number) {
     const { by } = this;
     const wanted = this.wanted(spot);
     const far = distance(wanted, by);
-    const share = far > 0 ? Math.min(1, (LEANS_A_SECOND * seconds) / far) : 0;
+    const share = far > 0 ? Math.min(1, (this.aSecond * seconds) / far) : 0;
     Object.assign(by, { x: lerp(by.x, wanted.x, share), y: lerp(by.y, wanted.y, share), z: lerp(by.z, wanted.z, share) });
     Object.assign(spot, { x: spot.x + by.x, y: spot.y + by.y, z: spot.z + by.z });
   }
@@ -78,7 +73,7 @@ export const sightIn = (ground: Ground): Pick<RigWorld, "raycast"> => ({
   raycast(...way) {
     const [x, y, z, dx, dy, dz] = way;
     const met = ground.raycast(...way);
-    const open = Math.hypot(dx, dy, dz) < NEAR_BY ? ground.skin.along(x, y, z, dx, dy, dz) : 1;
+    const open = Math.hypot(dx, dy, dz) < NEAR_BY ? ground.skin.along(x, y, z, dx, dy, dz, true) : 1;
     return open < 1 ? Math.min(met, open) : met;
   },
 });

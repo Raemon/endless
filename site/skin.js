@@ -57,10 +57,10 @@ const Skin = (() => {
       for (let i = 0; i < ROUNDS; i++) { far = wayOut(rock, r); if (far) ball.addScaledVector(out, far); const more = built > 0 ? wayOffBuilt(about, built) : 0; if (more) ball.addScaledVector(out, more); far = max(far, more); if (!far) break; }
       Object.assign(spot, { x: ball.x + about.x, y: ball.y + about.y, z: ball.z + about.z }); return far < LEFT;
     },
-    /** How much of a way is open, as far as what is drawn goes. */
-    along(x, y, z, dx, dy, dz) {
+    /** How much of a way is open, as far as what is drawn goes; or, of what people built, only what stops a body. */
+    along(x, y, z, dx, dy, dz, onlyWhatStops) {
       const far = hypot(dx, dy, dz), about = far > ARMS ? behind.about({ x: x + dx / 2, y: y + dy / 2, z: z + dz / 2 }, far / 2) : seen.about({ x, y, z }, ARMS);
-      let open = Rocks.along({ x, y, z, dx, dy, dz, t: 1 }, about.found); if (about.parts.length) open = Rocks.along({ x, y, z, dx, dy, dz, t: open }, about.parts); for (const b of about.blocks) { const at = entry(b, x - about.x, y - about.y, z - about.z, dx, dy, dz, open); if (at > 0) open = at; } return open;
+      let open = Rocks.along({ x, y, z, dx, dy, dz, t: 1 }, about.found); if (about.parts.length) open = Rocks.along({ x, y, z, dx, dy, dz, t: open }, about.parts); for (const b of about.blocks) { if (onlyWhatStops && !b.stops) continue; const at = entry(b, x - about.x, y - about.y, z - about.z, dx, dy, dz, open); if (at > 0) open = at; } return open;
     },
     forget() { touched.forget(); seen.forget(); behind.forget(); },
   };

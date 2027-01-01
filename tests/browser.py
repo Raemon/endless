@@ -16,6 +16,9 @@ HELP="""window.H={/** What a bare climber is asked for in a frame: nothing, but 
  wall:(...rails)=>{const m=walk.me;let {x,z}=m;for(let k=0;k<400;k++){const px=m.x+k%20*4-40,pz=m.z+Math.floor(k/20)*4-40,q=Gen.now.spot(px,pz);if(q.slope<.12&&q.h>q.level+1&&walk.ground.query(px-3,q.h-1,pz-5,px+3,q.h+6,pz+6,[]).length===0){x=px;z=pz;break}}
   const y=groundH(x,z);walk.ground.addBoxes(new Float64Array([x-3,y-2,z-2,x+3,y+7,z-1,1,...rails.flatMap(up=>[x-2,y+up-.1,z-1,x+2,y+up,z-.86,1])]));return {x,y,z}},
  wait:ms=>new Promise(r=>setTimeout(r,ms)),key:(c,d)=>dispatchEvent(new KeyboardEvent(d?'keydown':'keyup',{code:c})),
+ /** A block as the generator gives it: its middle, turn and half sizes, which way it turns, and how solid it is. And some of them sorted into squares, as the page has them. */
+ block:([x,y,z,turn,w,h,d],axis=0,solid=1)=>{const {BLOCK:B,PACK:[AXIS,SOLID]}=SHARED,b=new Array(B.n).fill(0);b[0]=x;b[1]=y;b[2]=z;b[B.turn]=turn;b[B.wide]=w;b[B.high]=h;b[B.deep]=d;b[B.kind]=axis*AXIS+solid*SOLID;return b},
+ build:blocks=>shaping(SHARED).squares(new Float32Array(blocks.flat()),24,[0,0,0]),
  /** Has these squares of blocks be all that is drawn, for a climber alone in a world of its own. */
  drawOnly:(ground,squares)=>{Masonry.squares=()=>squares;Masonry.parts=()=>[];Rocks.about=()=>[];Skin.forget();ground.skin=Skin},
  seen:new Map(),site:async(i,j)=>{const k=i+','+j;if(!H.seen.has(k))H.seen.set(k,(await Gen.ask('site',i,j)).json);return H.seen.get(k)},
