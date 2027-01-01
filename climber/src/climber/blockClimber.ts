@@ -31,6 +31,13 @@ const HIGHEST_ROCK = 60;
 /** How far inside a wall a body may be for the rig's `fits` still to say there is room. So far in, the wall must stop it; any
  * further, and it is moved out. */
 export const SLACK = 0.005;
+/** Half the width of what of somebody hanging must be in rock for them to be caught in it. */
+const CORE = 0.1;
+/** Ways to be in a low place. */
+const LOW = [
+  { height: T.crouchH, eye: T.eyeCrouch },
+  { height: CREEP_HEIGHT, eye: CREEP_EYE },
+];
 const NUDGED_WAYS = [
   [1, 0, 0],
   [-1, 0, 0],
@@ -95,9 +102,17 @@ export class BlockClimber extends PA.Player {
   followWorld(seconds: number) {
     for (const hand of this.hands) if (hand.hold && !this.isStillThere(hand.hold)) this.releaseHand(hand);
     if (this.mode === "swim" && !this.world.water) this.mode = "loco";
-    const canMove = this.mode === "loco" || this.mode === "swim";
-    this.isMakingRoom = canMove && (this.isBuried() || (this.isMakingRoom && !this.fitsHere()));
+    this.isMakingRoom = this.canMakeRoom() && (this.isCaught() || (this.isMakingRoom && !this.fitsHere()));
     if (this.isMakingRoom) this.makeRoom(seconds);
+  }
+
+  private canMakeRoom(): boolean {
+    return this.mode === "loco" || this.mode === "swim" || this.mode === "hang";
+  }
+
+  /** Whoever hangs is hard up against the rock, and only caught if it is through the middle of them. */
+  private isCaught(): boolean {
+    return this.mode === "hang" ? this.isBuried(CORE) : this.isBuried();
   }
 
   private fitsHere(): boolean {
@@ -126,16 +141,27 @@ export class BlockClimber extends PA.Player {
     this.emit("land", { v: T.deathV, hard: true });
   }
 
-  private isBuried(): boolean {
-    const { x, y, z } = this.pos;
-    const r = T.halfW - SLACK - 0.001; // and blocks no higher than a foot are stood on
+  private isBuried(r = T.halfW - SLACK - 0.001): boolean {
+    const { x, y, z } = this.pos; // and blocks no higher than a foot are stood on
     return this.world.blocked(x - r, y + 0.1, z - r, x + r, y + this.height - 0.1, z + r) !== null;
   }
 
   private makeRoom(seconds: number) {
+    const isHanging = this.mode === "hang";
+    if (!isHanging && this.duck()) return;
     const near = this.roomNearby();
     if (near) this.easeTowards(near, NUDGED_A_SECOND * seconds);
+    else if (isHanging) this.hands.forEach((hand) => hand.hold && this.releaseHand(hand));
     else this.moveToRoom();
+  }
+
+  /** Whoever is put down standing where there is only room to crouch or creep does that. */
+  private duck(): boolean {
+    const { x, y, z } = this.pos;
+    const low = LOW.find(({ height }) => height < this.height && this.fits(x, y, z, height));
+    if (!low) return false;
+    Object.assign(this, { crouched: true, height: low.height, eyeOff: low.eye, eyeOffT: low.eye, eyeV: 0 });
+    return true;
   }
 
   private moveToRoom() {
