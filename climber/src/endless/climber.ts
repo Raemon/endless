@@ -1,8 +1,9 @@
-import { lerp } from "@/lib/math";
+import { clamp, distance, lerp } from "@/lib/math";
 import { BlockClimber } from "../climber/blockClimber";
-import { isOnFoot, PA, type Point, type RigHand, type RigHold, type RigInput, type StandSpot } from "../climber/pa";
-import { isCrimp, isGone, type Ground } from "./ground";
-import { canLeanTo, leanTo } from "./lean";
+import { aimedHold, sightOn } from "./aim";
+import { isOnFoot, otherHand, PA, type Point, type RigHand, type RigHold, type RigInput, type RigLedge, type StandSpot, type WrittenHold } from "../climber/pa";
+import { isCrimp, isGone, leanOf, type Ground } from "./ground";
+import { leanTo } from "./lean";
 import { stayOnRock, wallAhead } from "./wallrun";
 
 const T = PA.TUNE;
@@ -22,20 +23,12 @@ const LEAP_COST = 0.5;
 /** Stairs and shelves of rock are taken at a run too, and the eye goes up them as one slope. */
 T.camStepW = 7;
 
-/** The climbing game's holds are rails and rows of pockets. Stones here lie anyhow: the next hold is often a little past
- * the other hand, and seldom right where one looks. */
+/** The climbing game's holds are rails and rows of pockets. Stones here lie anyhow: a hand that shuffles along unasked may go
+ * a little past the other. One that is sent goes further (`aim.ts`). */
 T.noCross = 0.25;
-/** (So a second click is never needed to put one hand past the other, and what is marked is what a click takes.) */
-T.crossAim = Infinity;
-/** For the very hold looked at, a hand goes further past the other. Any more than this wrings one of them off. */
-const CROSSES = 0.45;
-const LOOKED_AT = 0.15;
-const SNAP = T.snap;
-const SNAP_WIDE = { onWall: 4, onFoot: 1.1 }; // on a wall, with the face right up against it, that is whatever is before the eye
-/** How many holds are tried for one the body has room to lean to, and how far about one that it has not are passed over with it. */
-const LOOKS_AT_HOLDS = 5;
-const BESIDE_IT = 0.12;
-type HowToFind = [quiet?: boolean, preview?: boolean, nearest?: boolean, ask?: boolean];
+/** A hold this near to where one was is that one, in metres. */
+const SAME_HOLD = 0.005;
+type HowToFind = [quiet?: boolean, preview?: boolean, nearest?: boolean];
 
 /** Pulling for so many seconds and no higher for it, they are as high as they will get. It is longer than a heave takes to gather. */
 const STAYS_RISEN = 0.5;
@@ -101,54 +94,55 @@ type Inner = {
 /** The climber on open hills: feet follow the ground's own slope, and steep ground is hard to climb and harder to come
  * down. What they climb by hand is the boxes, as anywhere. */
 export class HillClimber extends BlockClimber {
-  /** What is looked at, or failing that the nearest to it a hand can get to. */
-  override findGrip(hand: RigHand, ...how: HowToFind): RigHold | null {
-    this.hills.isAiming = true;
-    const found = this.mode === "hang" ? (this.findLookedAt(hand, how) ?? this.findLeaning(hand, how)) : this.findOnFoot(hand, how);
-    this.hills.isAiming = false;
-    return found;
+  /** The rig's own search leaves a hand at the middle of a short edge, and to one side of where they look on a long one. Here
+   * it goes to the very spot, except to let oneself down over a lip. What is found is what is marked, so there is nothing more
+   * to find for the rig when it asks again for whatever is nearest. */
+  override findGrip(hand: RigHand, ...[, , isNearest]: HowToFind): RigHold | null {
+    if (this.exhausted || isNearest) return null;
+    if (this.crouched && isOnFoot(this)) return this.findLip(hand);
+    return aimedHold(this, hand) ?? this.besideOnLip(hand);
   }
 
-  private findOnFoot(hand: RigHand, how: HowToFind): RigHold | null {
-    const found = super.findGrip(hand, ...how);
-    return found || !isOnFoot(this) ? found : this.findWide(hand, how, SNAP_WIDE.onFoot);
+  private findLip(hand: RigHand): RigHold | null {
+    const lip = this.findLowering(hand);
+    return lip && { ...lip, isLip: true };
   }
 
-  private findWide(hand: RigHand, how: HowToFind, snap: number): RigHold | null {
-    T.snap = snap;
-    const found = super.findGrip(hand, ...how);
-    T.snap = SNAP;
-    return found;
+  /** Let down over a lip, they look away from the rock. The second hand goes beside the first. */
+  private besideOnLip(hand: RigHand): RigHold | null {
+    const { hold } = otherHand(this, hand);
+    const looksAway = this.fh.x * this.hn.x + this.fh.z * this.hn.z > 0.2;
+    return hold?.isLip && this.mode === "hang" && looksAway ? aimedHold(this, hand, sightOn(this.eye, hold)) : null;
   }
 
-  /** The very hold looked at, if it can be had at all. */
-  private findLookedAt(hand: RigHand, [quiet, preview, nearest]: HowToFind): RigHold | null {
-    if (nearest) return null;
-    const { noCross } = T;
-    T.noCross = CROSSES;
-    const found = this.findWide(hand, [quiet, preview], LOOKED_AT);
-    T.noCross = noCross;
-    return found && canLeanTo(this, hand, found) ? found : null;
+  /** Stones lie askew in boxes that do not: a spot along one is on the line of its own edge. */
+  override edgeX(edge: RigLedge, at: number): number {
+    return edge.alongZ ? edge.e + leanOf(edge, at) : at;
+  }
+
+  override edgeZ(edge: RigLedge, at: number): number {
+    return edge.alongZ ? at : edge.e + leanOf(edge, at);
+  }
+
+  /** What a hand held when it was written down, found again on its edge. */
+  override holdAt(was: WrittenHold): RigHold | null {
+    const { x, y, z, nx, nz, isLip } = was;
+    for (const edge of this.hills.ledgesNear(x, z, 0.3, [], y - SAME_HOLD, y + SAME_HOLD)) {
+      const hold = this.makeHold(edge, clamp(edge.alongZ ? z : x, edge.lo, edge.hi));
+      if (edge.nx === nx && edge.nz === nz && distance(hold, was) < SAME_HOLD) return { ...hold, isLip };
+    }
+    return null;
+  }
+
+  override snapshot() {
+    const written = super.snapshot();
+    written.hands.forEach(({ hold }, index) => hold && this.hands[index].hold?.isLip && Object.assign(hold, { isLip: true }));
+    return written;
   }
 
   /** The body is moved to see that there is room for it (`canLeanTo`), and is not turned to face the hold. */
   override roomBelow(...at: Parameters<InstanceType<typeof PA.Player>["roomBelow"]>): boolean {
     return this.mode === "hang" || super.roomBelow(...at);
-  }
-
-  /** On a wall, the best of what the body can lean to, rock allowing, without the other hand coming off. */
-  private findLeaning(hand: RigHand, how: HowToFind): RigHold | null {
-    const { ignore } = this;
-    const before = ignore.length;
-    let found: RigHold | null = null;
-    for (let look = 0; look < LOOKS_AT_HOLDS; look++) {
-      found = super.findGrip(hand, ...how) ?? this.findWide(hand, how, SNAP_WIDE.onWall);
-      if (!found || canLeanTo(this, hand, found)) break;
-      ignore.push({ x: found.x, y: found.y, z: found.z, r: BESIDE_IT, until: this.time });
-      found = null;
-    }
-    ignore.length = before;
-    return found;
   }
 
   override feasibleWith(hand: RigHand, x: number, y: number, z: number, nx: number, nz: number, other: RigHand) {
@@ -312,6 +306,12 @@ export class HillClimber extends BlockClimber {
     const reaching = this.hands.filter(({ state }) => state === "reach");
     super.updateHands(seconds, input);
     for (const hand of reaching) if (hand.state === "free") hand.gropedAt = this.time;
+    if (this.mode === "hang") this.forgetMisses();
+  }
+
+  /** On a wall a click is for what is looked at then, not for what comes before the eye while the hand still gropes. */
+  private forgetMisses() {
+    for (const hand of this.hands) if (hand.state === "free" && hand.cool <= 0) hand.armed = false;
   }
 
   /** A hand that found nothing gropes, whatever the body does, and then stays up until it or the body is needed. On a wall any free

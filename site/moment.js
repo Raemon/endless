@@ -58,7 +58,7 @@ async function relive(m) {
   m.works.forEach(workAgain);
   await livesAgain(m);
   await liesAgain(m);
-  stand(m);
+  await stand(m);
   if (m.bird) { await fly(); Object.assign(bird, m.bird); }
 }
 
@@ -92,8 +92,21 @@ async function liesAgain(m) {
   for (const f of m.fires) { fire(f.x, f.z, f.y); fires.at(-1).heat = f.heat; }
 }
 
-function stand(m) {
+/** Waits, if not for ever, for what the hands held: on a slow machine it may still be coming. */
+async function comeHolds(hands) {
+  const isMissing = h => h.hold && !limb.holdAt(h.hold);
+  for (let i = 0; i < 400 && hands.some(isMissing); i++) {
+    siting.now();
+    siteStream();
+    Rocks.stream(true);
+    settle(true);
+    await wait(25);
+  }
+}
+
+async function stand(m) {
   place(m.x, m.y, m.z);
+  await comeHolds(m.limb.hands);
   limb.restore(m.limb);
   Object.assign(limb.scree, m.scree);
   me.sit = m.sit;

@@ -13,11 +13,22 @@ type Hash = { grid: Cells; _insert(b: RigBox): void; _unindex(b: RigBox): void }
 const HOW = { HANDS_AND_FEET: 2, SMOOTH: 3, ROCK: 4, CRIMP: 5, FACE: 6, PIERCED: 7 };
 /** How far a stone's face is turned from the side its edge is held from, in radians: crags.rs counts it in twentieths, 32 for none. */
 const slantOf = (how: number) => (how < 128 ? 0 : (Math.floor(how / 128) - 32) / 20);
-export const slantOn = ({ L }: RigHold): number => (L as RigLedge & { box: Kept }).box.slant;
+const slantOn = (edge: RigLedge): number => (edge.box as Kept).slant;
+/** Which way the stone of an edge really faces. */
+export function facing(edge: RigLedge): { nx: number; nz: number } {
+  const [cos, sin] = [Math.cos(slantOn(edge)), Math.sin(slantOn(edge))];
+  return { nx: edge.nx * cos - edge.nz * sin, nz: edge.nx * sin + edge.nz * cos };
+}
+/** How far off the line `e` of its box the edge of a stone that lies askew is at a spot along it, toward +x or +z: nothing at the middle, and as much one way at one end as the other way at the other. */
+export function leanOf(edge: RigLedge, at: number): number {
+  const { box, alongZ } = edge;
+  const middle = (alongZ ? box.z0 + box.z1 : box.x0 + box.x1) / 2;
+  return (at - middle) * Math.tan(slantOn(edge)) * (alongZ ? -1 : 1);
+}
 /** Whether there is room for no more than fingertips on what a hand holds. */
-export const isCrimp = ({ L }: RigHold): boolean => !!(L as RigLedge & { box: Kept }).box.crimp;
+export const isCrimp = ({ L }: RigHold): boolean => !!(L.box as Kept).crimp;
 /** Whether the box a hand holds has been taken out of the world. */
-export const isGone = ({ L }: RigHold): boolean => !!(L as RigLedge & { box: Kept }).box.isGone;
+export const isGone = ({ L }: RigHold): boolean => !!(L.box as Kept).isGone;
 /** Where boxes came or went, and which state of the world that made. */
 type Change = { state: number; x0: number; z0: number; x1: number; z1: number };
 
@@ -215,8 +226,6 @@ export class Ground extends PA.World {
     );
   }
 
-  /** While a hand looks for a hold: the body of the rock stands out in front of holds that are in plain sight. */
-  isAiming = false;
   private isFeeling = false;
   /** Whether room for a hand was felt for as the box was made: then other edges felt for beside it are no bar to it either. */
   private isFelt = false;
@@ -239,10 +248,21 @@ export class Ground extends PA.World {
     return met ?? (this.floor((x0 + x1) / 2, (z0 + z1) / 2, y1) > y0 + 0.02 ? HILL : null);
   }
 
-  override raycast(...[x, y, z, dx, dy, dz, info]: Parameters<InstanceType<typeof PA.World>["raycast"]>): number {
+  override raycast(...ray: Parameters<InstanceType<typeof PA.World>["raycast"]>): number {
+    return this.cast(0, ...ray);
+  }
+
+  /** How far along this way rock is seen, no further than `most`; for ever if none is. The body of the rock may stand out in front of holds that are in plain sight. */
+  seenAsFarAs({ x, y, z }: Point, way: Point, most: number): number {
+    const met = this.cast(ROUGHLY, x, y, z, way.x * most, way.y * most, way.z * most);
+    return met <= 1 ? met * most : Infinity;
+  }
+
+  /** As `raycast`, into the body of the rock by so much. */
+  private cast(into: number, ...[x, y, z, dx, dy, dz, info]: Parameters<InstanceType<typeof PA.World>["raycast"]>): number {
     const hit: NonNullable<typeof info> = info ?? {};
     let met = super.raycast(x, y, z, dx, dy, dz, hit);
-    if (this.isAiming && met <= 1 && hit.box?.kind === ROCK) met = Math.min(1, met + ROUGHLY / Math.hypot(dx, dy, dz));
+    if (into && met <= 1 && hit.box?.kind === ROCK) met = Math.min(1, met + into / Math.hypot(dx, dy, dz));
     const steps = Math.min(MOST_RAY_STEPS, Math.ceil(Math.hypot(dx, dy, dz) / RAY_STEP));
     const last = Math.min(1, met);
     const isInHill = (t: number) => y + dy * t < this.floor(x + dx * t, z + dz * t, y + dy * t);
