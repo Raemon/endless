@@ -57,7 +57,7 @@ export class Viewpoint {
     private readonly world: Pick<RigWorld, "raycast">,
     look: { yaw: number; pitch: number },
     /** Brings a spot near the head to where it may look from. */
-    private readonly keepOut: (spot: Point, from?: Point) => void = () => {},
+    private readonly keepOut: (spot: Point, seconds: number, from?: Point) => void = () => {},
   ) {
     this.yaw = look.yaw;
     this.pitch = look.pitch;
@@ -176,7 +176,7 @@ export class Viewpoint {
     const roll = this.tilt.x + PA.noise1(time * 31) * shaking;
     this.forward.copy(wayOf(this.yaw, this.pitch));
     this.eye.set(at.x + felt.x, at.y + dip + felt.y, at.z + felt.z);
-    this.keepOut(this.eye, between(player.prevEye, player.eye, share));
+    this.keepOut(this.eye, seconds, between(player.prevEye, player.eye, share));
     if (this.isFirstPerson) {
       this.camera.position.copy(this.eye);
       this.camera.rotation.set(this.pitch - this.nod + this.tip.x * 0.08 + felt.pitch, this.yaw, roll + felt.roll);
@@ -185,7 +185,7 @@ export class Viewpoint {
       const steady = { x: x - felt.x * 0.8, y: y - dip - felt.y * 0.8, z: z - felt.z * 0.8 };
       this.standBehind(player, steady, seconds);
       this.camera.position.set(this.boom!.x, this.boom!.y, this.boom!.z);
-      this.keepOut(this.camera.position);
+      this.keepOut(this.camera.position, seconds);
       this.camera.rotation.set(this.pitch, this.yaw, (roll + felt.roll * 0.6) * 0.4);
     }
     this.aim.copy(this.boom ? this.aimFrom(player) : this.eye);

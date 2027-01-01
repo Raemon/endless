@@ -98,11 +98,13 @@ const Masonry = {
   parts(x, y, z, r) {
     const all = []; for (const s of sites.values()) {
       if (!s.grp || hypot(s.x - x, s.z - z) > s.r + 40) continue;
-      for (const n in s.named) if (!LOOSE.has(n)) for (const m of s.named[n]) { const { center, radius } = m.geometry.boundingSphere, { x: a, y: b, z: c } = m.position; if (!m.visible || hypot(s.x + a - x, s.y + b - y, s.z + c - z) > center.length() + radius + r) continue; const p = stoodUp(m, s.y); all.push({ p, s: 1, t: { x: s.x, z: s.z }, I: closeTo(p, x - s.x, y, z - s.z, r) }); }
+      for (const n in s.named) if (!LOOSE.has(n)) for (const m of s.named[n]) { const ball = m.geometry.boundingSphere; if (!ball || !m.visible || isGoing(s, n, m)) continue; const { center, radius } = ball, { x: a, y: b, z: c } = m.position; if (hypot(s.x + a - x, s.y + b - y, s.z + c - z) > center.length() + radius + r) continue; const p = stoodUp(m, s.y); all.push({ p, s: 1, t: { x: s.x, z: s.z }, I: closeTo(p, x - s.x, y, z - s.z, r) }); }
     }
     return all;
   },
 };
+/** What shuts the way to a secret is passed from the moment that is done, though it takes a while to go. */
+const GOING = new Set(['door', 'slab', 'lid', 'cairn', 'heap', 'latch', 'early', 'earlier']), isGoing = (s, n, m) => GOING.has(n) && !!s.secrets[m.userData.p.s]?.done;
 /** Parts that a head may be in, or that are in nobody's way. */
 const LOOSE = new Set(['flame', 'stream', 'gift', 'carrier', 'parcel', 'traveller', ...FIDDLY]);
 /** The corners of a part where it is now in its place, and how high up in the world. */

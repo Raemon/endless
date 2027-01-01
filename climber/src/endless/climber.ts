@@ -42,8 +42,6 @@ const COMES_IN = 0.15;
 /** Rock against the head moves the body off it no faster than this, in metres a second; what is left the view makes up for. */
 const PUSHED_A_SECOND = 1.5;
 const CLEAR_ENOUGH = 1e-4;
-/** How far the top of a body is over its eye, at least. */
-const OVER_THE_EYE = 0.12;
 /** How far the head stoops under a roof, tried in such steps, and how fast. */
 const MOST_STOOP = 0.3;
 const STOOP_STEP = 0.05;
@@ -341,13 +339,6 @@ export class HillClimber extends BlockClimber {
 
   /** How much lower than they would they hold their head, under a low roof. */
   stoop = 0;
-
-  /** From where the head is, for what is drawn: while they get down, the eye lags behind the body, and may be in what that is already under. */
-  headFor(eye: Point): Point {
-    const at = { ...eye, y: eye.y - this.stoop };
-    const lag = this.eyeOff - (this.height - OVER_THE_EYE);
-    return lag > this.stoop && this.hills.skin.offBuilt(at, BUILT) === 0 ? { ...eye, y: eye.y - lag } : at;
-  }
 
   /** The head stoops under a roof or a beam if that will do; or else the body keeps far enough off rock for it to be clear. What people
    * built never moves the body but by its boxes. */

@@ -1,5 +1,5 @@
 // The line in the corner: what the middle of the view rests on. Ten times a second a ray is run against what is already here (the squares of ground,
-// the blocks, the plants, whatever moves), nearest first, so that each kind only has to look as far as the last thing found. It makes next to nothing new.
+// the blocks, the plants, whatever moves), nearest first, so that each kind only has to look as far as the last thing found.
 const ray = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, t: 0, a: '', b: '', c: '', site: null, block: null, at: 0 };
 const found = (t, a, b = '', c = '', site = null) => { ray.t = t; ray.a = a; ray.b = b; ray.c = c; ray.site = site; ray.block = null; };
 const { MATTER } = SHARED;
@@ -29,7 +29,7 @@ function nameGround() {
 }
 
 /** Whether a ray passes a square of blocks by. */
-const isPast = ({ lo, hi }, x, y, z, dx, dy, dz, most) => { const p = lo.map((v, k) => (v + hi[k]) / 2), h = lo.map((v, k) => (hi[k] - v) / 2); return !([x, y, z].every((v, k) => abs(v - p[k]) <= h[k]) || entry({ p, h, ways: LEVEL }, x, y, z, dx, dy, dz, most)); }, LEVEL = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+const isPast = ({ lo, hi }, x, y, z, dx, dy, dz, most) => entry({ p: lo.map((v, k) => (v + hi[k]) / 2), h: lo.map((v, k) => (hi[k] - v) / 2), ways: UNTURNED }, x, y, z, dx, dy, dz, most) < 0;
 function rayBlocks(b, site) {
   const ox = ray.x - b.at[0], oy = ray.y - b.at[1], oz = ray.z - b.at[2], { a } = b, { dx, dy, dz } = ray; if (isPast(b, ox, oy, oz, dx, dy, dz, ray.t)) return;
   for (let i = 0, n = b.mesh.geometry.instanceCount * BLOCK.n; i < n; i += BLOCK.n) {

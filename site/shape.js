@@ -56,10 +56,10 @@ const shaping = ({ HOLD, BLOCK, PLANT, VERTEX, PACK: [AXIS, SOLID, ROOM, NAME], 
     const turn = a[i + BLOCK.turn], { mat, axis, solid } = unpack(a[i + BLOCK.kind]), p = [a[i], a[i + 1], a[i + 2]], h = [a[i + BLOCK.wide], a[i + BLOCK.high], a[i + BLOCK.deep]], ways = turn ? turned(axis, Math.cos(turn), Math.sin(turn)) : UNTURNED, far = turn ? p.map((_, q) => h[0] * Math.abs(ways[0][q]) + h[1] * Math.abs(ways[1][q]) + h[2] * Math.abs(ways[2][q])) : h;
     return { solid, turn, axis, p, h, ways, far, isOpen: !solid && (mat === CLOTH || a[i + BLOCK.glow] > 0) };
   };
-  /** How far along a ray, and no further than `most`, a block begins; nothing if it does not, or the ray begins inside. */
+  /** How far along a ray, and no further than `most`, a block begins: 0 if the ray begins inside it, -1 if it misses. */
   const entry = ({ p, h, ways }, x, y, z, dx, dy, dz, most) => {
     const a = x - p[0], b = y - p[1], c = z - p[2]; let from = 0, to = most;
-    for (let k = 0; k < 3; k++) { const w = ways[k], at = w[0] * a + w[1] * b + w[2] * c, by = w[0] * dx + w[1] * dy + w[2] * dz; if (Math.abs(by) < 1e-9) { if (Math.abs(at) > h[k]) return 0; continue; } const u = (-h[k] - at) / by, v = (h[k] - at) / by; from = Math.max(from, Math.min(u, v)); to = Math.min(to, Math.max(u, v)); if (from > to) return 0; }
+    for (let k = 0; k < 3; k++) { const w = ways[k], at = w[0] * a + w[1] * b + w[2] * c, by = w[0] * dx + w[1] * dy + w[2] * dz; if (Math.abs(by) < 1e-9) { if (Math.abs(at) > h[k]) return -1; continue; } const u = (-h[k] - at) / by, v = (h[k] - at) / by; from = Math.max(from, Math.min(u, v)); to = Math.min(to, Math.max(u, v)); if (from > to) return -1; }
     return from;
   };
   const isIn = ({ p, h, ways }, x, y, z) => { const a = x - p[0], b = y - p[1], c = z - p[2]; for (let k = 0; k < 3; k++) { const w = ways[k]; if (Math.abs(w[0] * a + w[1] * b + w[2] * c) >= h[k]) return false; } return true; };
@@ -159,6 +159,6 @@ const shaping = ({ HOLD, BLOCK, PLANT, VERTEX, PACK: [AXIS, SOLID, ROOM, NAME], 
   const placed = (b, x, z) => { const o = Float64Array.from(b); for (let i = 0; i < o.length; i += 7) { o[i] += x; o[i + 3] += x; o[i + 2] += z; o[i + 5] += z; } return o; };
   /** Panes of glass with a light behind them: where, and what colour. */
   const panes = b => { const o = []; for (let i = 0; i < b.length; i += BLOCK.n) if (b[i + BLOCK.glow] >= 1 && unpack(b[i + BLOCK.kind]).mat === GLASS) o.push([b[i], b[i + 1], b[i + 2], b[i + BLOCK.r], b[i + BLOCK.g], b[i + BLOCK.b]]); return o; };
-  return { ball, creased, plant, stands, squares, panes, small, placed, unpack, drawn, entry, REACH };
+  return { ball, creased, plant, stands, squares, panes, small, placed, unpack, drawn, entry, UNTURNED, REACH };
 };
-const { unpack, drawn, entry, REACH } = shaping(SHARED); // REACH: how far, in metres, a limb may join from the foot of its plant
+const { unpack, drawn, entry, UNTURNED, REACH } = shaping(SHARED); // REACH: how far, in metres, a limb may join from the foot of its plant
