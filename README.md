@@ -196,7 +196,7 @@ cd tests && python3 names.py && python3 all.py
 
 `all.py mountain` runs those with that word in them.
 
-`company.py` puts two people in one world through the real server, and takes a part to do: `people`, `world`, `hunted`, `tricks` or `late` (first `npm ci --prefix server`). `npm test --prefix server` tests the server alone.
+`company.py` puts two people in one world through the real server, and takes `people` or `world` to do a part of it (first `npm ci --prefix server`). `npm test --prefix server` tests the server alone.
 
 `python3 frames.py` measures instead: how long each frame keeps the page's thread busy, and what the slowest were doing.
 
