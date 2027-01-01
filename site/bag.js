@@ -41,7 +41,7 @@ const refuse = () => { Snd.no(); $('pips').animate([0, 4, -4, 3, 0].map(x => ({ 
 let parcel = null;
 /** The parcel hangs from the left hand, which is out of sight when you look out of your own eyes; so there it is carried lower left in the view. */
 async function carryParcel() {
-  if (parcel && parcel.userData.look !== job?.look) { parcel.removeFromParent(); parcel = null; } if (!job || parcel) return; job.look ||= newLook();
+  if (parcel && parcel.userData.look !== job?.look) { parcel.removeFromParent(); parcel = null; } limb.hands[0].laden = !!job; if (!job || parcel) return; job.look ||= newLook();
   const m = parcel = new THREE.Mesh(new THREE.BufferGeometry(), M.thing), look = m.userData.look = job.look, { geometry } = await giftMesh(WRAPPED, look); m.geometry = geometry; m.castShadow = true;
 }
 function holdParcel() {
@@ -79,7 +79,7 @@ async function sprout(x, y, z) {
   const y0 = groundH(x, z) - .5, from = max(y - y0, .6), top = from + 24, sol = { x, z, a: 2.2, y1: y0 + from };
   Snd.puff(180, .25, 2.4, 2, 700); for (let i = 0; i < 9; i++) Snd.note(i, .08, 0, 0, i * .22);
   const t = tempAdd(g, x, y0, z, 240, t => { const k = smooth(0, 2.6, t.t), end = smooth(236, 240, t.t), h = mix(from, top, k) * (1 - end); stem.scale.set(1, h, 1); leaf.position.y = h; leaf.rotation.y = k * 3; sol.y1 = y0 + h; });
-  t.sol = sol; t.what = ['vine', 'stem']; stalks.push(t); if (stalks.length > 4) { stalks[0].t = 236; stalks.shift(); } 
+  t.sol = sol; t.at = [x, y, z]; t.what = ['vine', 'stem']; stalks.push(t); if (stalks.length > 4) { stalks[0].t = 236; stalks.shift(); } return t;
 }
 let bird = null;
 async function fly() { if (bird) { bird.t = 99; return; } const m = await giftMesh(GLIDER, bag.looks[GLIDER] ||= newLook()); m.scale.setScalar(1); Snd.puff(700, .1, 1.2, 1, 2000); bird = { x: me.x, y: me.y + 2, z: me.z, yaw: me.yaw, t: 0, m: put(m, me.x, me.y + 2, me.z) }; }

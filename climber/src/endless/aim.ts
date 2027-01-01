@@ -10,14 +10,14 @@ const T = PA.TUNE;
 const HANDS_APART = 0.12;
 /** Both hands sent to one spot, the second goes to its own side of the first unless the other side is nearer by more than this. */
 const OWN_SIDE = 0.1;
-/** How far along a wall a hand goes past the other when it is sent there. Any more wrings one of them off. */
-const CROSSES = 0.45;
+/** How far along a wall a hand goes past the other when it is sent there: any more wrings one of them off. And when both are flung out at it in the air. */
+const CROSSES = { sent: 0.45, flung: 0.25 };
 /** How far from where they look an edge may be to be the one they mean (see `offSight`). In the air, whatever can be had will do. */
 const MEANT = 0.35;
 /** Of an edge they mean, the hand may take a spot this far along from the one looked at, or on a stone this much higher or lower; else it cannot be had. */
 const GIVE = { along: 0.3, up: 0.1 };
 /** Looking at a face is looking at the edge over it: a spot above the line of sight is so much nearer to it than one as far to the side or below. */
-const ABOVE = 0.5;
+const ABOVE = 0.33;
 /** From the eye to the fingers; and nearer the eye than this is no nearer. */
 const ARM = 1;
 const AT_THE_EYE = 0.25;
@@ -168,13 +168,14 @@ function takes(climber: HillClimber, hand: RigHand, edge: RigLedge): (at: number
   const other = otherHand(climber, hand);
   const shoulder = shoulderOf(climber, hand);
   const reach = reachOf(climber);
+  const crosses = isInAir(climber) ? CROSSES.flung : CROSSES.sent;
   const { nx, nz } = facing(edge);
   const facesIt = -(climber.fh.x * nx + climber.fh.z * nz);
   return (at) => {
     const hold = climber.makeHold(edge, at);
     if (!other.hold && distance(hold, shoulder) > reach) return false;
     if (other.hold && distance(hold, other.hold) < HANDS_APART) return false;
-    if (other.hold && climber.pastOther(hand, hold.x, hold.z, other.hold, edge.nx, edge.nz) > CROSSES) return false;
+    if (other.hold && climber.pastOther(hand, hold.x, hold.z, other.hold, edge.nx, edge.nz) > crosses) return false;
     if (!climber.gripSpotOK(hand, edge, hold.x, hold.z, shoulder, facesIt)) return false;
     if (other.hold && !(climber.mode === "hang" ? canLeanTo(climber, hand, hold) : climber.feasibleWith(hand, hold.x, hold.y, hold.z, edge.nx, edge.nz, other))) return false;
     return !climber.isHidden(hold);

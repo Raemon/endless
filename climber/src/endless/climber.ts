@@ -1,7 +1,7 @@
-import { lerp } from "@/lib/math";
+import { clamp, distance, lerp } from "@/lib/math";
 import { BlockClimber } from "../climber/blockClimber";
 import { aimedHold, sightOn } from "./aim";
-import { isOnFoot, otherHand, PA, type Point, type RigHand, type RigHold, type RigInput, type RigLedge, type StandSpot } from "../climber/pa";
+import { isOnFoot, otherHand, PA, type Point, type RigHand, type RigHold, type RigInput, type RigLedge, type StandSpot, type WrittenHold } from "../climber/pa";
 import { isCrimp, isGone, leanOf, type Ground } from "./ground";
 import { leanTo } from "./lean";
 import { stayOnRock, wallAhead } from "./wallrun";
@@ -26,6 +26,8 @@ T.camStepW = 7;
 /** The climbing game's holds are rails and rows of pockets. Stones here lie anyhow: a hand that shuffles along unasked may go
  * a little past the other. One that is sent goes further (`aim.ts`). */
 T.noCross = 0.25;
+/** A hold this near to where one was is that one, in metres. */
+const SAME_HOLD = 0.005;
 type HowToFind = [quiet?: boolean, preview?: boolean, nearest?: boolean];
 
 /** Pulling for so many seconds and no higher for it, they are as high as they will get. It is longer than a heave takes to gather. */
@@ -60,6 +62,10 @@ const SLIDE_DRAG = 1.5;
 const HEADLONG_SLOPE = 0.5;
 const HEADLONG_SPEED = 5;
 const HEADLONG_SECONDS = 1.1;
+/** Off the ground for no longer than this, in seconds, they have only stepped down. */
+const STEP_DOWN_SECONDS = 0.15;
+/** How long an empty hand gropes for what it cannot have. */
+const GROPE_SECONDS = 1;
 /** Deeper than this a body on the bottom floats off it. */
 const AFLOAT = 1.35;
 
@@ -115,6 +121,22 @@ export class HillClimber extends BlockClimber {
 
   override edgeZ(edge: RigLedge, at: number): number {
     return edge.alongZ ? at : edge.e + leanOf(edge, at);
+  }
+
+  /** What a hand held when it was written down, found again on its edge. */
+  override holdAt(was: WrittenHold): RigHold | null {
+    const { x, y, z, nx, nz, isLip } = was;
+    for (const edge of this.hills.ledgesNear(x, z, 0.3, [], y - SAME_HOLD, y + SAME_HOLD)) {
+      const hold = this.makeHold(edge, clamp(edge.alongZ ? z : x, edge.lo, edge.hi));
+      if (edge.nx === nx && edge.nz === nz && distance(hold, was) < SAME_HOLD) return { ...hold, isLip };
+    }
+    return null;
+  }
+
+  override snapshot() {
+    const written = super.snapshot();
+    written.hands.forEach(({ hold }, index) => hold && this.hands[index].hold?.isLip && Object.assign(hold, { isLip: true }));
+    return written;
   }
 
   /** The body is moved to see that there is room for it (`canLeanTo`), and is not turned to face the hold. */
@@ -258,6 +280,7 @@ export class HillClimber extends BlockClimber {
     this.lifted = 0;
     this.holdBackLeap(input);
     super.tick(seconds, input);
+    this.raiseHands(input);
     if (isOnFoot(this) || this.mode === "swim") this.hasLeapt = false;
     const rising = isOnFoot(this) ? this.lifted / seconds : 0;
     if (wasOnFoot && isOnFoot(this)) ease.v -= rising - this.rising;
@@ -266,8 +289,53 @@ export class HillClimber extends BlockClimber {
     this.camStep += ease.x;
   }
 
+  override updateArming(input: RigInput) {
+    this.hands.forEach((hand, index) => {
+      if (hand.state === "free" && input.grabPressed[index]) hand.gropedAt = this.time;
+    });
+    super.updateArming(input);
+  }
+
+  /** A hand that does not get to what it was sent for gropes too. */
+  override updateHands(seconds: number, input: RigInput) {
+    const reaching = this.hands.filter(({ state }) => state === "reach");
+    super.updateHands(seconds, input);
+    for (const hand of reaching) if (hand.state === "free") hand.gropedAt = this.time;
+    if (this.mode === "hang") this.forgetMisses();
+  }
+
+  /** On a wall a click is for what is looked at then, not for what comes before the eye while the hand still gropes. */
+  private forgetMisses() {
+    for (const hand of this.hands) if (hand.state === "free" && hand.cool <= 0) hand.armed = false;
+  }
+
+  /** A hand that found nothing gropes, whatever the body does, and then stays up until it or the body is needed. On a wall any free
+   * hand does. */
+  private raiseHands({ letGo, crouchPressed, ...input }: RigInput) {
+    const onWall = this.mode === "hang";
+    const isLetGo = letGo || crouchPressed;
+    // what was only free on a wall goes down with them when they leave it
+    const canStayUp = this.isStrolling(input) && !isLetGo && !this.wasOnWall;
+    const hasHandsFree = this.mode !== "mantle" && this.mode !== "dead";
+    for (const hand of this.hands) {
+      const isEmpty = hand.state === "free" && hasHandsFree && (onWall || !hand.laden);
+      const isStillSent = hand.gropedAt != null && (hand.armed || this.time - hand.gropedAt < GROPE_SECONDS);
+      const isGroping = isEmpty && !isLetGo && isStillSent;
+      if (!isGroping) hand.gropedAt = null;
+      hand.raised = isEmpty && (isGroping || onWall || (canStayUp && !!hand.raised));
+    }
+    this.wasOnWall = onWall;
+  }
+  private wasOnWall = false;
+
+  private isStrolling({ run, mx, mz }: Pick<RigInput, "run" | "mx" | "mz">): boolean {
+    const isDropping = !this.onGround && (this.jumping || this.airTime > STEP_DOWN_SECONDS);
+    return this.mode === "loco" && !isDropping && !this.sliding && !(run && (mx || mz));
+  }
+
   override reset(at: Parameters<BlockClimber["reset"]>[0]) {
     super.reset(at);
+    for (const hand of this.hands) Object.assign(hand, { raised: false, gropedAt: null });
     if (this.ease) this.ease.x = this.ease.v = this.rising = 0;
   }
 

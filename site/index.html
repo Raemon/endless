@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
+<meta name="commit" content="">
 <title>The long way round</title>
 <meta name="claude:search" content="An endless first-person walking simulator, a game played in the browser. You wander naturalistic 3D country of mountains, rivers, canyons, dunes, coasts and woods, under weather that moves with the wind, among animals that graze, drink and hunt. Every world is rolled with laws of its own. Cliffs and buildings are climbed hand by hand, towns are built by their own histories, and puzzles are the working parts of old places. Also: exploration game, procedural world, infinite landscape, walking sim.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -49,7 +50,8 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{o
 #hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .8s}#hud.on{opacity:1}
 #dot{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fffaf0cc;box-shadow:0 0 4px #0008;transition:transform .2s}#dot.near{transform:scale(2.6);background:var(--sun)}.walking #view{cursor:crosshair}
 #grip{position:absolute;left:50%;top:calc(50% + 34px);width:90px;height:4px;margin-left:-45px;background:#0007;border-radius:3px;overflow:hidden;opacity:0;transition:opacity .4s}#grip i{display:block;height:100%;background:var(--ink);transform-origin:0 50%}#grip.low i{background:#ff7a4a}
-#label,#meter{position:absolute;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#fffaf0e0;text-shadow:0 0 2px #0b1226,0 0 3px #0b1226,0 0 7px #0b1226;white-space:pre;contain:content}
+#label,#meter,#moment{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#fffaf0e0;text-shadow:0 0 2px #0b1226,0 0 3px #0b1226,0 0 7px #0b1226}
+#label,#meter{position:absolute;white-space:pre;contain:content}
 #label{left:max(14px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));width:min(520px,70vw);height:4.5em;display:flex;flex-direction:column;justify-content:flex-end}#label b{font-weight:400;color:var(--sun);order:-1}
 #meter{position:fixed;left:max(14px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));pointer-events:none}
 #held{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px;filter:drop-shadow(0 0 2px #0b1226b0)}
@@ -84,6 +86,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{o
 #pane input::-webkit-slider-thumb{appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;background:var(--ink)}#pane input::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:var(--ink)}#pane input:focus-visible{outline:2px solid #fff;outline-offset:1px;border-radius:6px}
 #presets{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:10px}#presets button{min-height:36px;padding:0;font-size:15px;border-radius:8px;backdrop-filter:none}#presets [aria-pressed=true]{background:var(--sun);color:var(--deep)}
 @media (max-width:600px) and (orientation:portrait){#pane{inset:36% 0 0;width:100%;border-radius:16px 16px 0 0}}
+#moment{position:fixed;left:max(8px,env(safe-area-inset-left));bottom:max(6px,env(safe-area-inset-bottom));max-width:calc(100% - 416px);min-height:36px;padding:0 8px;display:flex;align-items:center;gap:8px;background:none}@media (hover:hover){#moment:hover{color:var(--sun)}}.touch #moment{min-height:42px}
+#moment svg{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;filter:drop-shadow(0 0 2px #0b1226)}#where{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:600px) and (orientation:portrait){#moment{bottom:calc(64% + 6px);max-width:calc(100% - 16px)}}
 .touch #pane label{min-height:42px}.touch #presets button{min-height:42px}
 </style>
 <section id="pane" class="off" aria-label="Paused" inert>
@@ -91,6 +96,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{o
   <div id="rows"><div id="basics"></div><h3>Graphics</h3><div id="presets"></div><div id="knobs"></div></div>
   <footer><button class="alt invite" hidden>Invite</button><button id="leave" class="alt">Title page</button></footer>
 </section>
+<button id="moment" title="Copy" hidden><svg viewBox="0 0 14 14" aria-hidden="true"><rect x="4.75" y="4.75" width="8.5" height="8.5" rx="1.5"/><path d="M2.5 9.25h-.25a1.5 1.5 0 0 1-1.5-1.5v-5.5a1.5 1.5 0 0 1 1.5-1.5h5.5a1.5 1.5 0 0 1 1.5 1.5v.25"/></svg><span id="where" aria-live="polite"></span></button>
 <script src="three.min.js"></script>
 <script src="climber.js"></script>
 <script src="generator.js"></script>
@@ -126,6 +132,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{o
 <script src="herds.js"></script>
 <script src="hordes.js"></script>
 <script src="label.js"></script>
+<script src="moment.js"></script>
 <script src="pause.js"></script>
 <script src="input.js"></script>
 <script src="game.js"></script>

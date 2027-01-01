@@ -1077,6 +1077,9 @@
           _m.makeBasis(_c, _b, _d);
           tq.setFromRotationMatrix(_m);
           H.aim(POSES.spread); om = 34; pom = 30; ext = WRIST.press;
+        } else if (h.raised) {
+          this.raise(H, h, B, S, tp, tq); H.tryT = 9;
+          life = 1; om = 20; qRate = 16;
         } else if (hang) {
           // a hand with nothing in it does not dangle, nor does it go toward a hold just because you look at one: only
           // a click sends it. Asked to take something with nothing there, it goes to the rock where you look and feels
@@ -1122,7 +1125,7 @@
             if (!trying) this.clearHead(B, S, s, tp);
             if (H.far && !trying) this.inSight(H, B, S, s, tp, tq);
           }
-        } else if (h.armed && pl.mode !== 'dead') {
+        } else if (h.armed && h.raised === undefined && pl.mode !== 'dead') {
           // asked to take something with nothing there: held ready
           life = 0.6;
           if (this.tryFor(H, B, S, s, dt, time, tp, tq)) { om = H.tryT < LIMP ? 17 : 7; qRate = H.tryT < LIMP ? 14 : 7; elbowBack = H.tryT < LIMP ? 0 : 1; }
@@ -1201,6 +1204,7 @@
         H.lastState = h.state;
         if (h.state !== 'grip') h.strain = 0;
 
+        if (this.ease) this.ease(H, h, S, pinned, dt);
         if (!H.init) { H.pos.copy(tp); H.quat.copy(tq); H.last.copy(tp); H.init = true; }
         if (!pinned) {
           // implicit spring toward the target, so the hands carry weight
