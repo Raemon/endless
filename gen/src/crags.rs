@@ -428,7 +428,7 @@ impl Rock {
     /// What has come down and lodged on the ledges over a spot: grit mostly, stones here and there, seldom a block, thickest in patches.
     fn litter(&self, a: f32, b: f32, g: &mut Rng, out: &mut Vec<Stone>) {
         let much = smooth(-0.1, 0.5, noise(self.seed ^ 70, (self.x0 + a as f64) / 6., (self.z0 + b as f64) / 6.)); let (x, z) = (a + g.r(-0.4, 0.4), b + g.r(-0.4, 0.4)); if g.f() > much { return; }
-        for top in self.pile().along(x, z).into_iter().map(|s| s.1).filter(|t| self.bare([x, t + 0.12, z]) > 0.05) { let mut g = Rng::new(hash(self.seed, ((self.x0 + x as f64) * 50.) as i64 as i32, (top * 50.) as i32, 112));
+        for top in self.pile().along(x, z).into_iter().map(|s| s.1).filter(|t| self.bare([x, t + 0.12, z]) > 0.05 && (self.hollows.is_empty() || self.bare([x, t - 0.06, z]) < 0.)) { let mut g = Rng::new(hash(self.seed, ((self.x0 + x as f64) * 50.) as i64 as i32, (top * 50.) as i32, 112));
             let r = 0.07 + 0.12 * g.f() + 0.3 * g.f().powi(6); let squat = g.r(0.6, 0.95); let mid = [x, top + r * squat * 0.4, z]; let mut at = g.r(0., 6.); let faces: [(V3, f32); 9] = std::array::from_fn(|k| { let up = 1. - 2. * (k as f32 + 0.5) / 9.; at += 2.4 + g.r(-0.4, 0.4); let w = (1. - up * up).sqrt(); let n = norm([w * at.cos(), up / squat, w * at.sin()]); (n, dot(n, mid) + r * g.r(0.75, 1.)) });
             if let Some(mut s) = Stone::new(mid, &faces, Use::Rubble) { s.sink = [0., -(s.hi[1] - top + 0.03).min(0.59), 0.]; s.tone = g.r(0.85, 1.1); out.push(s); }
         }
