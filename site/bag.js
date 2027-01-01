@@ -41,7 +41,7 @@ const refuse = () => { Snd.no(); $('pips').animate([0, 4, -4, 3, 0].map(x => ({ 
 let parcel = null;
 /** The parcel hangs from the left hand, which is out of sight when you look out of your own eyes; so there it is carried lower left in the view. */
 async function carryParcel() {
-  if (parcel && parcel.userData.look !== job?.look) { parcel.removeFromParent(); parcel = null; } if (!job || parcel) return; job.look ||= newLook();
+  if (parcel && parcel.userData.look !== job?.look) { parcel.removeFromParent(); parcel = null; } limb.hands[0].laden = !!job; if (!job || parcel) return; job.look ||= newLook();
   const m = parcel = new THREE.Mesh(new THREE.BufferGeometry(), M.thing), look = m.userData.look = job.look, { geometry } = await giftMesh(WRAPPED, look); m.geometry = geometry; m.castShadow = true;
 }
 function holdParcel() {
