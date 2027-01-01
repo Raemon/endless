@@ -95,7 +95,7 @@ export class BlockClimber extends PA.Player {
   }
 
   /** Whether they are on their way out of a block. */
-  private isMakingRoom = false;
+  protected isMakingRoom = false;
 
   /** Lets go with any hand whose hold has been dug away or has fallen, and moves out of blocks that have come into the
    * body, to the nearest place there is room. */

@@ -212,8 +212,12 @@ export declare class RigPlayer {
   /** Whether a wall stands beside them, that way and so far off: where its face is, and if it is as high as their hips. */
   probeWall(dx: number, dz: number, reach: number): { plane: number; hip: boolean } | null;
   reset(at: Point & { yaw: number }): void;
+  /** Puts the eye back where the body has it. */
+  syncEye(): void;
   tick(seconds: number, input: RigInput): void;
   tickLoco(seconds: number, input: RigInput): void;
+  /** Moves a body that hangs by its hands. */
+  tickHang(seconds: number, input: RigInput): void;
   /** Somewhere behind an edge at (px, py, pz), facing (nx, nz), to get onto over it: up to `up` higher than it, reached
    * from in front of `from`, and no nearer than `back`. */
   standSpot(px: number, py: number, pz: number, nx: number, nz: number, up?: number, from?: Point, back?: number): StandSpot | null;

@@ -5,7 +5,9 @@ t.ev("""/** How far from a spot the nearest corner, edge or face is of what is d
  window.offRock=(x,y,z,r)=>{let best=r;for(const {p,s,t,I} of Rocks.about(x,y,z,r))for(let i=0;i<I.length;i+=3){const [A,B,C]=[0,1,2].map(k=>new Vector3(p[I[i+k]]+t.x*s,p[I[i+k]+1],p[I[i+k]+2]+t.z*s)),spot=new Vector3(x,y,z);best=Math.min(best,new THREE.Triangle(A,B,C).closestPointToPoint(spot,new Vector3()).distanceTo(spot))}return best};
  window.lookedFrom=()=>limb.aim.on?limb.aim:limb.eye;
  /** Whether a hand still takes a hold, or any, once something wide is drawn between it and where they look from. */
- window.takesThroughScreen=(h,q)=>{const e=lookedFrom(),at=(a,b)=>[(e.x+q.x)/2+q.nz*a,(e.y+q.y)/2+b,(e.z+q.z)/2-q.nx*a],p=[at(-3,-3),at(3,-3),at(3,3),at(-3,3)].flat();rockInReach(e,4).push({p,s:0,t:{x:0,z:0},I:[0,3,6,0,6,9,6,3,0,9,6,0]});const is=!!limb.findGrip(h,true,true);inReach.at=-1;return is};
+ window.takesThroughScreen=(h,q)=>{const e=lookedFrom(),at=(a,b)=>[(e.x+q.x)/2+q.nz*a,(e.y+q.y)/2+b,(e.z+q.z)/2-q.nx*a],p=[at(-3,-3),at(3,-3),at(3,3),at(-3,3)].flat();screen={p,s:0,t:{x:0,y:0,z:0},I:[0,3,6,0,6,9,6,3,0,9,6,0]},{about}=Rocks;Rocks.about=(...at)=>[...about(...at),screen];Skin.forget();const is=!!limb.findGrip(h,true,true);Rocks.about=about;Skin.forget();return is};
+ /** How much of the way from a spot to just off a hold is behind drawn rock, in metres. */
+ window.rockBefore=({x,y,z},q)=>{const dx=q.x+q.nx*.03-x,dy=q.y+.03-y,dz=q.z+q.nz*.03-z;return (1-Rocks.along({x,y,z,dx,dy,dz,t:1}))*Math.hypot(dx,dy,dz)};
  /** Whether the parts of a wide cube that narrower ones stand in for are still met, though they are not drawn. */
  window.meetsUndrawn=()=>{const wide=[...Rocks.tiles.values()].find(t=>t.l&&t.o?.visible&&!t.busy),{position:{array:p}}=wide.o.geometry.attributes,a=wide.o.geometry.index.array[0]*3,s=16*4**wide.l,meets=()=>Rocks.about(p[a]+wide.x*s,p[a+1],p[a+2]+wide.z*s,.3).some(q=>q.t===wide),{gone}=wide;
   wide.gone=[];const before=meets();wide.gone=[...Array(64).keys()];const after=meets();wide.gone=gone;return {before,after}};0""")

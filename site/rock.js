@@ -70,10 +70,10 @@ const Rocks = (() => {
       };
       if (among) { for (const { p, s, t, I } of among) for (let i = 0; i < I.length; i += 3) meet(p, x - t.x * s, y, z - t.z * s, I[i], I[i + 1], I[i + 2]); return best; }
       for (const t of tiles.values()) {
-        if (!t.o?.visible || t.busy) continue; const s = SIDE(t.l), ox = x - t.x * s, oy = y - t.y * s, oz = z - t.z * s, hit = (o, d) => abs(d) < 1e-9 ? o > 0 && o < s ? [-Infinity, Infinity] : [1, 0] : d > 0 ? [-o / d, (s - o) / d] : [(s - o) / d, -o / d];
+        if (!t.o?.visible || t.busy) continue; const s = SIDE(t.l), over = OVER[t.l], ox = x - t.x * s, oy = y - t.y * s, oz = z - t.z * s, hit = (o, d) => { const a = -over - o, b = s + over - o; return abs(d) < 1e-9 ? a < 0 && b > 0 ? [-Infinity, Infinity] : [1, 0] : d > 0 ? [a / d, b / d] : [b / d, a / d]; };
         const [a, b] = hit(ox, dx), [c, d] = hit(oy, dy), [e, f] = hit(oz, dz), from = max(a, c, e, 0), to = min(b, d, f); if (from > to || from > best) continue;
         // only the parts of it that the ray comes near: a wide cube has a hundred thousand triangles
-        const { index: { array: I }, attributes: { position: { array: p } } } = t.o.geometry, w = s / 4, over = OVER[t.l];
+        const { index: { array: I }, attributes: { position: { array: p } } } = t.o.geometry, w = s / 4;
         const beside = (o, d, k) => { const lo = k * w - over - o, hi = lo + w + 2 * over; if (abs(d) < 1e-9) { if (lo > 0 || hi < 0) far = -1; return; } near = max(near, min(lo / d, hi / d)); far = min(far, max(lo / d, hi / d)); }; let near, far;
         for (let q = 0; q < 64; q++) {
           const start = t.from[q], end = t.from[q + 1]; if (start === end || t.gone.includes(q)) continue; near = 0; far = best; beside(ox, dx, q & 3); beside(oy, dy, q >> 2 & 3); beside(oz, dz, q >> 4); if (near > far) continue;
@@ -85,8 +85,8 @@ const Rocks = (() => {
     /** What is drawn within `r` of a spot, for several short rays there. */
     about(x, y, z, r) {
       const all = []; for (const t of tiles.values()) {
-        if (!t.o?.visible || t.busy) continue; const s = SIDE(t.l), ox = x - t.x * s, oy = y - t.y * s, oz = z - t.z * s, REACH = 1 + r; if (min(ox, oy, oz) < -REACH || max(ox, oy, oz) > s + REACH) continue; // stones stand out over the sides of their tiles
-        const { index: { array: J }, attributes: { position: { array: p } } } = t.o.geometry, I = [], past = (a, b, c, o) => a < o - r && b < o - r && c < o - r || a > o + r && b > o + r && c > o + r, w = s / 4, over = OVER[t.l] + r, isFar = (o, k) => o < k * w - over || o > (k + 1) * w + over;
+        if (!t.o?.visible || t.busy) continue; const s = SIDE(t.l), ox = x - t.x * s, oy = y - t.y * s, oz = z - t.z * s, over = OVER[t.l] + r; if (min(ox, oy, oz) < -over || max(ox, oy, oz) > s + over) continue; // stones stand out over the sides of their tiles
+        const { index: { array: J }, attributes: { position: { array: p } } } = t.o.geometry, I = [], past = (a, b, c, o) => a < o - r && b < o - r && c < o - r || a > o + r && b > o + r && c > o + r, w = s / 4, isFar = (o, k) => o < k * w - over || o > (k + 1) * w + over;
         for (let q = 0; q < 64; q++) { if (t.gone.includes(q) || isFar(ox, q & 3) || isFar(oy, q >> 2 & 3) || isFar(oz, q >> 4)) continue;
           for (let i = t.from[q]; i < t.from[q + 1]; i += 3) { const A = J[i] * 3, B = J[i + 1] * 3, C = J[i + 2] * 3; if (past(p[A], p[B], p[C], ox) || past(p[A + 1], p[B + 1], p[C + 1], y) || past(p[A + 2], p[B + 2], p[C + 2], oz)) continue; I.push(A, B, C); } } if (I.length) all.push({ p, s, t, I });
       }

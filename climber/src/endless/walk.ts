@@ -5,6 +5,7 @@ import { Viewpoint } from "../climber/viewpoint";
 import { isInReach } from "./aim";
 import { HillClimber } from "./climber";
 import { GentleFeel } from "./feel";
+import { keepOut, sightIn } from "./head";
 import { AskewHands } from "./hands";
 import { facing, Ground, isCrimp, type Floor } from "./ground";
 import { holdInSight } from "./sight";
@@ -52,7 +53,9 @@ class Walk {
   constructor(floor: Floor, private readonly waterAt: (x: number, z: number) => number) {
     this.ground = new Ground(floor);
     this.climber = new HillClimber(this.ground);
-    this.view = new Viewpoint(this.ground, { yaw: 0, pitch: 0 });
+    this.view = new Viewpoint(sightIn(this.ground), { yaw: 0, pitch: 0 }, (spot, from) =>
+      keepOut(this.ground, spot, from && { ...from, y: from.y - this.climber.stoop }),
+    );
     this.ownTheLens();
   }
 
