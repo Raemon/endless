@@ -35,7 +35,7 @@ export type RigBox = {
 export type RigLedge = { y: number; nx: number; nz: number; alongZ: boolean; e: number; lo: number; hi: number; box: RigBox };
 
 /** Where a hand holds: a spot on an edge, which way it faces, and how much of the hand fits (0 tips to 2 all of it). */
-export type RigHold = Point & { nx: number; nz: number; cls: number; two: boolean; L: RigLedge };
+export type RigHold = Point & { nx: number; nz: number; cls: number; two: boolean; L: RigLedge; isLip?: boolean };
 
 /** Part of an edge a hand is on, holding it or pressing on it. */
 export type RigLip = Point & { nx: number; nz: number; two?: boolean };
@@ -240,7 +240,9 @@ export declare class RigPlayer {
   /** How far a hand at (x, z), on an edge facing (nx, nz), would be past the other hand's hold. */
   pastOther(hand: RigHand, x: number, z: number, other: RigHold, nx: number, nz: number): number;
   /** Whether a hand may take an edge at (x, z): on the near side of it, with room for a body that must turn to it, and not just let go. */
-  gripSpotOK(hand: RigHand, edge: RigLedge, x: number, z: number, shoulder: Point, square: number, isPreview: boolean): boolean;
+  gripSpotOK(hand: RigHand, edge: RigLedge, x: number, z: number, shoulder: Point, square: number): boolean;
+  /** Crouched over a lip, the hold to let oneself down by. */
+  findLowering(hand: RigHand): RigHold | null;
   updateHands(seconds: number, input: RigInput): void;
   releaseHand(hand: RigHand): void;
   findGrip(hand: RigHand, ...how: [quiet?: boolean, preview?: boolean, nearest?: boolean, ask?: boolean]): RigHold | null;
@@ -338,6 +340,8 @@ type Rig = {
 };
 
 export const PA = (globalThis as unknown as { PA: Rig }).PA;
+
+export const otherHand = ({ hands }: RigPlayer, { side }: RigHand): RigHand => hands[side < 0 ? 1 : 0];
 
 /** Standing, walking, crouched or sliding, rather than in the air, in water or on a wall. */
 export function isOnFoot({ mode, onGround }: RigPlayer): boolean {

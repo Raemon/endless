@@ -5,7 +5,7 @@ import { Viewpoint } from "../climber/viewpoint";
 import { HillClimber } from "./climber";
 import { GentleFeel } from "./feel";
 import { AskewHands } from "./hands";
-import { Ground, isCrimp, type Floor } from "./ground";
+import { facing, Ground, isCrimp, type Floor } from "./ground";
 
 /** What the player asks for this frame: which way they push, what they hold down, and what they have just pressed. */
 type Intent = {
@@ -156,4 +156,4 @@ class Walk {
   }
 }
 
-Object.assign(globalThis, { Climb: { Walk, TUNE: PA.TUNE, isOnFoot, isCrimp } });
+Object.assign(globalThis, { Climb: { Walk, TUNE: PA.TUNE, isOnFoot, isCrimp, facing } });

@@ -53,9 +53,9 @@ async function fallen() {
 /** What is drawn within reach of the eye, gathered anew once they have moved a little, and now and then: stones may still be coming. */
 let inReach = { x: 1e9, y: 0, z: 0, at: 0, rock: [] };
 const rockInReach = ({ x, y, z }) => { const ARMS = 2.6, MOVED = .3; if (hypot(x - inReach.x, y - inReach.y, z - inReach.z) > MOVED || floor(time) !== inReach.at) inReach = { x, y, z, at: floor(time), rock: Rocks.about(x, y, z, ARMS) }; return inReach.rock; };
-/** Whether rock that is drawn hides a spot on an edge from the eye. A little may be in the way: fingers go over an edge, and holds are not quite where they are drawn. */
-limb.isHidden = (spot, { nx, nz }) => {
-  const SLACK = .08, OFF = .03, { x, y, z } = limb.eye, dx = spot.x + nx * OFF - x, dy = spot.y + OFF - y, dz = spot.z + nz * OFF - z, far = hypot(dx, dy, dz) || 1;
+/** Whether rock that is drawn hides a hold from the eye. A little may be in the way: fingers go over an edge, and holds are not quite where they are drawn. */
+limb.isHidden = q => {
+  const SLACK = .08, OFF = .03, { x, y, z } = limb.eye, dx = q.x + q.nx * OFF - x, dy = q.y + OFF - y, dz = q.z + q.nz * OFF - z, far = hypot(dx, dy, dz) || 1;
   return Rocks.along({ x, y, z, dx: dx / far, dy: dy / far, dz: dz / far, t: far }, rockInReach(limb.eye)) < far - SLACK;
 };
 
@@ -66,7 +66,7 @@ const HOLD = new Color(3, 1.9, .5), TIPS_ONLY = new Color(3, .55, .25); // an ed
 const gripMarks = [0, 1].map(() => { const m = new THREE.Mesh(markShape, new THREE.MeshBasicMaterial({ color: HOLD.clone(), transparent: true, opacity: .8, side: 2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })); m.renderOrder = 9; m.visible = false; put(m, 0, 0, 0); m.userData.on = ''; return m; });
 /** The edge a hold is on, felt for on what is drawn, as far as a few fingers' breadth to either side: from where to where, and which way the rock faces. */
 function edgeOf(q) {
-  const { slant = 0, sides } = q.L.box, c = cos(slant), s = sin(slant), nx = q.nx * c - q.nz * s, nz = q.nx * s + q.nz * c, half = min(.055, (q.L.hi - q.L.lo) / 2), OUT = .16, OVER = .1, rock = sides && Rocks.about(q.x, q.y, q.z, .26);
+  const { sides } = q.L.box, { nx, nz } = Climb.facing(q.L), half = min(.055, (q.L.hi - q.L.lo) / 2), OUT = .16, OVER = .1, rock = sides && Rocks.about(q.x, q.y, q.z, .26);
   const at = [-half, 0, half].map(a => [q.x + nz * a, q.y, q.z - nx * a]); if (!sides) return { ends: [at[0], at[2]], nx, nz }; // what people build is drawn just as it is held
   const felt = at.map(([x, y, z]) => {
     const k = Rocks.along({ x: x + nx * OUT, y: y - .025, z: z + nz * OUT, dx: -nx, dy: 0, dz: -nz, t: .36 }, rock); if (k >= .36) return null; const f = OUT - k;

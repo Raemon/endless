@@ -18,7 +18,7 @@ export function facing(edge: RigLedge): { nx: number; nz: number } {
   const [cos, sin] = [Math.cos(slantOn(edge)), Math.sin(slantOn(edge))];
   return { nx: edge.nx * cos - edge.nz * sin, nz: edge.nx * sin + edge.nz * cos };
 }
-/** How far out from the middle of an edge's box its stone is at a spot along it, where the stone lies askew. */
+/** How far off the line `e` of its box the edge of a stone that lies askew is at a spot along it, toward +x or +z: nothing at the middle, and as much one way at one end as the other way at the other. */
 export function leanOf(edge: RigLedge, at: number): number {
   const { box, alongZ } = edge;
   const middle = (alongZ ? box.z0 + box.z1 : box.x0 + box.x1) / 2;
@@ -189,8 +189,6 @@ export class Ground extends PA.World {
     );
   }
 
-  /** While a hand looks for a hold: the body of the rock stands out in front of holds that are in plain sight. */
-  isAiming = false;
   private isFeeling = false;
   /** Whether room for a hand was felt for as the box was made: then other edges felt for beside it are no bar to it either. */
   private isFelt = false;
@@ -213,10 +211,21 @@ export class Ground extends PA.World {
     return met ?? (this.floor((x0 + x1) / 2, (z0 + z1) / 2, y1) > y0 + 0.02 ? HILL : null);
   }
 
-  override raycast(...[x, y, z, dx, dy, dz, info]: Parameters<InstanceType<typeof PA.World>["raycast"]>): number {
+  override raycast(...ray: Parameters<InstanceType<typeof PA.World>["raycast"]>): number {
+    return this.cast(0, ...ray);
+  }
+
+  /** How far along this way rock is seen, no further than `most`; for ever if none is. The body of the rock may stand out in front of holds that are in plain sight. */
+  seenAsFarAs({ x, y, z }: Point, way: Point, most: number): number {
+    const met = this.cast(ROUGHLY, x, y, z, way.x * most, way.y * most, way.z * most);
+    return met <= 1 ? met * most : Infinity;
+  }
+
+  /** As `raycast`, into the body of the rock by so much. */
+  private cast(into: number, ...[x, y, z, dx, dy, dz, info]: Parameters<InstanceType<typeof PA.World>["raycast"]>): number {
     const hit: NonNullable<typeof info> = info ?? {};
     let met = super.raycast(x, y, z, dx, dy, dz, hit);
-    if (this.isAiming && met <= 1 && hit.box?.kind === ROCK) met = Math.min(1, met + ROUGHLY / Math.hypot(dx, dy, dz));
+    if (into && met <= 1 && hit.box?.kind === ROCK) met = Math.min(1, met + into / Math.hypot(dx, dy, dz));
     const steps = Math.min(MOST_RAY_STEPS, Math.ceil(Math.hypot(dx, dy, dz) / RAY_STEP));
     const last = Math.min(1, met);
     const under = (t: number) => y + dy * t - this.floor(x + dx * t, z + dz * t, y + dy * t);
