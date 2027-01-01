@@ -91,11 +91,23 @@ export class Ground extends PA.World {
   readonly faces = new Faces();
   skin = BARE;
 
-  /** Whether drawn rock hides a hold from where they look. */
-  isHidden({ x, y, z }: Point, hold: RigHold): boolean {
-    const [dx, dy, dz] = [hold.x + hold.nx * OFF_ROCK - x, hold.y + OFF_ROCK - y, hold.z + hold.nz * OFF_ROCK - z];
-    return (1 - this.skin.along(x, y, z, dx, dy, dz)) * Math.hypot(dx, dy, dz) > HIDES;
+  /** Whether drawn rock, or a wall that people built, hides a hold from where they look. */
+  isHidden(from: Point, hold: RigHold): boolean {
+    const way = { x: hold.x + hold.nx * OFF_ROCK - from.x, y: hold.y + OFF_ROCK - from.y, z: hold.z + hold.nz * OFF_ROCK - from.z };
+    const isBarred = (open: number) => (1 - open) * Math.hypot(way.x, way.y, way.z) > HIDES;
+    return isBarred(this.masonryAlong(from, way)) || isBarred(this.skin.along(from.x, from.y, from.z, way.x, way.y, way.z));
   }
+
+  /** How much of a way is open, from 0 to 1, of the blocks that are drawn just as their boxes are: those that nobody told edges for. */
+  private masonryAlong({ x, y, z }: Point, way: Point): number {
+    const met = super.query(
+      Math.min(x, x + way.x), Math.min(y, y + way.y), Math.min(z, z + way.z),
+      Math.max(x, x + way.x), Math.max(y, y + way.y), Math.max(z, z + way.z), this.between,
+    ) as Kept[];
+    const exact = met.filter((box) => box.kind !== ROCK && !box.sides);
+    return Math.min(1, ...exact.map((box) => entryInto(box, { x, y, z }, way)));
+  }
+  private readonly between: RigBox[] = [];
 
   /** Of each square, where boxes tell of it. */
   private readonly pierced = new Map<string, Pierced[]>();
@@ -321,6 +333,14 @@ function whereFirst(isSo: (t: number) => boolean, not: number, so: number): numb
     else not = mid;
   }
   return so;
+}
+
+/** How far along a way, as a share of it, it enters a box from outside; for ever if it does not. */
+function entryInto({ x0, y0, z0, x1, y1, z1 }: RigBox, from: Point, way: Point): number {
+  const sides = [[x0, x1, from.x, way.x], [y0, y1, from.y, way.y], [z0, z1, from.z, way.z]];
+  const spans = sides.map(([low, high, at, by]) => [(low - at) / by, (high - at) / by].sort((a, b) => a - b));
+  const [enters, leaves] = [Math.max(...spans.map(([first]) => first)), Math.min(...spans.map(([, last]) => last))];
+  return enters >= 0 && enters < leaves ? enters : Infinity;
 }
 
 const isRough = ({ kind, noLedge, sides }: Kept): boolean => kind === ROCK || (noLedge && !!sides);

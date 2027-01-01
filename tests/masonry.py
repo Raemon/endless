@@ -14,6 +14,7 @@ r=t.run("""const made={drum:[[0,2,0,.6,.5,.4,.5]],'roof across':[[0,2,0,.5,.3,.0
  for(const k in made){const s=Mason.build([Mason.block(...made[k])]);out[k]=Mason.worst(s,Mason.holds(Mason.climber(s),0,2,0,2))}return out""")
 for k,v in r.items(): check(k,v['n']>=6 and v['off']<.03,v)
 n=t.run("const s=Mason.build([Mason.block([0,2,0,.6,.5,.4,.5]),Mason.block([0,2.8,0,0,1,.4,1])]);return Mason.holds(Mason.climber(s),0,2.4,0,.1).length"); check('nothing under what lies on it',n==0,n)
+n=t.run("""const rail=[0,1.5,-1,0,1,.1,.1],wall=[0,1.5,-.5,0,1,1,.05],hides=(...more)=>{const w=Mason.climber(Mason.build([rail,...more].map(b=>Mason.block(b)))),q=Mason.holds(w,0,1.6,-1,.3).find(q=>q.nz>0&&Math.abs(q.x)<.1);return w.ground.isHidden({x:0,y:1.6,z:0},q)};return [hides(),hides(wall)]"""); check('a wall hides what is behind it',n==[False,True],n)
 r=t.run("const site=await H.town(),{blocks}=await Gen.ask('site',site.i,site.j),w=Mason.climber(blocks),all=[];for(const b of blocks)for(let k=0;k<b.solid.length;k+=7*9)all.push(...Mason.holds(w,(b.solid[k]+b.solid[k+3])/2,b.solid[k+4],(b.solid[k+2]+b.solid[k+5])/2,.3));const some=all.filter((_,i)=>i%Math.ceil(all.length/600)===0);return Mason.worst(blocks,some)")
 check('a whole town',r['n']>300 and r['off']<.03,r)
 t.end()
