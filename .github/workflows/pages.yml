@@ -68,7 +68,10 @@ jobs:
         with:
           name: site
           path: site
-      - run: pip install playwright pillow && playwright install --with-deps --only-shell chromium
+      # now and then this hangs; the machine has all the libraries it needs
+      - run: |
+          pip install playwright pillow
+          for n in 1 2 3; do timeout 45 playwright install --only-shell chromium && exit; done; exit 1
       - if: startsWith(matrix.check, 'company')
         run: npm ci --prefix server
       - run: python3 tests/all.py ${{ matrix.check }}
