@@ -20,12 +20,15 @@ export function keepOut({ skin, floor }: Ground, spot: Point, from: Point = spot
   }
 }
 
-/** What stops a line of sight: what stops a body, and rock as it is drawn. */
+/** Where a camera may stand is asked no further off than this, in metres. What the crosshair is on is, and for that the boxes will do. */
+const NEAR_BY = 8;
+
+/** What stops a line of sight: what stops a body, and near by rock as it is drawn. */
 export const sightIn = (ground: Ground): Pick<RigWorld, "raycast"> => ({
   raycast(...way) {
     const [x, y, z, dx, dy, dz] = way;
-    const open = ground.skin.along(x, y, z, dx, dy, dz);
     const met = ground.raycast(...way);
+    const open = Math.hypot(dx, dy, dz) < NEAR_BY ? ground.skin.along(x, y, z, dx, dy, dz) : 1;
     return open < 1 ? Math.min(met, open) : met;
   },
 });
