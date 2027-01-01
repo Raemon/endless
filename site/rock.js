@@ -81,7 +81,7 @@ const Rocks = (() => {
     /** What is drawn within `r` of a spot, for several short rays there. */
     about(x, y, z, r) {
       const all = []; for (const t of tiles.values()) {
-        if (!t.o?.visible || t.busy) continue; const s = SIDE(t.l), ox = x - t.x * s, oy = y - t.y * s, oz = z - t.z * s, REACH = 1; if (min(ox, oy, oz) < -REACH || max(ox, oy, oz) > s + REACH) continue; // stones stand out over the sides of their tiles
+        if (!t.o?.visible || t.busy) continue; const s = SIDE(t.l), ox = x - t.x * s, oy = y - t.y * s, oz = z - t.z * s, REACH = 1 + r; if (min(ox, oy, oz) < -REACH || max(ox, oy, oz) > s + REACH) continue; // stones stand out over the sides of their tiles
         const { index: { array: J }, attributes: { position: { array: p } } } = t.o.geometry, I = [], past = (a, b, c, o) => a < o - r && b < o - r && c < o - r || a > o + r && b > o + r && c > o + r;
         for (let i = 0; i < J.length; i += 3) { const A = J[i] * 3, B = J[i + 1] * 3, C = J[i + 2] * 3; if (past(p[A], p[B], p[C], ox) || past(p[A + 1], p[B + 1], p[C + 1], y) || past(p[A + 2], p[B + 2], p[C + 2], oz)) continue; I.push(A, B, C); } if (I.length) all.push({ p, s, t, I });
       }

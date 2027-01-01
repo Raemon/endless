@@ -37,16 +37,20 @@ export type Sight = { from: Point; way: Point; right: Point; up: Point; end: num
 /** An edge, the ends of what a hand can hold of it, where on it they look, and how far off that is. */
 type Edge = { edge: RigLedge; low: number; high: number; at: number; off: number };
 
+/** A body that can be told whether something drawn is between its eye and a spot on an edge. */
+export type Seer = RigPlayer & { isHidden(spot: Point, edge: RigLedge): boolean };
+
 /** The spot for a hand that is nearest to where they look, on the edge they mean by it; nothing if that is out of reach. */
-export function aimedHold(climber: RigPlayer, hand: RigHand, isPreview: boolean, sight = sightOf(climber)): RigHold | null {
-  const edges = edgesInSight(climber, hand, sight);
-  if (!edges.length) return null;
-  const meant = pointOn(climber, edges[0].edge, edges[0].at);
+export function aimedHold(climber: Seer, hand: RigHand, isPreview: boolean, sight = sightOf(climber)): RigHold | null {
   const takesAny = isInAir(climber);
+  const edges = edgesInSight(climber, hand, sight).filter(({ off }) => takesAny || off < MEANT);
+  const first = edges.findIndex(({ edge, at }) => !climber.isHidden(pointOn(climber, edge, at), edge));
+  if (first < 0) return null;
+  const meant = pointOn(climber, edges[first].edge, edges[first].at);
   let best: RigHold | null = null;
   let least = Infinity;
-  for (const { edge, low, high, at, off } of edges) {
-    if (off >= Math.min(least, takesAny ? Infinity : MEANT)) break;
+  for (const { edge, low, high, at, off } of edges.slice(first)) {
+    if (off >= least) break;
     const way = climber.ownWay(hand, edge);
     const spot = nearestAlong(at, low, high, takesAny ? FURTHEST.across : GIVE.along, way, takes(climber, hand, edge, isPreview));
     if (spot === null || offSight(sight, pointOn(climber, edge, spot)) >= least) continue;
@@ -141,7 +145,7 @@ export function lookedAt(climber: RigPlayer, edge: RigLedge, { from, way, right,
 }
 
 /** Whether a hand can take a spot on an edge: what is quickest to tell comes first. */
-function takes(climber: RigPlayer, hand: RigHand, edge: RigLedge, isPreview: boolean): (at: number) => boolean {
+function takes(climber: Seer, hand: RigHand, edge: RigLedge, isPreview: boolean): (at: number) => boolean {
   const other = climber.hands[hand.side < 0 ? 1 : 0];
   const { hn, fh } = climber;
   const hangs = climber.mode === "hang";
@@ -154,7 +158,7 @@ function takes(climber: RigPlayer, hand: RigHand, edge: RigLedge, isPreview: boo
   return (at) => {
     const spot = pointOn(climber, edge, at);
     if (other.hold ? !isClear(spot, other.hold) : distance(spot, shoulder) > reach) return false;
-    return climber.gripSpotOK(hand, edge, spot.x, spot.z, shoulder, square, isPreview) && (!hangs || canLeanTo(climber, hand, spot));
+    return climber.gripSpotOK(hand, edge, spot.x, spot.z, shoulder, square, isPreview) && (!hangs || canLeanTo(climber, hand, spot)) && !climber.isHidden(spot, edge);
   };
 }
 

@@ -50,6 +50,15 @@ async function fallen() {
   job = null; aiming.now(); if (!live) day = wood ? nextDawn(day) : day + .22; await travel(rest.x, rest.z, true); dying = 0; pips();
 }
 
+/** What is drawn within reach of the eye, gathered anew once they have moved a little, and now and then: stones may still be coming. */
+let inReach = { x: 1e9, y: 0, z: 0, at: 0, rock: [] };
+const rockInReach = ({ x, y, z }) => { const ARMS = 2.6, MOVED = .3; if (hypot(x - inReach.x, y - inReach.y, z - inReach.z) > MOVED || floor(time) !== inReach.at) inReach = { x, y, z, at: floor(time), rock: Rocks.about(x, y, z, ARMS) }; return inReach.rock; };
+/** Whether rock that is drawn hides a spot on an edge from the eye. A little may be in the way: fingers go over an edge, and holds are not quite where they are drawn. */
+limb.isHidden = (spot, { nx, nz }) => {
+  const SLACK = .08, OFF = .03, { x, y, z } = limb.eye, dx = spot.x + nx * OFF - x, dy = spot.y + OFF - y, dz = spot.z + nz * OFF - z, far = hypot(dx, dy, dz) || 1;
+  return Rocks.along({ x, y, z, dx: dx / far, dy: dy / far, dz: dz / far, t: far }, rockInReach(limb.eye)) < far - SLACK;
+};
+
 /** Where a free hand would take hold: a thin strip folded over the very edge, as it is drawn. And how long the hands have left. */
 const markShape = (() => { const g = new THREE.BufferGeometry(), at = [], face = (...q) => { for (const i of [0, 1, 2, 0, 2, 3]) at.push(...q[i]); }, l = .5, back = -.024, down = -.015, o = .003; // along x, up y, out from the rock z
   face([-l, o, o], [l, o, o], [l, o, back], [-l, o, back]); face([-l, down, o], [l, down, o], [l, o, o], [-l, o, o]); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); return g; })();

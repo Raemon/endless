@@ -92,6 +92,15 @@ export class HillClimber extends BlockClimber {
     return hold;
   }
 
+  /** Whether something drawn is between the eye and a spot on an edge. Only the page knows what it draws. */
+  isHidden: (spot: Point, edge: RigLedge) => boolean = () => false;
+
+  /** The next hold along a ledge, unless it cannot be seen. */
+  override gripNear(...near: Parameters<InstanceType<typeof PA.Player>["gripNear"]>): RigHold | null {
+    const hold = super.gripNear(...near);
+    return hold && this.isHidden(hold, hold.L) ? null : hold;
+  }
+
   /** The edge they let themselves down over. They hang from it looking away from the rock, so the second hand goes beside the first. */
   private lip: RigLedge | null = null;
   private besideOnLip(hand: RigHand, isPreview: boolean): RigHold | null {
