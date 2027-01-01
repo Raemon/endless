@@ -68,7 +68,7 @@ const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y + a.z * b.z;
 /** Where a camera may stand is asked no further off than this, in metres. What the crosshair is on is, and for that the boxes will do. */
 const NEAR_BY = 8;
 
-/** What stops a line of sight: what stops a body, and near by whatever is drawn. */
+/** What stops the view from behind: what stops a body, and near by rock and walls as they are drawn. */
 export const sightIn = (ground: Ground): Pick<RigWorld, "raycast"> => ({
   raycast(...way) {
     const [x, y, z, dx, dy, dz] = way;
