@@ -31,7 +31,7 @@ Then open http://localhost:8000. It needs WebGL 2. The address holds the world: 
 | Z | sit, and let time pass |
 | V, wheel | see yourself from behind |
 | M | sound on or off |
-| Esc | pause; sound, mouse and graphics settings |
+| Esc | pause; sound, mouse and graphics settings. Click the line in the bottom left to copy the moment, for reporting what is wrong with it |
 
 You start able to carry one thing. Belts, satchels and packs are out there. If a fall kills you, you come back at the last place you rested, without any parcel you were carrying.
 
@@ -130,6 +130,7 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `friends.js` | the others, drawn, and the arrows to them |
 | `company.js` | what walkers in one world share: things opened, time, weather |
 | `minding.js`, `herds.js`, `hordes.js` | who minds what lives there, and tells the others; animals; horrors |
+| `moment.js` | where they are and all that goes on there, as text to copy, and going back to it |
 | `pause.js`, `input.js` | pausing, and the pane of settings; keys, mouse and fingers |
 | `game.js` | what happens in each frame, in order; coming to a place |
 | `worlds.js` | rolling a world, the address, saving |
@@ -159,6 +160,8 @@ cd gen && cargo run --release --example look -- places.ppm mound_alone,standing_
 ```
 
 `python3 tests/looks.py towns.png Town 1,2,3 above,street,room` does it in the game's own light, and `python3 tests/looks.py bells.png bells 1,2,3 work` shows a kind of puzzle. `python3 tests/visit.py visit.png 7 -1,0` goes to a place in the country, does what is to be done there, and takes a picture at each step; `python3 tests/approach.py out.png 7 -1,0` shows a place as somebody walking up to it sees it. `node tests/towns.js` counts blocks and times the building.
+
+To go back to a moment that somebody copied from the bottom left of the pane: `python3 tests/replay.py moment.txt out.png` takes a picture of it, and with a piece of script after that does what it says there and takes another. It warns if the moment is from another version than this. What is left out is listed at the top of `site/moment.js`; chance is, so what follows can differ.
 
 To look at the land from above without the browser (seed, x, z, metres across, pixels, output):
 

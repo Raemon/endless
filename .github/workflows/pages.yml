@@ -27,6 +27,8 @@ jobs:
       # Pages gets what is built here, from source; Render serves what was committed, so the climber's must be the same
       - run: ./build.sh && git diff --exit-code site/climber.js
       - run: npm ci --prefix server && npm test --prefix server
+      # so that a moment copied from the page says which version it was
+      - run: sed -i "s/name=\"commit\" content=\"\"/name=\"commit\" content=\"$GITHUB_SHA\"/" site/index.html && grep -q "$GITHUB_SHA" site/index.html
       - id: list
         run: echo "checks=$(python3 tests/all.py --list)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v3
