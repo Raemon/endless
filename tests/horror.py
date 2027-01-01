@@ -1,4 +1,4 @@
-"""Plays a haunted world. Takes `wood` (the coast, the dark, the creeping, how it looks) or `hunt` (what comes, whom it catches) to do only that part."""
+"""Plays a haunted world. Takes `wood` (the coast, the dark), `creeping` (how it spreads, how it looks) or `hunt` (what comes, whom it catches) to do only that part."""
 from browser import *
 
 PART=(sys.argv[1:] or ['all'])[0]
@@ -95,6 +95,8 @@ def play(*parts):
     t=there(); [part(t) for part in parts]; e=t.errors(); t.b.close(); t.p.stop(); assert not e,e[:4]
 
 if PART in ('all','wood'):
-    play(address_keeps_the_mode,starts_by_the_sea,shaders_agree,generator_agrees,dark_where_it_should_be,wood_creeps,no_ghost_trees,compiles); without_the_mode()
+    play(address_keeps_the_mode,starts_by_the_sea,shaders_agree,generator_agrees,dark_where_it_should_be); without_the_mode()
+if PART in ('all','creeping'):
+    play(wood_creeps,no_ghost_trees,compiles)
 if PART in ('all','hunt'):
     play(nothing_comes_by_day,they_come_by_night,light_drives_them_off,none_comes_into_firelight,worse_with_time,hunted_and_caught,caught_while_gliding)

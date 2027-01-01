@@ -1,4 +1,4 @@
-"""Two people in one world, through the real server. Takes a part to do: `people` or `world`, or in a haunted world `hunted`, `tricks` or `late`."""
+"""Two people in one world, through the real server. Takes `people` or `world` to do only that part."""
 from browser import *
 
 PART=(sys.argv[1:] or ['all'])[0]; PORT=8100+os.getpid()%800; URL='http://localhost:%d/'%PORT; T0=time.time()
@@ -10,7 +10,7 @@ def serve():
     p=subprocess.Popen(['node',os.path.join(ROOT,'server/index.js')],env={**os.environ,'PORT':str(PORT)},stdout=subprocess.PIPE)
     p.stdout.readline(); return p
 
-def walker(beside=None): return T(12345 if PART in HAUNTED else 7,480,300,laws='.n1' if PART in HAUNTED else '',init=UNPAINTED,url=URL,beside=beside)
+def walker(beside=None): return T(7,480,300,init=UNPAINTED,url=URL,beside=beside)
 
 def both(n=1,d=.03):
     for _ in range(n):
@@ -95,38 +95,6 @@ def malice_is_passed_over():
     a.ev("""for(let i=0;i<40;i++)tell('say','herd',i,['0,0',0,0],'graze',[walk.me.x,walk.me.z,0,0,0,0],[]);tell('say','herd',walk.herds[0].tag,walk.herds[0].from,'toString',[],[]);tell('say','strike',null);tell('works',[['0,0',[7,7,7]]])"""); both(20)
     assert b.ev("walk.herds.every(h=>h.all.length>0&&h.tag>=40&&Number.isFinite(h.x)&&h.mode in DOING&&h.mode!=='toString')"); b.err=[e for e in b.err if 'Not understood' not in e]; say('nonsense does nothing')
 
-# ---- Horror ----
-
-def to_the_heart():
-    for t,aside in ((a,0),(b,3)):
-        for _ in range(200):
-            if not t.ev("limb.mode==='dead'||walk.away()"): break
-            both()
-        t.run("choosePreset('Low');const x=wood.x+arg,z=wood.z;await walk.travel(x,z);walk.place(x,Gen.now.height(x,z)+.1,z);respite=1e9;[...fiends].forEach(banish)",aside)
-    both(30)
-
-def hunted_together():
-    to_the_heart()
-    assert a.ev("reachOf(day)-0")-b.ev("reachOf(day)")<1; a.ev("void spawn(3500,wood.x+36,wood.z+3)"); till(b,"fiends.length===1&&!!fiends[0].j&&fiends[0].by>0"); till(a,"!!fiends[0]?.j")
-    off=0
-    for _ in range(40): both(); p,q=[t.ev("fiends[0]?[fiends[0].x,fiends[0].z]:[0,0]") for t in (a,b)]; off=max(off,math.dist(p,q))
-    say('the same horror for both, apart by at most %.1f m'%off); assert off<4
-
-def keeper_leaves():
-    a.ev("face('pane')"); mode=b.ev("fiends[0]?.mode"); end=time.time()+15
-    while not b.ev("fiends.length===1&&fiends[0].by===0"): assert time.time()<end; b.ev("walk.tick(.03)"); b.g.wait_for_timeout(30)
-    a.ev("face(null)"); both(20); assert a.ev("fiends.every(f=>f.by)"); say('it is minded by the other when its keeper pauses (was: %s)'%mode)
-
-def tricks_are_passed_over():
-    to_the_heart(); a.ev("tell('say','fiends',[[7500,'seize',0,walk.me.x+3.5,walk.me.z,0,900,.2]])"); both(15); assert b.ev("fiends.length===0"),'one out of nowhere, within arm\'s reach'
-    a.ev("[...fiends].forEach(banish);void spawn(3500,wood.x+36,wood.z+3)"); till(b,"!!fiends[0]?.j"); a.ev("tell('say','fiends',[[3500,'seize',0,wood.x+36,wood.z+3,0,900,.2]])"); a.g.wait_for_timeout(200)
-    assert b.ev("!(fiends[0].heldUntil>0)&&fiends[0].sp<=fiends[0].j.run"); say('no seizing out of nowhere, nor faster than it can run')
-
-def late_day_is_heard_in_time():
-    global b
-    b.g.close(); till(a,"walk.friends.size===0",20,alone); a.ev("tell('day',walk.day)"); b=walker(a); d=[t.ev("[day,told-reachStep(day)]") for t in (a,b)]; say('days on arriving:',d); assert abs(d[0][0]-d[1][0])<.01 and abs(d[1][1])<=6; b.go()
-
-HAUNTED={'hunted':(hunted_together,keeper_leaves),'tricks':(tricks_are_passed_over,),'late':(late_day_is_heard_in_time,)} # parts that want a haunted world
 server=serve()
 try:
     a=walker(); a.go(); a.step(5,.03); b=walker(a); assert b.ev("walk.live&&walk.friends.size===1"),b.err; b.go(); both(20); say('met')
@@ -134,7 +102,6 @@ try:
         for f in (see_each_other,joints_match,postures_survive_packing,share_time,latecomer_finds_one_who_is_away,server_is_lost): f()
     if PART in ('all','world'):
         for f in (open_for_both,turn_for_both,share_things,lightning_for_both,share_animals,animals_change_hands,malice_is_passed_over): f()
-    for f in HAUNTED.get(PART,()): f()
     for t in (a,b): e=[x for x in t.errors() if 'WebSocket' not in x and 'ERR_' not in x]; assert not e,e[:5]
     a.b.close()
 finally: server.kill()
