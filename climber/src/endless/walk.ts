@@ -2,10 +2,12 @@ import { easeToward } from "@/lib/math";
 import { Figure } from "../climber/figure";
 import { PA, isOnFoot, type RigEvent, type RigHold, type RigInput } from "../climber/pa";
 import { Viewpoint } from "../climber/viewpoint";
+import { isInReach } from "./aim";
 import { HillClimber } from "./climber";
 import { GentleFeel } from "./feel";
 import { AskewHands } from "./hands";
 import { facing, Ground, isCrimp, type Floor } from "./ground";
+import { holdInSight } from "./sight";
 
 /** What the player asks for this frame: which way they push, what they hold down, and what they have just pressed. */
 type Intent = {
@@ -16,6 +18,9 @@ type Intent = {
   crouch: boolean;
   pressed: { jump: boolean; crouch: boolean; letGo: boolean; hands: [boolean, boolean] };
 };
+
+/** A hold to mark, and the hand it is for. */
+type Offer = RigHold & { hand: number; isTooFar: boolean };
 
 const TICK = 1 / 120;
 /** A frame longer than this is caught up with only this far. */
@@ -112,14 +117,24 @@ class Walk {
     this.pose(seconds);
   }
 
-  /** Where each empty hand would take hold if it were sent now. */
-  holds(): (RigHold & { hand: number })[] {
+  /** What to mark: where each empty hand would take hold if it were sent now, or else the hold looked at, if it is too far away. */
+  holds(): Offer[] {
     const { climber } = this;
     if (climber.mode === "mantle" || climber.exhausted) return [];
-    return climber.hands.flatMap((hand, index) => {
+    const inReach = climber.hands.flatMap((hand, index) => {
       const hold = hand.state === "free" ? climber.findGrip(hand, true, true) : null;
-      return hold ? [{ ...hold, hand: index }] : [];
+      return hold ? [{ ...hold, hand: index, isTooFar: false }] : [];
     });
+    return inReach.length ? inReach : this.tooFar();
+  }
+
+  /** One hold at most, for the first empty hand. Crouched on the ground, hands feel for an edge to go down by, wherever one looks. */
+  private tooFar(): Offer[] {
+    const { climber } = this;
+    const empty = climber.hands.filter(({ state }) => state === "free");
+    if (!empty.length || (climber.crouched && isOnFoot(climber))) return [];
+    const hold = holdInSight(climber);
+    return hold && !empty.some((hand) => isInReach(climber, hand, hold)) ? [{ ...hold, hand: climber.hands.indexOf(empty[0]), isTooFar: true }] : [];
   }
 
   private ask({ forward, right, run, jump, crouch, pressed }: Intent) {
