@@ -1,4 +1,4 @@
-"""Two people in one world, through the real server. Takes `people` or `world` to do only that part."""
+"""Two people in one world, through the real server. Takes `people`, `things` or `animals` to do only that part."""
 from browser import *
 
 PART=(sys.argv[1:] or ['all'])[0]; PORT=8100+os.getpid()%800; URL='http://localhost:%d/'%PORT; T0=time.time()
@@ -100,8 +100,10 @@ try:
     a=walker(); a.go(); a.step(5,.03); b=walker(a); assert b.ev("walk.live&&walk.friends.size===1"),b.err; b.go(); both(20); say('met')
     if PART in ('all','people'):
         for f in (see_each_other,joints_match,postures_survive_packing,share_time,latecomer_finds_one_who_is_away,server_is_lost): f()
-    if PART in ('all','world'):
-        for f in (open_for_both,turn_for_both,share_things,lightning_for_both,share_animals,animals_change_hands,malice_is_passed_over): f()
+    if PART in ('all','things'):
+        for f in (open_for_both,turn_for_both,share_things,lightning_for_both): f()
+    if PART in ('all','animals'):
+        for f in (share_animals,animals_change_hands,malice_is_passed_over): f()
     for t in (a,b): e=[x for x in t.errors() if 'WebSocket' not in x and 'ERR_' not in x]; assert not e,e[:5]
     a.b.close()
 finally: server.kill()

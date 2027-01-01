@@ -4,9 +4,9 @@
 import concurrent.futures,json,os,subprocess,sys,time
 LONGEST=90 # seconds, on a slow machine; they are meant to take less than a minute
 CHECKS=['smoke.py','hands.py','label.py','leap.py','cling.py','bounce.py','indoors.py','saving.py back','saving.py roll',
- 'puzzles.py 7 wheels figure bells tally scales mirrors','puzzles.py 7 shade rings flow','puzzles.py 7 push latch cairn slab earth','puzzles.py 7 carry errand',
+ 'puzzles.py 7 wheels figure bells','puzzles.py 7 tally scales mirrors','puzzles.py 7 shade rings flow','puzzles.py 7 push latch cairn','puzzles.py 7 slab earth','puzzles.py 7 carry errand',
  'pause.py pausing','pause.py knobs','pause.py more_knobs','pause.py presets','horror.py wood','horror.py creeping','horror.py hunt','chains.py stone fire','chains.py hunt thirst',
- 'mountain.py 7 shore,crawl','mountain.py 7 gallery','mountain.py 7 fall','company.py people','company.py world']
+ 'mountain.py 7 shore,crawl','mountain.py 7 gallery','mountain.py 7 fall','company.py people','company.py things','company.py animals']
 
 def check(what):
     t=time.time()
