@@ -174,7 +174,7 @@ cd gen && cargo build --release --examples && target/release/examples/rock_view 
 
 `cliffs` lists such places, `rock_time` says how long their rock takes to make, and `tests/looks_rock.py` photographs them in the real page.
 
-`vista` draws the land as somebody sees it in a second or two, without its stones: `cargo run --release --example vista -- 7 out.ppm u b` is world 7's mountain from the beach. `steep` says how much of a mountain is slope and how much wall, `ways_up` how much has to be climbed on the easiest way up, and `caves` where the caves are.
+`vista` draws the land as somebody sees it in a second or two, without its stones: `cargo run --release --example vista -- 7 out.ppm u b` is world 7's mountain from the beach. `steep` says how much of a mountain is slope and how much wall, `ways_up` how much has to be climbed on the easiest way up, `caves` where the caves are, and `squeeze` what stands in the way of somebody crawling into them.
 
 `stops` says how far one walks in a world before coming to the next thing: `cargo run --release --example stops -- 1,2,3`.
 
