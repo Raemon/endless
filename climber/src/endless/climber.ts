@@ -51,8 +51,11 @@ const RISING = 0.05;
 
 /** The tops of rocks here lean and are built of steps, and some are the hill itself. Feet will do with this much rise and
  * fall under them, in metres, if most of the ground under them is that level; and as little as so far below the edge. */
-const UNEVEN = 0.24;
+const UNEVEN = { rock: 0.24, roof: 0.45 };
 const MOST_UNDERFOOT = 6;
+/** How much further under the feet of somebody crouched on a roof its eave may be than a lip of rock; and how much further off they get to it. */
+const EAVE_BELOW = 0.2;
+const BENDS_DOWN = 0.4;
 const BELOW_EDGE = 0.3;
 /** The parts of a body's own square of ground that are felt for. */
 const FEET = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dz) => [dx * T.halfW * 0.95, dz * T.halfW * 0.95]));
@@ -118,8 +121,18 @@ export class HillClimber extends BlockClimber {
   }
 
   private findLip(hand: RigHand): RigHold | null {
-    const lip = this.findLowering(hand);
+    const lip = this.findLowering(hand) ?? this.findEave(hand);
     return lip && { ...lip, isLip: true };
+  }
+
+  /** On a roof the edge is further below the feet than the rig looks for one. */
+  private findEave(hand: RigHand): RigHold | null {
+    const { pos } = this;
+    if (!this.hills.isRoofAt(pos.x, pos.y, pos.z)) return null;
+    pos.y -= EAVE_BELOW;
+    const eave = this.findLowering(hand);
+    pos.y += EAVE_BELOW;
+    return eave;
   }
 
   /** Let down over a lip, they look away from the rock. The second hand goes beside the first. */
@@ -174,16 +187,17 @@ export class HillClimber extends BlockClimber {
   private looks = 0;
 
   private unevenSpot(...[px, py, pz, nx, nz, up = 0, , back = 0]: Parameters<InstanceType<typeof PA.Player>["standSpot"]>) {
-    const ground = this.world as Ground;
-    const most = py + Math.max(up, BELOW_EDGE) + UNEVEN;
+    const ground = this.hills;
+    const uneven = ground.isRoofAt(px, py, pz) ? UNEVEN.roof : UNEVEN.rock;
+    const most = py + Math.max(up, BELOW_EDGE) + uneven;
     let crouched: StandSpot | null = null;
     for (const inward of SPOTS_IN) {
       if (inward < back) continue;
       for (const along of SPOTS_ALONG) {
         const [x, z] = [px - nx * inward - nz * along, pz - nz * inward + nx * along];
-        const tops = FEET.map(([dx, dz]) => ground.topAt(x + dx, z + dz, py - BELOW_EDGE - UNEVEN, most));
+        const tops = FEET.map(([dx, dz]) => ground.topAt(x + dx, z + dz, py - BELOW_EDGE - uneven, most));
         const y = Math.max(...tops);
-        if (y === Infinity || y < py - BELOW_EDGE || tops.filter((top) => top > y - UNEVEN).length < MOST_UNDERFOOT) continue;
+        if (y === Infinity || y < py - BELOW_EDGE || tops.filter((top) => top > y - uneven).length < MOST_UNDERFOOT) continue;
         const spot = { x, y: y + 0.02, z, stand: this.fits(x, y + 0.02, z, T.standH) };
         if ((!spot.stand && (crouched || !this.fits(x, spot.y, z, T.crouchH))) || !this.isWayOver(px + nx * 0.12, pz + nz * 0.12, py, spot)) continue;
         if (spot.stand) return spot;
@@ -391,10 +405,13 @@ export class HillClimber extends BlockClimber {
     super.updateArming(input);
   }
 
-  /** A hand that does not get to what it was sent for gropes too. */
+  /** A hand that does not get to what it was sent for gropes too. Crouched on a roof, one bends down to its eave, which is further off than an arm is long. */
   override updateHands(seconds: number, input: RigInput) {
     const reaching = this.hands.filter(({ state }) => state === "reach");
+    const { armLen } = T;
+    if (isOnFoot(this) && reaching.some(({ hold }) => hold?.isLip)) T.armLen += BENDS_DOWN;
     super.updateHands(seconds, input);
+    T.armLen = armLen;
     for (const hand of reaching) if (hand.state === "free") hand.gropedAt = this.time;
     if (this.mode === "hang") this.forgetMisses();
   }

@@ -80,6 +80,8 @@ const MOST_RAY_STEPS = 30;
 /** Boxes further from a change than this keep the ledges they had. */
 const BESIDE = 0.2;
 const MOST_CHANGES = 64;
+/** A roof no further than this from an edge is what is behind it. */
+const ROOF = 0.2;
 
 /** Smooth hills with boxes standing on them: rock where the hills are too steep to walk, and whatever people built.
  * Ledges are worked out only for boxes a hand comes near. */
@@ -205,6 +207,11 @@ export class Ground extends PA.World {
     return top;
   }
   private readonly under: RigBox[] = [];
+
+  /** Whether there is a roof by a spot, or something else of masonry that slopes: feet stand on that though it is steeper than rock that they would. */
+  isRoofAt(x: number, y: number, z: number): boolean {
+    return super.query(x - ROOF, y - ROOF, z - ROOF, x + ROOF, y + ROOF, z + ROOF, this.under).some((box) => (box as Kept).rough);
+  }
 
   take(boxes: RigBox[]) {
     const hash = this as unknown as Hash;
