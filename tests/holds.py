@@ -7,7 +7,7 @@ t.ev("""/** How far from a spot the nearest corner, edge or face is of what is d
  /** Whether a hand still takes a hold, or any, once something wide is drawn between it and where they look from. */
  window.takesThroughScreen=(h,q)=>{const e=lookedFrom(),at=(a,b)=>[(e.x+q.x)/2+q.nz*a,(e.y+q.y)/2+b,(e.z+q.z)/2-q.nx*a],p=[at(-3,-3),at(3,-3),at(3,3),at(-3,3)].flat();rockInReach(e,4).push({p,s:0,t:{x:0,z:0},I:[0,3,6,0,6,9,6,3,0,9,6,0]});const is=!!limb.findGrip(h,true,true);inReach.at=-1;return is};
  /** Whether the parts of a wide cube that narrower ones stand in for are still met, though they are not drawn. */
- window.meetsUndrawn=()=>{const wide=[...Rocks.tiles.values()].find(t=>t.l===1&&t.o?.visible&&!t.busy),{position:{array:p}}=wide.o.geometry.attributes,a=wide.o.geometry.index.array[0]*3,s=64,meets=()=>Rocks.about(p[a]+wide.x*s,p[a+1],p[a+2]+wide.z*s,.3).some(q=>q.t===wide),{gone}=wide;
+ window.meetsUndrawn=()=>{const wide=[...Rocks.tiles.values()].find(t=>t.l&&t.o?.visible&&!t.busy),{position:{array:p}}=wide.o.geometry.attributes,a=wide.o.geometry.index.array[0]*3,s=16*4**wide.l,meets=()=>Rocks.about(p[a]+wide.x*s,p[a+1],p[a+2]+wide.z*s,.3).some(q=>q.t===wide),{gone}=wide;
   wide.gone=[];const before=meets();wide.gone=[...Array(64).keys()];const after=meets();wide.gone=gone;return {before,after}};0""")
 r=t.run("""const c=(await Gen.ask('caves',-1400,0,400)).find(c=>c.asks.includes('run')),[x,y,z]=c.rooms.find(r=>r[3]>3),off=[],before={eyes:[],behind:[]},screened={};await H.stay(x,y+.1,z);
  const all=ground.ledgesNear(x,z,3,[],y,y+3.5).filter(L=>L.box.sides),some=(a,n)=>a.filter((_,i)=>i%Math.ceil(a.length/n)===0);
