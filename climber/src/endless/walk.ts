@@ -3,6 +3,7 @@ import { Figure } from "../climber/figure";
 import { PA, isOnFoot, type RigEvent, type RigHold, type RigInput } from "../climber/pa";
 import { Viewpoint } from "../climber/viewpoint";
 import { HillClimber } from "./climber";
+import { holdInSight, isBeyond, isSameSpot } from "./farHold";
 import { GentleFeel } from "./feel";
 import { AskewHands } from "./hands";
 import { Ground, isCrimp, type Floor } from "./ground";
@@ -16,6 +17,9 @@ type Intent = {
   crouch: boolean;
   pressed: { jump: boolean; crouch: boolean; letGo: boolean; hands: [boolean, boolean] };
 };
+
+/** A hold to mark, and the hand it is for. */
+type Offer = RigHold & { hand: number; isTooFar: boolean };
 
 const TICK = 1 / 120;
 /** A frame longer than this is caught up with only this far. */
@@ -113,14 +117,27 @@ class Walk {
     this.pose(seconds);
   }
 
-  /** Where each empty hand would take hold if it were sent now. */
-  holds(): (RigHold & { hand: number })[] {
+  /** Where each empty hand would take hold if it were sent now; and, `isTooFar`, a hold looked at that one of the rest
+   * would take if it reached so far. */
+  holds(): Offer[] {
     const { climber } = this;
     if (climber.mode === "mantle" || climber.exhausted) return [];
-    return climber.hands.flatMap((hand, index) => {
+    const taken = climber.hands.flatMap((hand, index) => {
       const hold = hand.state === "free" ? climber.findGrip(hand, true, true) : null;
-      return hold ? [{ ...hold, hand: index }] : [];
+      return hold ? [{ ...hold, hand: index, isTooFar: false }] : [];
     });
+    return [...taken, ...this.holdTooFar(taken)];
+  }
+
+  /** One at most, whichever hands are short of it. */
+  private holdTooFar(taken: Offer[]): Offer[] {
+    const { climber } = this;
+    const idle = climber.hands.filter((hand, index) => hand.state === "free" && !taken.some((offer) => offer.hand === index));
+    if (!idle.length || (climber.crouched && climber.onGround)) return [];
+    const hold = holdInSight(climber);
+    if (!hold || taken.some((offer) => isSameSpot(offer, hold))) return [];
+    const short = idle.find((hand) => isBeyond(climber, hand, hold));
+    return short ? [{ ...hold, hand: climber.hands.indexOf(short), isTooFar: true }] : [];
   }
 
   private ask({ forward, right, run, jump, crouch, pressed }: Intent) {

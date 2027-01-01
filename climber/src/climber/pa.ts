@@ -143,6 +143,7 @@ export declare class RigPlayer {
   eye: Point;
   prevEye: Point;
   aim: Point & { on: boolean };
+  look: Point;
   hn: { x: number; z: number };
   hands: [RigHand, RigHand];
   mode: RigMode;
@@ -228,6 +229,8 @@ export declare class RigPlayer {
   moveCollide(dx: number, dy: number, dz: number, allowStep: boolean, res: { hx: boolean; hz: boolean; hy: number }): void;
   /** Whether a body could hang from both this spot and the other hand's hold. */
   roomBelow(x: number, y: number, z: number, nx: number, nz: number): boolean;
+  /** The hold at a spot on an edge, given as `lo` and `hi` are. */
+  makeHold(edge: RigLedge, at: number): RigHold;
   feasibleWith(hand: RigHand, x: number, y: number, z: number, nx: number, nz: number, other: RigHand): boolean;
   updateHands(seconds: number, input: RigInput): void;
   releaseHand(hand: RigHand): void;

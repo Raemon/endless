@@ -50,10 +50,10 @@ async function fallen() {
   job = null; aiming.now(); if (!live) day = wood ? nextDawn(day) : day + .22; await travel(rest.x, rest.z, true); dying = 0; pips();
 }
 
-/** Where a free hand would take hold: a thin strip folded over the very edge, as it is drawn. And how long the hands have left. */
+/** Where a free hand would take hold, or would if it reached so far (half as clear): a thin strip folded over the very edge, as it is drawn. And how long the hands have left. */
 const markShape = (() => { const g = new THREE.BufferGeometry(), at = [], face = (...q) => { for (const i of [0, 1, 2, 0, 2, 3]) at.push(...q[i]); }, l = .5, back = -.024, down = -.015, o = .003; // along x, up y, out from the rock z
   face([-l, o, o], [l, o, o], [l, o, back], [-l, o, back]); face([-l, down, o], [l, down, o], [l, o, o], [-l, o, o]); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); return g; })();
-const HOLD = new Color(3, 1.9, .5), TIPS_ONLY = new Color(3, .55, .25); // an edge with room for fingertips only will not be held for long
+const IN_REACH = .85, HOLD = new Color(3, 1.9, .5), TIPS_ONLY = new Color(3, .55, .25); // an edge with room for fingertips only will not be held for long
 const gripMarks = [0, 1].map(() => { const m = new THREE.Mesh(markShape, new THREE.MeshBasicMaterial({ color: HOLD.clone(), transparent: true, opacity: .8, side: 2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })); m.renderOrder = 9; m.visible = false; put(m, 0, 0, 0); m.userData.on = ''; return m; });
 /** The edge a hold is on, felt for on what is drawn, as far as a few fingers' breadth to either side: from where to where, and which way the rock faces. */
 function edgeOf(q) {
@@ -72,6 +72,6 @@ function layMark(m, q) {
   const { ends: [a, b], nx, nz } = edgeOf(q); markX.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const long = markX.length() || .1; markX.divideScalar(long); markZ.set(nx, 0, nz); markY.crossVectors(markZ, markX).normalize(); markZ.crossVectors(markX, markY); m.quaternion.setFromRotationMatrix(markTurn.makeBasis(markX, markY, markZ)); m.scale.set(long, 1, 1); shift(m, (a[0] + b[0]) / 2, (a[2] + b[2]) / 2); m.position.y = (a[1] + b[1]) / 2;
 }
 function grips() {
-  { const h = playing && !bird && !travelling ? body.holds() : []; gripMarks.forEach((m, i) => { const q = h.find(o => o.hand === i); m.visible = !!q; if (q) { layMark(m, q); m.material.opacity = limb.mode === 'hang' ? .85 : .5; m.material.color.copy(Climb.isCrimp(q) ? TIPS_ONLY : HOLD); } }); }
+  { const h = playing && !bird && !travelling ? body.holds() : []; gripMarks.forEach((m, i) => { const q = h.find(o => o.hand === i); m.visible = !!q; if (q) { layMark(m, q); m.material.opacity = q.isTooFar ? IN_REACH / 2 : IN_REACH; m.material.color.copy(Climb.isCrimp(q) ? TIPS_ONLY : HOLD); } }); }
   const k = limb.stamina, e = $('grip'); e.style.opacity = limb.mode === 'hang' || k < .98 ? 1 : 0; e.firstChild.style.transform = `scaleX(${k})`; e.classList.toggle('low', k < .25);
 }
