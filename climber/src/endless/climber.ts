@@ -53,10 +53,11 @@ const RISING = 0.05;
  * fall under them, in metres, if most of the ground under them is that level; and as little as so far below the edge. */
 const UNEVEN = { rock: 0.24, roof: 0.45 };
 const MOST_UNDERFOOT = 6;
-/** How much further under the feet of somebody crouched on a roof its eave may be than a lip of rock; and how much further off they get to it. */
-const EAVE_BELOW = 0.2;
-const BENDS_DOWN = 0.4;
 const BELOW_EDGE = 0.3;
+/** How much further under the feet of somebody crouched on a roof its eave may be than a lip of rock. */
+const EAVE_BELOW = 0.2;
+/** How much further than an arm is long they get to it, bending down. */
+const BENDS_DOWN = 0.4;
 /** The parts of a body's own square of ground that are felt for. */
 const FEET = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dz) => [dx * T.halfW * 0.95, dz * T.halfW * 0.95]));
 /** Where behind an edge to look for such a place: how far in, and how far to either side. */
@@ -121,14 +122,15 @@ export class HillClimber extends BlockClimber {
   }
 
   private findLip(hand: RigHand): RigHold | null {
-    const lip = this.findLowering(hand) ?? this.findEave(hand);
-    return lip && { ...lip, isLip: true };
+    const { x, y, z } = this.pos;
+    const isEave = this.hills.isRoofAt(x, y, z);
+    const lip = this.findLowering(hand) ?? (isEave ? this.findEave(hand) : null);
+    return lip && { ...lip, isLip: true, isEave };
   }
 
   /** On a roof the edge is further below the feet than the rig looks for one. */
   private findEave(hand: RigHand): RigHold | null {
     const { pos } = this;
-    if (!this.hills.isRoofAt(pos.x, pos.y, pos.z)) return null;
     pos.y -= EAVE_BELOW;
     const eave = this.findLowering(hand);
     pos.y += EAVE_BELOW;
@@ -409,7 +411,7 @@ export class HillClimber extends BlockClimber {
   override updateHands(seconds: number, input: RigInput) {
     const reaching = this.hands.filter(({ state }) => state === "reach");
     const { armLen } = T;
-    if (isOnFoot(this) && reaching.some(({ hold }) => hold?.isLip)) T.armLen += BENDS_DOWN;
+    if (isOnFoot(this) && reaching.some(({ hold }) => hold?.isEave)) T.armLen += BENDS_DOWN;
     super.updateHands(seconds, input);
     T.armLen = armLen;
     for (const hand of reaching) if (hand.state === "free") hand.gropedAt = this.time;

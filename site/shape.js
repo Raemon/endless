@@ -104,23 +104,25 @@ const shaping = ({ HOLD, BLOCK, PLANT, VERTEX, PACK: [AXIS, SOLID, ROOM, NAME], 
     const longest = Math.abs(reach[1]) > .02 * half ? .1 : Math.min(Math.abs(out[0]), Math.abs(out[1])) > .02 ? .3 : Infinity, deep = Math.min(HOLD.DEEP, 2 * b.h[0], 2 * b.h[2]);
     return stretches(isFree, Math.ceil(2 * half / .1)).filter(([from, to]) => (to - from) * half >= SHORTEST).flatMap(([from, to]) => { const many = Math.ceil((to - from) * half / longest) || 1, step = (to - from) / many; return Array.from({ length: many }, (_, n) => edgeBox(edge, from + n * step, from + (n + 1) * step, deep)); });
   });
-  /** What slopes so much, and is no thicker, is told to bodies in steps no higher than this. */
-  const SLOPES = [.15, .95], THIN = .25, STEP = .2;
-  /** Boxes that are not turned, for bodies, in place of a block that is: the middle of each, and half its size. A thin one that slopes, as a slat of a roof does, is a flight of them, so that one stands about where it is drawn. */
+  /** Which way a block that slopes does, of the three it faces. */
+  const slopeOf = b => b.axis === 1 ? 2 : 0;
+  /** Whether a block is thin and slopes, as the slats of a roof do. */
+  const isSlat = b => { const rise = Math.abs(b.ways[slopeOf(b)][1]); return b.axis > 0 && rise >= HOLD.SLOPES[0] && rise <= HOLD.SLOPES[1] && b.h[1] <= HOLD.THIN; };
+  /** Boxes that are not turned, for bodies, in place of a block that is: the middle of each, and half its size. A slat is a flight of them, so that one stands about where it is drawn. */
   const standIns = b => {
-    const { p, h, ways, axis } = b, along = axis === 1 ? 2 : 0, way = ways[along], rise = Math.abs(way[1]); if (!axis || rise < SLOPES[0] || rise > SLOPES[1] || h[1] > THIN) return [[p, roughHalf(b)]];
-    const many = Math.ceil(2 * h[along] * rise / STEP), half = h[along] / many, size = [h[0], half * rise + h[1] / 2, h[2]]; size[along] = half * Math.hypot(way[0], way[2]);
+    if (!isSlat(b)) return [[b.p, roughHalf(b)]]; const { p, h, ways } = b, along = slopeOf(b), way = ways[along], rise = Math.abs(way[1]);
+    const many = Math.ceil(2 * h[along] * rise / HOLD.STEP), half = h[along] / many, size = [h[0], half * rise + h[1] / 2, h[2]]; size[along] = half * Math.hypot(way[0], way[2]);
     return Array.from({ length: many }, (_, n) => [p.map((v, q) => v + way[q] * (2 * n + 1 - many) * half), size]);
   };
   /** Half the size of a box that is not turned in place of a block that is. */
   const roughHalf = ({ turn, axis, h, far }) => { const t = Math.abs(turn), [x, y, z] = h; return axis ? [x, t > .3 ? Math.max(y, Math.min(x, z, .42) * Math.sin(t) * .9) : y, z] : t > .5 ? [far[0] * .86, y, far[2] * .86] : h; };
-  /** What the climber can stand on and hold of some blocks, as `Ground.addBoxes` takes it: a box for each that is solid. That of a turned one is only roughly where it is, and is for bodies; its edges are told apart, and so are those of whatever has a twin. */
+  /** What the climber can stand on and hold of some blocks, as `Ground.addBoxes` takes it: a box for each that is solid, or several for a slat. Those of a turned one are only roughly where it is, and are for bodies; its edges are told apart, and so are those of whatever has a twin. One that is for hands only and turned has no box but its edges. */
   const boxes = (blocks, at, beside, twinsOf) => {
     const all = [], put = ([x0, y0, z0, x1, y1, z1, how]) => all.push(at[0] + x0, at[1] + y0, at[2] + z0, at[0] + x1, at[1] + y1, at[2] + z1, how);
     for (const b of blocks) {
       const same = twinsOf(b), solid = b.solid || same.find(twin => twin.solid)?.solid; if (!solid) continue;
       const askew = isAskew(b), isTold = askew || same.length > 0;
-      if (b.solid && !(isTold && solid === HANDS)) for (const [mid, half] of askew ? standIns(b) : [[b.p, b.h]]) put([...mid.map((v, k) => v - half[k]), ...mid.map((v, k) => v + half[k]), askew ? HOLD.ROUGH : isTold ? HOLD.NONE : solid]);
+      if (b.solid && !(isTold && solid === HANDS)) for (const [mid, half] of askew ? standIns(b) : [[b.p, b.h]]) put([...mid.map((v, k) => v - half[k]), ...mid.map((v, k) => v + half[k]), askew ? isSlat(b) ? HOLD.SLAT : HOLD.ROUGH : isTold ? HOLD.NONE : solid]);
       if (isTold && solid !== HOLD.NONE) edgeBoxes(b, beside(b)).forEach(put);
     }
     return new Float64Array(all);

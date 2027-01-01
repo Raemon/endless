@@ -35,7 +35,7 @@ export type RigBox = {
 export type RigLedge = { y: number; nx: number; nz: number; alongZ: boolean; e: number; lo: number; hi: number; box: RigBox };
 
 /** Where a hand holds: a spot on an edge, which way it faces, and how much of the hand fits (0 tips to 2 all of it). */
-export type RigHold = Point & { nx: number; nz: number; cls: number; two: boolean; L: RigLedge; isLip?: boolean };
+export type RigHold = Point & { nx: number; nz: number; cls: number; two: boolean; L: RigLedge; isLip?: boolean; isEave?: boolean };
 
 export type WrittenHold = Pick<RigHold, "x" | "y" | "z" | "nx" | "nz" | "isLip">;
 

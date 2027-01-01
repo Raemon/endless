@@ -6,11 +6,11 @@ import { PA, type Point, type RigBox, type RigHold, type RigLedge } from "../cli
 export type Floor = (x: number, z: number, y: number) => number;
 
 /** A box as the rig's hash keeps it; `ledgesAt` says which state of the world its ledges were worked out for. */
-type Kept = RigBox & { st: number; slant: number; crimp?: boolean; rough?: boolean; isGone?: boolean; sides?: number; ledges?: RigLedge[]; ledgesAt?: number };
+type Kept = RigBox & { st: number; slant: number; crimp?: boolean; rough?: boolean; isSlat?: boolean; isGone?: boolean; sides?: number; ledges?: RigLedge[]; ledgesAt?: number };
 type Cells = Pick<Map<number, RigBox[]>, "get">;
 type Hash = { grid: Cells; _insert(b: RigBox): void; _unindex(b: RigBox): void };
 /** What a box is, as the generator numbers them. */
-const HOW = { ROUGH: 0, HANDS_AND_FEET: 2, SMOOTH: 3, ROCK: 4, CRIMP: 5, FACE: 6, PIERCED: 7 };
+const HOW = { ROUGH: 0, SLAT: 8, HANDS_AND_FEET: 2, SMOOTH: 3, ROCK: 4, CRIMP: 5, FACE: 6, PIERCED: 7 };
 /** How far a stone's face is turned from the side its edge is held from, in radians: crags.rs counts it in twentieths, 32 for none. */
 const slantOf = (how: number) => (how < 128 ? 0 : (Math.floor(how / 128) - 32) / 20);
 const slantOn = (edge: RigLedge): number => (edge.box as Kept).slant;
@@ -142,7 +142,7 @@ export class Ground extends PA.World {
     else this.pierced.delete(box.square);
   }
 
-  /** Adds boxes given as [x0, y0, z0, x1, y1, z1, how solid] (0 what stands for a turned block, which is only roughly there: its holds are told apart; 1 all through, 2 to hands and feet, 3 with no holds,
+  /** Adds boxes given as [x0, y0, z0, x1, y1, z1, how solid] (0 what stands for a turned block, which is only roughly there: its holds are told apart; or 8, the same for part of one that slopes, as the slats of a roof do; 1 all through, 2 to hands and feet, 3 with no holds,
    * 4 the body of rock: no holds either, and never in the way of a hand's room on what is set into it;
    * 5 a top with room for fingertips only; or 6, which is no box but a face to run along, from (x0, z0) to (x1, z1), open to the right; or 7, a square where from y0 to y1 the ground is not the hill's but only what other boxes say;
    * plus 8 for each side that has a top edge to hold, 8 +x, 16 -x, 32 +z, 64 -z, or nothing if any may; and
@@ -165,8 +165,8 @@ export class Ground extends PA.World {
       }
       const box = {
         x0: all[i], y0: all[i + 1], z0: all[i + 2], x1: all[i + 3], y1: all[i + 4], z1: all[i + 5],
-        solid: true, thin: how === HOW.HANDS_AND_FEET || how === HOW.CRIMP, crimp: how === HOW.CRIMP, noLedge: how === HOW.SMOOTH || how === HOW.ROCK || how === HOW.ROUGH, rough: how === HOW.ROUGH, kind: how === HOW.ROCK ? ROCK : "wall", st: 0,
-        sides: Math.floor(all[i + 6] / 8) % 16 || undefined, slant: slantOf(all[i + 6]),
+        solid: true, thin: how === HOW.HANDS_AND_FEET || how === HOW.CRIMP, crimp: how === HOW.CRIMP, noLedge: how === HOW.SMOOTH || how === HOW.ROCK || how === HOW.ROUGH, rough: how === HOW.ROUGH, isSlat: all[i + 6] === HOW.SLAT, kind: how === HOW.ROCK ? ROCK : "wall", st: 0,
+        sides: how === HOW.ROUGH ? undefined : Math.floor(all[i + 6] / 8) % 16 || undefined, slant: slantOf(all[i + 6]),
       } as Kept;
       (this as unknown as Hash)._insert(box);
       boxes.push(box);
@@ -208,9 +208,9 @@ export class Ground extends PA.World {
   }
   private readonly under: RigBox[] = [];
 
-  /** Whether there is a roof by a spot, or something else of masonry that slopes: feet stand on that though it is steeper than rock that they would. */
+  /** Whether there is a roof by a spot, or anything else that people built of thin slabs that slope. What is only turned about the upright is none. */
   isRoofAt(x: number, y: number, z: number): boolean {
-    return super.query(x - ROOF, y - ROOF, z - ROOF, x + ROOF, y + ROOF, z + ROOF, this.under).some((box) => (box as Kept).rough);
+    return super.query(x - ROOF, y - ROOF, z - ROOF, x + ROOF, y + ROOF, z + ROOF, this.under).some((box) => (box as Kept).isSlat);
   }
 
   take(boxes: RigBox[]) {

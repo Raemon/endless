@@ -463,6 +463,8 @@ const BODY: f32 = 4.;
 const CRIMP: f32 = 5.;
 /// None of these is made here: the box of a turned block of masonry, which is only roughly where that is.
 pub const ROUGH: f32 = 0.;
+/// Nor this: the same for a step of one that slopes.
+pub const SLAT: f32 = 8.;
 const RUN: f32 = 6.;
 /// Nor this: a column of the map where the ground is not solid all the way down, and is told in boxes.
 const PIERCED: f32 = 7.;

@@ -12,6 +12,8 @@ impl Block { /** the number of its name */ pub fn name(&self) -> usize { self.ro
 }
 /// Solid all through; only to hands and feet, so it never catches a body; solid with nothing to hold; not solid.
 pub const BODY: usize = 1; pub const HAND: usize = 2; pub const SMOOTH: usize = 3; pub const AIR: usize = 0;
+/// A block that slopes so much (from and to, as the sine), and is no thicker than that (half of it), is a slat: a body meets it in steps no higher than the last of these.
+pub const SLAT_SLOPES: [f32; 2] = [0.15, 0.95]; pub const SLAT_THIN: f32 = 0.25; pub const SLAT_STEP: f32 = 0.2;
 
 /// A course of stones: how tall, how long. The shader draws plain walls to the same grid, so a stone that stands out sits in its own place.
 pub fn course(mat: usize) -> (f32, f32) { match mat { BRICK => (0.15, 0.45), STONE | CARVED => (0.4, 0.9), RUBBLE => (0.3, 0.6), _ => (0.35, 0.8) } }

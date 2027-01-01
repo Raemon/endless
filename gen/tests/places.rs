@@ -1,5 +1,5 @@
 //! What must hold for every place: whatever is to be found there can be come to, and nothing about a place gives away what it is.
-use gen::{sites, world::*};
+use gen::{kit::{SLAT_SLOPES, SLAT_STEP, SLAT_THIN}, sites, world::*};
 use std::collections::{BTreeMap, HashMap, VecDeque};
 
 type V = [f32; 3];
@@ -20,7 +20,7 @@ impl Walk {
             if !hand { solid.push((lo, hi)); let ((a, b), (c, d)) = (span(lo[0], hi[0], BODY), span(lo[2], hi[2], BODY)); for x in a..=b { for z in c..=d { cols[((x + n) as usize) * w + (z + n) as usize].push((lo[1], hi[1])); } } }
             if climb && grip { let ((a, b), (c, d)) = (span(lo[0], hi[0], 0.7), span(lo[2], hi[2], 0.7)); for x in a..=b { for z in c..=d { grips[((x + n) as usize) * w + (z + n) as usize].push(hi[1]); } } } };
         for q in blocks.chunks(12) { let k = q[7] as u32; let (how, ax) = (k % 512 / 128, k % 128 / 32); if how == 0 { continue; } let (mut x, mut y, mut z) = (q[4], q[5], q[6]); let t = q[3].abs(); // as `standIns` in site/shape.js; where a turned one can be held is told there, and not counted on here
-            let (rise, long) = (q[3].sin().abs(), if ax == 1 { z } else { x }); let slopes = ax > 0 && (0.15..=0.95).contains(&rise) && y <= 0.25; let many = if slopes { (2. * long * rise / 0.2).ceil() } else { 1. };
+            let (rise, long) = (q[3].sin().abs(), if ax == 1 { z } else { x }); let slopes = ax > 0 && (SLAT_SLOPES[0]..=SLAT_SLOPES[1]).contains(&rise) && y <= SLAT_THIN; let many = if slopes { (2. * long * rise / SLAT_STEP).ceil() } else { 1. };
             if slopes { let half = long / many; y = half * rise + y / 2.; *(if ax == 1 { &mut z } else { &mut x }) = half * q[3].cos().abs(); } else if t > 0.5 && ax == 0 { let (c, s) = (q[3].cos().abs(), q[3].sin().abs()); (x, z) = ((x * c + z * s) * 0.86, (x * s + z * c) * 0.86); } else if ax > 0 && t > 0.3 { y = y.max(x.min(z).min(0.42) * t.sin() * 0.9); }
             for n in 0..many as usize { let d = (2. * n as f32 + 1. - many) * long / many; let c = match ax { _ if !slopes => [q[0], q[1], q[2]], 1 => [q[0], q[1] - q[3].sin() * d, q[2] + q[3].cos() * d], _ => [q[0] + q[3].cos() * d, q[1] + q[3].sin() * d, q[2]] }; put([c[0] - x, c[1] - y, c[2] - z], [c[0] + x, c[1] + y, c[2] + z], how == 2, t < 0.02); } }
         for b in waits { if (b[1] == 1.) == open { put([b[2], b[3], b[4]], [b[5], b[6], b[7]], false, true); } }

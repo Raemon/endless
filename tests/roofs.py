@@ -11,13 +11,13 @@ t.ev("""window.Roof={
  /** From a scaffold under the eave: how much of the way up they get, in so many seconds. */
  climb:(blocks,{low,top},secs)=>{const w=new Climb.Walk(()=>-50,()=>-999),l=w.climber,v=w.view,[x,y,z]=low.low,[a,b]=low.u,feet=[x-a*.42,y-1.55,z-b*.42],yaw=Math.atan2(-a,-b),goal=top.high[1]-.5;for(const s of blocks)w.ground.addBoxes(s.solid);w.ground.addBoxes(new Float64Array([feet[0]-.5,feet[1]-.3,feet[2]-.5,feet[0]+.5,feet[1],feet[2]+.5,3]));
   const go=(n,hands,forward)=>{for(let i=0;i<n;i++)w.advance(H.ask({forward,pressed:{hands:i?[false,false]:hands}}),1/60,1.6)},highest=h=>{let best=null;for(let p=-.4;p<1.3;p+=.2)for(let t=-1;t<1.1;t+=.5){v.yaw=yaw+t;v.pitch=p;l.look.x=-Math.sin(v.yaw)*Math.cos(p);l.look.y=Math.sin(p);l.look.z=-Math.cos(v.yaw)*Math.cos(p);l.fh.x=-Math.sin(v.yaw);l.fh.z=-Math.cos(v.yaw);const q=l.findGrip(h,true,true);if(q&&(!best||q.y>best.y))best={y:q.y,p,yaw:v.yaw}}return best};
-  w.put(...feet,yaw);go(20,[false,false],0);let most=feet[1];for(let t=0,turn=0,tired=0;t<secs*60&&!(l.onGround&&l.pos.y>=goal);){const was=l.pos.y;let n=40,hands=[false,false],forward=1;
+  w.put(...feet,yaw);go(20,[false,false],0);let most=feet[1];for(let t=0,turn=0,tired=0;t<secs*60&&!(l.onGround&&l.pos.y>=goal);){let n=40,hands=[false,false],forward=1;
    if(l.mode==='hang'){const free=l.hands.findIndex(h=>h.state==='free'),k=free<0?l.hands[0].hold.y<l.hands[1].hold.y?0:1:free,q=free<0?null:highest(l.hands[k]);if(free>=0?q:tired++%2){hands[k]=true;if(q){v.pitch=q.p;v.yaw=q.yaw}n=70}else{v.yaw=yaw;v.pitch=.2;n=70}}
    else if(l.onGround){v.yaw=yaw;v.pitch=.1;const p={...l.pos};go(15,hands,1);t+=15;if(Math.hypot(l.pos.x-p.x,l.pos.z-p.z)<.1){const k=turn++%2,q=highest(l.hands[k]);if(q&&q.y>l.pos.y+.5){hands[k]=true;v.pitch=q.p;v.yaw=q.yaw;forward=0;n=40}}}
    go(n,hands,forward);t+=n;if(l.onGround||l.mode==='hang')most=Math.max(most,l.pos.y)}
   return +Math.min(1,(most-feet[1])/(goal-feet[1])).toFixed(2)}};0""")
-PLACES=[[-7,7,[11,36]],[-6,-1,[3]]] # places of world 7, and which of the ways up their steeper roofs
-r=t.run("""const out=[];for(const [i,j,which] of arg){const {blocks}=await Gen.ask('site',i,j),runs=Roof.runs(Roof.slats(blocks)).filter(r=>r.slope>.5);for(const k of which)out.push({at:[i,j],slope:+runs[k].slope.toFixed(2),rise:+(runs[k].top.high[1]-runs[k].low.low[1]).toFixed(1),up:Roof.climb(blocks,runs[k],20)})}return out""",PLACES)
+WANTED=[[-7,3,.43],[-7,7,.85],[-6,-1,1.45]] # places of world 7, and how steep the steepest of the way up is to be: of those as steep, the broadest
+r=t.run("""const out=[];for(const [i,j,slope] of arg){const {blocks}=await Gen.ask('site',i,j),off=r=>Math.abs(r.slope-slope),run=Roof.runs(Roof.slats(blocks)).sort((a,b)=>+(off(a)-off(b)).toFixed(2)||b.low.half-a.low.half)[0];out.push(run&&off(run)<.05?{at:[i,j],slope:+run.slope.toFixed(2),rise:+(run.top.high[1]-run.low.low[1]).toFixed(1),up:Roof.climb(blocks,run,20)}:null)}return out""",WANTED)
 for q in r: print(q,flush=True)
-assert all(q['up']==1 for q in r)
+assert all(r),'no such roof'; assert all(q['up']==1 for q in r)
 t.end()
