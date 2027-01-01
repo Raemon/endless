@@ -114,7 +114,7 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `land.js` | streaming ground and plants; what the ground is like |
 | `sites.js` | streaming the places people made; what of them is solid; what they do on their own |
 | `rock.js` | streaming rock faces, and how they come and go unseen |
-| `skin.js` | keeping a head, and the camera, out of rock as it is drawn |
+| `skin.js` | keeping a head, and the camera, out of what is drawn; and what that hides |
 | `herd.js` | drawing animals, each with its own build and coat |
 | `life.js` | weather, animals, birds, fire, rolling stones |
 | `day.js` | time of day, the mood of the country, light |

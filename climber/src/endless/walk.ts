@@ -1,4 +1,4 @@
-import { easeToward } from "@/lib/math";
+import { easeToward, lerp } from "@/lib/math";
 import { Figure } from "../climber/figure";
 import { PA, isOnFoot, type RigEvent, type RigHold, type RigInput } from "../climber/pa";
 import { Viewpoint } from "../climber/viewpoint";
@@ -30,8 +30,8 @@ const LONGEST_FRAME = 0.12;
 /** How fast the head goes down over steep ground, in its share a second: slower than the hands, which take each step as it comes. */
 const BEND_RATE = 2;
 
-/** Slower than this, in metres a second, they are at rest; and how fast the eye comes off what people built. */
-const AT_REST = 0.15;
+/** As fast as this, in metres a second, they are on their way through; and how fast the eye comes off what people built. */
+const PASSES_AT = 1;
 const COMES_OFF = 0.7;
 
 /** What the page needs to reach of a viewpoint that funwalking keeps to itself. */
@@ -60,7 +60,7 @@ class Walk {
     this.ground = new Ground(floor);
     this.climber = new HillClimber(this.ground);
     this.view = new Viewpoint(sightIn(this.ground), { yaw: 0, pitch: 0 }, (spot, from) =>
-      keepOut(this.ground, spot, from && this.climber.headFor(from), this.berth),
+      from ? keepOut(this.ground, spot, this.climber.headFor(from), this.berth) : keepOut(this.ground, spot),
     );
     this.ownTheLens();
   }
@@ -128,12 +128,13 @@ class Walk {
   }
 
   /** The body passes through the lesser parts of what people build, sills and mouldings and panes, so the eye keeps no further off those
-   * than the body does, and goes through with it rather than being thrown from one side to the other. Once they stay there, it comes out
-   * on the nearer side. */
+   * than the body does, and goes through with it rather than being thrown from one side to the other. The slower they are, the more it
+   * keeps to one side; and where they stay, it comes out on the nearer. */
   private berthWanted(): number {
     const { climber, ground } = this;
     const { x, y, z } = climber.vel;
-    return Math.hypot(x, y, z) < AT_REST ? BUILT : ground.skin.offBuilt(climber.headFor(climber.eye), BUILT);
+    const ownBerth = ground.skin.offBuilt(climber.headFor(climber.eye), BUILT);
+    return lerp(BUILT, ownBerth, Math.min(1, Math.hypot(x, y, z) / PASSES_AT));
   }
 
   /** What to mark: where each empty hand would take hold if it were sent now, or else the hold looked at, if it is too far away. */
