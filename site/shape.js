@@ -51,28 +51,29 @@ const shaping = ({ HOLD, BLOCK, PLANT, VERTEX, PACK: [AXIS, SOLID, ROOM, NAME], 
     return out;
   };
   /** A block as it is drawn: its middle, half its size, the three ways it faces, as `spin` in look.js turns it, and how far it goes from its middle along x, y and z. */
-  const drawn = (a, i) => {
-    const turn = a[i + BLOCK.turn], c = Math.cos(turn), s = Math.sin(turn), { mat, axis, solid } = unpack(a[i + BLOCK.kind]);
-    const p = [a[i], a[i + 1], a[i + 2]], h = [a[i + BLOCK.wide], a[i + BLOCK.high], a[i + BLOCK.deep]], ways = [[[c, 0, -s], [0, 1, 0], [s, 0, c]], [[1, 0, 0], [0, c, s], [0, -s, c]], [[c, s, 0], [-s, c, 0], [0, 0, 1]]][axis];
-    return { solid, turn, axis, p, h, ways, far: p.map((_, q) => h[0] * Math.abs(ways[0][q]) + h[1] * Math.abs(ways[1][q]) + h[2] * Math.abs(ways[2][q])), isOpen: !solid && (mat === CLOTH || a[i + BLOCK.glow] > 0) };
+  const UNTURNED = [[1, 0, 0], [0, 1, 0], [0, 0, 1]], turned = (axis, c, s) => axis === 0 ? [[c, 0, -s], [0, 1, 0], [s, 0, c]] : axis === 1 ? [[1, 0, 0], [0, c, s], [0, -s, c]] : [[c, s, 0], [-s, c, 0], [0, 0, 1]];
+  const drawn = (a, i) => { // a town has sixteen thousand, and most are not turned
+    const turn = a[i + BLOCK.turn], { mat, axis, solid } = unpack(a[i + BLOCK.kind]), p = [a[i], a[i + 1], a[i + 2]], h = [a[i + BLOCK.wide], a[i + BLOCK.high], a[i + BLOCK.deep]], ways = turn ? turned(axis, Math.cos(turn), Math.sin(turn)) : UNTURNED, far = turn ? p.map((_, q) => h[0] * Math.abs(ways[0][q]) + h[1] * Math.abs(ways[1][q]) + h[2] * Math.abs(ways[2][q])) : h;
+    return { solid, turn, axis, p, h, ways, far, isOpen: !solid && (mat === CLOTH || a[i + BLOCK.glow] > 0) };
   };
   const isIn = ({ p, h, ways }, x, y, z) => { const a = x - p[0], b = y - p[1], c = z - p[2]; for (let k = 0; k < 3; k++) { const w = ways[k]; if (Math.abs(w[0] * a + w[1] * b + w[2] * c) >= h[k]) return false; } return true; };
   /** Whether two blocks are the same but for how they are turned; and whether one is there twice. */
   const isSame = (a, b) => a.axis === b.axis && [0, 1, 2].every(k => a.p[k] === b.p[k] && a.h[k] === b.h[k]), isCopy = (a, b) => a.turn === b.turn && isSame(a, b);
-  const isBeside = (a, b) => { for (let k = 0; k < 3; k++) if (Math.abs(a.p[k] - b.p[k]) > a.far[k] + b.far[k] + .1) return false; return true; };
+  const isBeside = ({ p: [x, y, z], far: [a, b, c] }, { p, far }) => Math.abs(y - p[1]) <= b + far[1] + .1 && Math.abs(x - p[0]) <= a + far[0] + .1 && Math.abs(z - p[2]) <= c + far[2] + .1;
   /** Whether a block is turned so far that its edges are not where a box that is not turned has them. */
-  const isAskew = ({ turn, h, axis }) => Math.abs(Math.sin(turn)) * Math.max(...h.filter((_, k) => k !== [1, 0, 2][axis])) > .02;
+  const isAskew = ({ turn, h, axis }) => turn !== 0 && Math.abs(Math.sin(turn)) * Math.max(...h.filter((_, k) => k !== [1, 0, 2][axis])) > .02;
   /** Finds the twins of a block, which are one thing with it: drums are drawn as squares in one another, turned differently, of which only one is solid. */
   const twins = all => {
     const by = new Map(), spot = ({ p }) => Math.round(p[0] * 50) * 73856093 ^ Math.round(p[1] * 50) * 19349663 ^ Math.round(p[2] * 50) * 83492791;
     for (const b of all) if (!b.isOpen) { const k = spot(b), l = by.get(k); if (l) l.push(b); else by.set(k, [b]); }
     return b => { const near = by.get(spot(b)); return near && near.length > 1 ? near.filter(other => !b.axis && isSame(b, other) && !isCopy(b, other)) : []; };
   };
-  /** Finds the blocks beside a block, of those that fingers do not go through. */
-  const besides = all => {
-    const WIDE = 2, cells = new Map(), over = ({ p, far }, visit) => { const [x0, x1, z0, z1] = [p[0] - far[0] - .1, p[0] + far[0] + .1, p[2] - far[2] - .1, p[2] + far[2] + .1].map(v => Math.floor(v / WIDE)); for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) visit(x * 65536 + z); };
-    for (const b of all) if (!b.isOpen) over(b, k => { const l = cells.get(k); if (l) l.push(b); else cells.set(k, [b]); });
-    return b => { const found = new Set(); over(b, k => { for (const other of cells.get(k) || []) if (!isCopy(b, other) && isBeside(b, other)) found.add(other); }); return [...found]; };
+  /** Finds the blocks beside each of some, of those that fingers do not go through. */
+  const besides = (some, all) => {
+    const WIDE = 3, cells = new Map(), over = ({ p, far }, visit) => { const from = k => Math.floor((p[k] - far[k] - .1) / WIDE), to = k => Math.floor((p[k] + far[k] + .1) / WIDE); for (let x = from(0), x1 = to(0); x <= x1; x++) for (let z = from(2), z1 = to(2); z <= z1; z++) for (let y = from(1), y1 = to(1); y <= y1; y++) visit((x * 4096 + z) * 4096 + y); };
+    for (const b of some) over(b, k => { if (!cells.has(k)) cells.set(k, []); });
+    for (const b of all) if (!b.isOpen) over(b, k => cells.get(k)?.push(b));
+    return b => { const found = []; over(b, k => { for (const other of cells.get(k)) { if (other.askedFor === b) continue; other.askedFor = b; if (isBeside(b, other) && !isCopy(b, other)) found.push(other); } }); return found; };
   };
   /** What fingers need about an edge, out from it and up: room before it for the hand, and over it and behind for the fingers. */
   const FINGERS = [[.05, -.04], [.08, .03], [-.005, .045], [-.04, .045]], STEEPEST = .5, SHORTEST = .05, ON_ITS_SIDE = .35;
@@ -86,11 +87,16 @@ const shaping = ({ HOLD, BLOCK, PLANT, VERTEX, PACK: [AXIS, SOLID, ROOM, NAME], 
   };
   /** A spot on an edge: -1 is one end, 1 the other. */
   const spotOn = ({ mid, reach }, u) => mid.map((v, q) => v + reach[q] * u);
-  /** From where to where along an edge, as `spotOn` counts, something holds. */
-  const stretches = (holds, many) => {
-    const at = n => (n / many * 2 - 1) * .999, last = (is, isNot) => { for (let n = 0; n < 6; n++) { const m = (is + isNot) / 2; if (holds(m)) is = m; else isNot = m; } return is; }, all = []; let from = null;
-    for (let n = 0; n <= many; n++) { const is = holds(at(n)); if (is && from === null) from = n ? last(at(n), at(n - 1)) : -1; if (!is && from !== null) { all.push([from, last(at(n - 1), at(n))]); from = null; } }
-    if (from !== null) all.push([from, 1]); return all;
+  /** From where to where along an edge, as `spotOn` counts, a hand that feels in some places about it is in none of some blocks. */
+  const freeStretches = ({ mid, reach }, places, blocks) => {
+    const shut = [];
+    for (const { p, h, ways } of blocks) for (const [x, y, z] of places) {
+      let from = -1, to = 1; const a = mid[0] + x - p[0], b = mid[1] + y - p[1], c = mid[2] + z - p[2];
+      for (let k = 0; k < 3 && from < to; k++) { const w = ways[k], at = w[0] * a + w[1] * b + w[2] * c, by = w[0] * reach[0] + w[1] * reach[1] + w[2] * reach[2], far = Math.abs(by); if (far > 1e-9) { const middle = -at / by, half = h[k] / far; from = Math.max(from, middle - half); to = Math.min(to, middle + half); } else if (Math.abs(at) >= h[k]) to = -1; }
+      if (from < to) shut.push([from, to]);
+    }
+    const free = []; let open = -1; for (const [from, to] of shut.sort((a, b) => a[0] - b[0])) { if (from > open) free.push([open, from]); open = Math.max(open, to); }
+    if (open < 1) free.push([open, 1]); return free;
   };
   /** The box for hands of a piece of an edge, as `Ground.addBoxes` takes it: held from whichever of the four ways is nearest to how it faces, and told how far it is turned from that. */
   const edgeBox = (edge, from, to, deep) => {
@@ -100,9 +106,11 @@ const shaping = ({ HOLD, BLOCK, PLANT, VERTEX, PACK: [AXIS, SOLID, ROOM, NAME], 
   };
   /** The edges of a block that a hand can hold, in pieces that lie as they are drawn: one that slopes goes up in steps, and one that lies askew is not told from too far along it. `near`: the blocks beside it. */
   const edgeBoxes = (b, near) => topEdges(b).flatMap(edge => {
-    const { mid, reach, out } = edge, half = Math.hypot(...reach), close = near.filter(other => isBeside(other, { p: mid, far: reach.map(Math.abs) })), isFree = u => { const [x, y, z] = spotOn(edge, u); return !close.some(other => FINGERS.some(([d, up]) => isIn(other, x + out[0] * d, y + up, z + out[1] * d))); };
+    const { mid, reach, out } = edge, half = Math.hypot(...reach), close = near.filter(other => isBeside(other, { p: mid, far: reach.map(Math.abs) }));
+    // behind the edge of a steep slat fingers lie on the slat itself, and not on what is under it
+    const places = FINGERS.map(([d, up]) => [out[0] * d, up, out[1] * d]).filter(([x, y, z]) => !isIn(b, mid[0] + x, mid[1] + y, mid[2] + z));
     const longest = Math.abs(reach[1]) > .02 * half ? .1 : Math.min(Math.abs(out[0]), Math.abs(out[1])) > .02 ? .3 : Infinity, deep = Math.min(HOLD.DEEP, 2 * b.h[0], 2 * b.h[2]);
-    return stretches(isFree, Math.ceil(2 * half / .1)).filter(([from, to]) => (to - from) * half >= SHORTEST).flatMap(([from, to]) => { const many = Math.ceil((to - from) * half / longest) || 1, step = (to - from) / many; return Array.from({ length: many }, (_, n) => edgeBox(edge, from + n * step, from + (n + 1) * step, deep)); });
+    return freeStretches(edge, places, close).filter(([from, to]) => (to - from) * half >= SHORTEST).flatMap(([from, to]) => { const many = Math.ceil((to - from) * half / longest) || 1, step = (to - from) / many; return Array.from({ length: many }, (_, n) => edgeBox(edge, from + n * step, from + (n + 1) * step, deep)); });
   });
   /** Which way a block that slopes does, of the three it faces. */
   const slopeOf = b => b.axis === 1 ? 2 : 0;
@@ -117,24 +125,26 @@ const shaping = ({ HOLD, BLOCK, PLANT, VERTEX, PACK: [AXIS, SOLID, ROOM, NAME], 
   /** Half the size of a box that is not turned in place of a block that is. */
   const roughHalf = ({ turn, axis, h, far }) => { const t = Math.abs(turn), [x, y, z] = h; return axis ? [x, t > .3 ? Math.max(y, Math.min(x, z, .42) * Math.sin(t) * .9) : y, z] : t > .5 ? [far[0] * .86, y, far[2] * .86] : h; };
   /** What the climber can stand on and hold of some blocks, as `Ground.addBoxes` takes it: a box for each that is solid, or several for a slat. Those of a turned one are only roughly where it is, and are for bodies; its edges are told apart, and so are those of whatever has a twin. One that is for hands only and turned has no box but its edges. */
-  const boxes = (blocks, at, beside, twinsOf) => {
-    const all = [], put = ([x0, y0, z0, x1, y1, z1, how]) => all.push(at[0] + x0, at[1] + y0, at[2] + z0, at[0] + x1, at[1] + y1, at[2] + z1, how);
+  const boxes = (blocks, at, beside) => {
+    const all = [], [x, y, z] = at, put = ([x0, y0, z0, x1, y1, z1, how]) => all.push(x + x0, y + y0, z + z0, x + x1, y + y1, z + z1, how), putAbout = ([a, b, c], [wide, high, deep], how) => put([a - wide, b - high, c - deep, a + wide, b + high, c + deep, how]);
     for (const b of blocks) {
-      const same = twinsOf(b), solid = b.solid || same.find(twin => twin.solid)?.solid; if (!solid) continue;
-      const askew = isAskew(b), isTold = askew || same.length > 0;
-      if (b.solid && !(isTold && solid === HANDS)) for (const [mid, half] of askew ? standIns(b) : [[b.p, b.h]]) put([...mid.map((v, k) => v - half[k]), ...mid.map((v, k) => v + half[k]), askew ? isSlat(b) ? HOLD.SLAT : HOLD.ROUGH : isTold ? HOLD.NONE : solid]);
-      if (isTold && solid !== HOLD.NONE) edgeBoxes(b, beside(b)).forEach(put);
+      const { isTold, holds } = b; if (!holds) continue;
+      const askew = isAskew(b); if (b.solid && !(isTold && holds === HANDS)) { if (askew) for (const [mid, half] of standIns(b)) putAbout(mid, half, isSlat(b) ? HOLD.SLAT : HOLD.ROUGH); else putAbout(b.p, b.h, isTold ? HOLD.NONE : holds); }
+      if (isTold && holds !== HOLD.NONE) for (const box of edgeBoxes(b, beside(b))) put(box);
     }
     return new Float64Array(all);
   };
   /** Blocks sorted into squares, each to be drawn with one call. `list` has the biggest first, about the point `at`. */
   const squares = (list, SQUARE, at) => {
-    const all = []; for (let i = 0; i < list.length; i += BLOCK.n) all.push(drawn(list, i)); const beside = besides(all), twinsOf = twins(all), by = new Map();
+    const all = []; for (let i = 0; i < list.length; i += BLOCK.n) all.push(drawn(list, i)); const twinsOf = twins(all), by = new Map();
+    // whether its edges are told apart, and how it is solid to hands: as its twin, if it is not itself
+    for (const b of all) { const same = b.isOpen || b.axis ? [] : twinsOf(b); b.holds = b.solid || same.find(twin => twin.solid)?.solid; b.isTold = isAskew(b) || same.length > 0; }
+    const beside = besides(all.filter(b => b.holds && b.isTold), all);
     all.forEach((b, i) => { const k = Math.floor(b.p[0] / SQUARE) + ',' + Math.floor(b.p[2] / SQUARE), l = by.get(k); if (l) l.push(i); else by.set(k, [i]); });
     return [...by.values()].map(own => {
       const a = new Float32Array(own.length * BLOCK.n), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; let some = 0, few = 0;
-      own.forEach((k, i) => { a.set(list.subarray(k * BLOCK.n, (k + 1) * BLOCK.n), i * BLOCK.n); const { p, h, far } = all[k]; for (let q = 0; q < 3; q++) { lo[q] = Math.min(lo[q], p[q] - far[q]); hi[q] = Math.max(hi[q], p[q] + far[q]); } const [wide, high] = [...h].sort((x, y) => y - x); if (wide * high > .035) some = i + 1; if (wide * high > .5) few = i + 1; });
-      return { a, at, lo, hi, all: own.length, some, few, solid: boxes(own.map(k => all[k]), at, beside, twinsOf) };
+      own.forEach((k, i) => { a.set(list.subarray(k * BLOCK.n, (k + 1) * BLOCK.n), i * BLOCK.n); const { p, h, far } = all[k]; for (let q = 0; q < 3; q++) { lo[q] = Math.min(lo[q], p[q] - far[q]); hi[q] = Math.max(hi[q], p[q] + far[q]); } const broad = h[0] * h[1] * h[2] / Math.min(h[0], h[1], h[2]); if (broad > .035) some = i + 1; if (broad > .5) few = i + 1; });
+      return { a, at, lo, hi, all: own.length, some, few, solid: boxes(own.map(k => all[k]), at, beside) };
     });
   };
   /** Directions as four bytes each, which is as much as an eye can tell. */
