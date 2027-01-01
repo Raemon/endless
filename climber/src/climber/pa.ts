@@ -258,7 +258,6 @@ export declare class RigPlayer {
   updateHands(seconds: number, input: RigInput): void;
   releaseHand(hand: RigHand): void;
   findGrip(hand: RigHand, ...how: [quiet?: boolean, preview?: boolean, nearest?: boolean, ask?: boolean]): RigHold | null;
-  gripNear(hand: RigHand, x: number, y: number, z: number, within: number, other?: RigHand): RigHold | null;
   emit(type: string, data?: Omit<RigEvent, "type">): void;
 }
 

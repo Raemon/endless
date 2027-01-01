@@ -93,15 +93,6 @@ export class HillClimber extends BlockClimber {
     return aimedHold(this, hand) ?? this.besideOnLip(hand);
   }
 
-  /** Whether something drawn is between the eye and a hold. Only the page knows what it draws. */
-  isHidden: (hold: RigHold) => boolean = () => false;
-
-  /** The next hold along a ledge, unless it cannot be seen. */
-  override gripNear(...near: Parameters<InstanceType<typeof PA.Player>["gripNear"]>): RigHold | null {
-    const hold = super.gripNear(...near);
-    return hold && this.isHidden(hold) ? null : hold;
-  }
-
   private findLip(hand: RigHand): RigHold | null {
     const lip = this.findLowering(hand);
     return lip && { ...lip, isLip: true };

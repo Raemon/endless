@@ -69,6 +69,9 @@ export class Ground extends PA.World {
 
   readonly faces = new Faces();
 
+  /** Whether drawn rock hides a hold from where they look. Only the page knows what it draws. */
+  isHidden: (from: Point, hold: RigHold) => boolean = () => false;
+
   /** How many cubes of rock say of each square that it is pierced. */
   private readonly pierced = new Map<string, number>();
 
