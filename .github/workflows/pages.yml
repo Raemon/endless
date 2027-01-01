@@ -21,9 +21,9 @@ jobs:
         with:
           node-version: 22
       - run: rustup target add wasm32-unknown-unknown
-      - run: python3 tests/names.py
       - run: npm ci && npm run check
         working-directory: climber
+      - run: python3 tests/names.py
       # Pages gets what is built here, from source; Render serves what was committed, so the climber's must be the same
       - run: ./build.sh && git diff --exit-code site/climber.js
       - run: npm ci --prefix server && npm test --prefix server
