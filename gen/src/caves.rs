@@ -68,7 +68,7 @@ pub fn dig(w: &mut World, i: i32, j: i32) -> Vec<Cave> {
     }
     for _ in 0..12 {
         let (x, z) = spot(&mut g);
-        if all.len() > 4 || all.iter().any(|c| (c.x - x).hypot(c.z - z) < FAR + 50.) { continue; }
+        if all.len() > 4 || all.iter().any(|c| apart(c.x - x, c.z - z) < FAR + 50.) { continue; }
         all.extend(if g.yes(0.25) { ruin(w, &mut g, x, z) } else { cleave(w, &mut g, x, z) });
     }
     all

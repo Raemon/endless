@@ -20,6 +20,27 @@ pub fn unit(h: u32) -> f32 { (h >> 8) as f32 / 16_777_216. }
 /// A number for a name, to seed what is asked for by name.
 pub fn named(s: &str) -> u32 { s.bytes().fold(0x811C_9DC5, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193)) }
 
+/// A map by places on a grid. Its hashing is quick, which matters, since the land is asked for a million times over, and needs no more than to spread them.
+pub type Map<K, V> = std::collections::HashMap<K, V, std::hash::BuildHasherDefault<Quick>>;
+#[derive(Default)]
+pub struct Quick(u64);
+impl std::hash::Hasher for Quick {
+    fn write(&mut self, bytes: &[u8]) { for b in bytes { self.write_u64(*b as u64); } }
+    fn write_i32(&mut self, v: i32) { self.write_u64(v as u32 as u64); }
+    fn write_u64(&mut self, v: u64) { self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(0x517C_C1B7_2722_0A95); }
+    fn finish(&self) -> u64 { self.0 ^ self.0 >> 32 }
+}
+
+/// How long the long side of a right-angled triangle is. For such numbers as there are here it is as good as `f64::hypot`, which WebAssembly has to work out with multiplications of 128 bits.
+pub fn apart(a: f64, b: f64) -> f64 { (a * a + b * b).sqrt() }
+/// The sine and the cosine of an angle of a few turns, both at once.
+pub fn sin_cos(a: f32) -> (f32, f32) {
+    let a = a as f64; let turns = (a * std::f64::consts::FRAC_2_PI).round_ties_even(); let r = a - turns * std::f64::consts::FRAC_PI_2; let q = r * r;
+    let s = (r + r * q * (-0.16666666641626524 + q * (0.008333329385889463 + q * (-0.00019839334836096632 + q * 0.0000027183114939898219)))) as f32;
+    let c = (1. + q * (-0.499999997251031 + q * (0.04166662332373906 + q * (-0.001388676377460993 + q * 0.00002439044879627741)))) as f32;
+    match turns as i32 & 3 { 0 => (s, c), 1 => (c, -s), 2 => (-s, -c), _ => (-c, s) }
+}
+
 #[derive(Clone, Default)]
 pub struct Rng(u64);
 impl Rng {
@@ -51,19 +72,12 @@ pub fn noise(seed: u32, x: f64, y: f64) -> f32 {
     let (fx, fy) = (x.floor(), y.floor());
     let (ix, iy) = (fx as i64 as i32, fy as i64 as i32);
     let (u, v) = ((x - fx) as f32, (y - fy) as f32);
-    let g = |i: i32, j: i32, du: f32, dv: f32| -> f32 {
-        let h = hash(seed, ix.wrapping_add(i), iy.wrapping_add(j), 7);
-        const D: f32 = 0.707;
-        match h & 7 {
-            0 => du, 1 => -du, 2 => dv, 3 => -dv,
-            4 => D * (du + dv), 5 => D * (du - dv), 6 => D * (dv - du), _ => -D * (du + dv),
-        }
-    };
     let s = |t: f32| t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+    // one of eight ways to slope, looked up and not chosen: no processor can guess which it will be
+    const WAYS: [[f32; 3]; 8] = [[1., 0., 1.], [-1., 0., 1.], [0., 1., 1.], [0., -1., 1.], [1., 1., 0.707], [1., -1., 0.707], [-1., 1., 0.707], [-1., -1., 0.707]];
+    let g = |i: i32, j: i32, du: f32, dv: f32| -> f32 { let [a, b, k] = WAYS[(hash(seed, ix.wrapping_add(i), iy.wrapping_add(j), 7) & 7) as usize]; k * (a * du + b * dv) };
     let (su, sv) = (s(u), s(v));
-    let a = mix(g(0, 0, u, v), g(1, 0, u - 1.0, v), su);
-    let b = mix(g(0, 1, u, v - 1.0), g(1, 1, u - 1.0, v - 1.0), su);
-    mix(a, b, sv) * 1.5
+    mix(mix(g(0, 0, u, v), g(1, 0, u - 1.0, v), su), mix(g(0, 1, u, v - 1.0), g(1, 1, u - 1.0, v - 1.0), su), sv) * 1.5
 }
 /// The same in three dimensions, quicker and a little coarser in its choice of directions.
 pub fn noise3(seed: u32, x: f64, y: f64, z: f64) -> f32 {

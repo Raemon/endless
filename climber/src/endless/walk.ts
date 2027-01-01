@@ -156,4 +156,9 @@ class Walk {
   }
 }
 
-Object.assign(globalThis, { Climb: { Walk, TUNE: PA.TUNE, isOnFoot, isCrimp } });
+/** The face this game's climber wears takes long to carve. It can be carved in one place, a worker, and taken in another. */
+const { EmberHead } = PA as unknown as { EmberHead: { meshes(): object; prime(face: object): void } };
+const carveFace = () => EmberHead.meshes();
+const takeFace = (face: object) => EmberHead.prime(face);
+
+Object.assign(globalThis, { Climb: { Walk, TUNE: PA.TUNE, isOnFoot, isCrimp, carveFace, takeFace } });

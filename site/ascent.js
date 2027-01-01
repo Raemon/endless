@@ -4,7 +4,7 @@
 /** Where one starts, and which way one looks; or null where there is no such mountain. */
 let ascent = null;
 
-function raiseMountain() { return ascent = Gen.tell('mountain'); }
+async function raiseMountain() { return ascent = await Gen.raise(); }
 
 const GENTLE = .45, LONG_ENOUGH = 2;
 const resting = every(.5);

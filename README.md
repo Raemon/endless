@@ -104,7 +104,8 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | Page (`site/`) | |
 | --- | --- |
 | `generator.js`, `climber.js` | built, not written: see below |
-| `gen.js` | runs the WebAssembly: `Gen.ask` a worker, or `Gen.now` |
+| `larder.js`, `carve.js` | what is kept in the browser between visits; the climber's face, carved in a worker |
+| `gen.js` | runs the WebAssembly: `Gen.ask` a worker, or `Gen.now`; what is wanted most goes first |
 | `shape.js` | runs in the workers too: makes what the generator builds ready to draw and stand on |
 | `settings.js` | everything about quality, sound and handling, in one object; presets; Auto |
 | `look.js` | materials, shapes, sky, water, grass, post-processing |
@@ -114,6 +115,7 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `land.js` | streaming ground and plants; what the ground is like |
 | `sites.js` | streaming the places people made; what of them is solid; what they do on their own |
 | `rock.js` | streaming rock faces, and how they come and go unseen |
+| `veil.js` | the fog over what has not come yet, for whoever has just arrived |
 | `herd.js` | drawing animals, each with its own build and coat |
 | `life.js` | weather, animals, birds, fire, rolling stones |
 | `day.js` | time of day, the mood of the country, light |
@@ -197,6 +199,8 @@ cd tests && python3 names.py && python3 smoke.py && python3 puzzles.py && python
 `mountain.py` takes a seed.
 
 `company.py` puts two people in one world through the real server, and takes `people`, `world` or `horror` to do a part of it (first `npm ci --prefix server`). `npm test --prefix server` tests the server alone.
+
+`python3 loading.py` measures how long anybody waits for the country: to begin, after a journey or a fall, and at a run. `node near.js old/generator.js` says whether another build of the generator makes the same country.
 
 `python3 frames.py` measures instead: how long each frame keeps the page's thread busy, and what the slowest were doing.
 

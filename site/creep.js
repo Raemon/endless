@@ -42,13 +42,13 @@ function stalest() {
 }
 
 async function replant() {
-  const n = replanting < 2 && stalest(), left = departures;
+  const n = replanting < 2 && stalest(), left = uprootings;
   if (!n) return;
   Object.assign(n, { stale: false, isReplanting: true });
   replanting++;
-  const { stands, lie } = await here(Gen.ask('replanted', n.x, n.z, side(n.l), CELLS, n.l)), held = await holdPlants(stands, !n.l);
+  const { stands, lie } = await hereabouts(Gen.ask('replanted', n.x, n.z, side(n.l), CELLS, n.l)), held = await holdPlants(stands, !n.l);
   n.isReplanting = false;
-  if (left === departures) replanting--;
+  if (left === uprootings) replanting--;
   if (n.g) swapPlants(n, stands, lie);
   for (const s of held) s.uses--;
 }
@@ -116,4 +116,4 @@ function growIn(i, j) {
 
 const isBuiltOn = (x, z) => [...sites.values()].some(s => s.r && hypot(s.x - x, s.z - z) < s.r + 1);
 
-onLeaving(() => { replanting = 0; grownAt = ''; });
+onLeaving(() => { replanting = 0; grownAt = ''; }, true);

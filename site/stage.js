@@ -57,11 +57,14 @@ const keep = (most, make) => {
     const k = of.join('|'); let v = kept.get(k); if (v) kept.delete(k); else v = make(...of).then(r => { for (const g of shapesOf(r)) g.userData.shared = true; return r; }); kept.set(k, v);
     if (kept.size > most) { const [old, p] = kept.entries().next().value; kept.delete(old); p.then(r => { for (const g of shapesOf(r)) { g.userData.shared = false; letGo(g); } }); } return v; };
 };
-/* Going somewhere else entirely clears the stage: whoever puts things on it says with `onLeaving` how they are taken off. */
-const leavings = [], onLeaving = f => { leavings.push(f); }; let departures = 0;
-const leave = () => { departures++; leavings.forEach(f => f()); };
+/* Going somewhere else entirely clears the stage: whoever puts things on it says with `onLeaving` how they are taken off. Coming back to a spot close by clears away all but the country itself,
+   which is what takes long to load: what is `ofLand` stays, and so does what is on its way for it. */
+const leavings = [], onLeaving = (f, ofLand = false) => { leavings.push({ f, ofLand }); }; let departures = 0, uprootings = 0;
+const leave = isNear => { departures++; if (!isNear) { uprootings++; Gen.drop(); } for (const { f, ofLand } of leavings) if (!isNear || !ofLand) f(); };
 /** An answer about where they are now. If they have left by the time it comes, it never does, and the work it was for goes no further. */
 const here = answer => { const was = departures; return new Promise(ok => answer.then(r => { if (was === departures) ok(r); })); };
+/** The same about the country there. */
+const hereabouts = answer => { const was = uprootings; return new Promise(ok => answer.then(r => { if (was === uprootings) ok(r); })); };
 const wrapTo = (v, n) => ((v % n) + n) % n;
 /** Moves the origin of the scene. Someone who only `walked` over the line should not notice. */
 function rebase(x, z, walked) {

@@ -12,11 +12,11 @@ const sheets = (() => {
   const fill = (layer, px, first) => { let o = px.byteOffset; R.state.bindTexture(gl.TEXTURE_2D_ARRAY, card); for (const [k, v] of [[gl.UNPACK_FLIP_Y_WEBGL, false], [gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false], [gl.UNPACK_ALIGNMENT, 2]]) gl.pixelStorei(k, v); for (let l = first, n = SIZE >> first; n; n >>= 1, l++) { gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, l, 0, 0, layer, n, n, 1, gl.RGB, gl.UNSIGNED_SHORT_5_6_5, new Uint16Array(px.buffer, o, n * n)); o += n * n * 2; } };
   /** A layer nobody is wearing; failing that, somebody else's. */
   const spare = () => { if (free.length) return free.pop(); let q = null; for (const e of held.values()) if (e.layer >= 0 && e.uses <= 0 && (!q || e.at < q.at)) q = e; if (q) { const l = q.layer; held.delete(q.k); q.layer = -1; return l; } return [...held.values()].find(e => e.layer >= 0).layer; };
-  const fetch_ = (e, i, j, slot, kin, first) => { e.first = first; return e.ready = Gen.ask('leaves', i, j, slot, kin, first).then(r => { if (e.layer < 0) e.layer = spare(); if (!held.has(e.k)) held.set(e.k, e); fill(e.layer, r.px, first); }); };
+  const fetch_ = (e, i, j, slot, kin, first, rank) => { e.first = first; return e.ready = Gen.wish({ op: 'leaves', args: [i, j, slot, kin, first], rank }).then(r => { if (e.layer < 0) e.layer = spare(); if (!held.has(e.k)) held.set(e.k, e); fill(e.layer, r.px, first); }); };
   return {
     open, count: () => held.size,
     /** The sheet of a kind, at full size if it is to be seen near. Wait for `ready`; if it has lost its layer since, ask again. */
-    of(i, j, slot, kin, near) { if (!ready) open(); const k = `${i},${j},${slot},${kin}`; let e = held.get(k); if (!e) held.set(k, e = { k, layer: -1, uses: 0, first: 9 }); e.at = time; const first = near ? 0 : 2; if (e.first > first) fetch_(e, i, j, slot, kin, first); return e; },
+    of(i, j, slot, kin, near, rank = -1) { if (!ready) open(); const k = `${i},${j},${slot},${kin}`; let e = held.get(k); if (!e) held.set(k, e = { k, layer: -1, uses: 0, first: 9 }); e.at = time; const first = near ? 0 : 2; if (e.first > first) fetch_(e, i, j, slot, kin, first, rank); return e; },
   };
 })();
 

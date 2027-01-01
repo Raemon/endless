@@ -72,7 +72,7 @@ pub struct Coast { pub x: f64, pub z: f64, pub yaw: f64, pub wood: Haunt, pub la
 
 /// Before anything is asked about the land, or two copies of the generator would disagree.
 pub fn flood(w: &mut World) {
-    w.laws.sea = w.laws.sea.max(SEA);
+    if w.laws.sea < SEA { w.laws.sea = SEA; w.forget(); }
     if !w.laws.forms.contains(&COASTAL) { w.laws.forms[5] = COASTAL; }
 }
 

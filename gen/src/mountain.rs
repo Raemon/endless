@@ -19,7 +19,7 @@ const FOOT: f32 = 14.;
 #[derive(Clone, Debug)]
 pub struct Block { pub mid: V3, pub faces: Vec<(V3, f32)>, /** how far from the middle its corners may be */ pub size: f32 }
 
-pub struct Mountain { seed: u32, relief: Relief, /** where one starts */ beach: [f32; 2] }
+pub struct Mountain { seed: u32, pub relief: Relief, /** where one starts */ beach: [f32; 2] }
 
 /// What grows on it, from the shore up: broad-leaved woods, then firs and pines, then what crouches among the rocks, then flowers and moss. Each has provinces of its own, off the map, to give it its kinds of plant.
 const ZONES: [Zone; 4] = [Zone { from: -99., warm: 0.58, wet: 0.72, form: 1 }, Zone { from: 170., warm: 0.36, wet: 0.68, form: 1 }, Zone { from: 350., warm: 0.27, wet: 0.5, form: 9 }, Zone { from: 500., warm: 0.2, wet: 0.62, form: 11 }];
@@ -44,21 +44,21 @@ impl Mountain {
             let ragged = 0.07 * noise(seed ^ 702, x as f64 / 380., z as f64 / 380.) + 0.025 * noise(seed ^ 703, x as f64 / 110., z as f64 / 110.);
             1. - x.hypot(z) / (SHORE * lobe) + ragged
         };
-        let mut m = Mountain { seed, relief: Relief::worn(seed, 2. * REACH + 200., tall, 90., inland), beach: [0.; 2] };
-        m.beach = m.landing();
-        m
+        Mountain::of(seed, Relief::worn(seed, 2. * REACH + 200., tall, 90., inland))
     }
+    /// The same from its relief, if somebody has worn that already.
+    pub fn of(seed: u32, relief: Relief) -> Mountain { let mut m = Mountain { seed, relief, beach: [0.; 2] }; m.beach = m.landing(); m }
 
     pub fn summit(&self) -> f32 { self.land(0., 0.).h }
 
     pub fn land(&self, x: f64, z: f64) -> Land {
-        let far = x.hypot(z) as f32;
+        let far = apart(x, z) as f32;
         if far >= REACH { return Land { h: 0., own: 0. }; }
         Land { h: self.height(x, z), own: smooth(REACH, DEEP_SEA, far) }
     }
 
     /// Whether the land there is the mountain's altogether.
-    pub fn is_all(&self, x: f64, z: f64) -> bool { x.hypot(z) as f32 <= DEEP_SEA }
+    pub fn is_all(&self, x: f64, z: f64) -> bool { apart(x, z) as f32 <= DEEP_SEA }
 
     fn height(&self, x: f64, z: f64) -> f32 {
         let (mut h, [gx, gz]) = self.relief.at(x as f32, z as f32);

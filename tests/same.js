@@ -2,7 +2,7 @@
 // Run it on two builds; where the worlds are the same, so are the lines.   diff <(node same.js ../../main/site) <(node same.js)
 const fs = require('fs'), path = require('path'), { createHash } = require('crypto'), dir = path.resolve(process.argv[2] || path.join(__dirname, '../site')), part = process.argv[3];
 const read = f => fs.readFileSync(path.join(dir, f), 'utf8'), code = read('generator.js') + read('shape.js') + read('gen.js');
-const { wrap, bytes, shared } = new Function(code.replace('return api;', 'return { wrap, bytes, shared: typeof SHARED === "undefined" ? null : SHARED };') + '; return Gen;')();
+const { wrap, bytes, shared } = new Function(code.replace('return api;', 'return { wrap: (b, s) => (b.length ? WebAssembly.compile(b) : Promise.resolve(b)).then(m => wrap(m, s)), bytes, shared: typeof SHARED === "undefined" ? null : SHARED };') + '; return Gen;')();
 const N = -1, WORLDS = [[7, [N, N, N, N, N, N, N, N]], [12, [.8, .9, N, N, N, N, N, .6]], [3, [.3, .2, .8, .9, .7, .9, .2, .9]], [90210, [.9, .5, .1, .5, .2, .1, .9, 0]]];
 (async () => {
   for (const [w, [seed, laws]] of WORLDS.entries()) {

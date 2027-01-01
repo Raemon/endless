@@ -7,7 +7,6 @@ use crate::mesh::{hex, lerp, mul, V3};
 use crate::noise::*;
 use crate::relief::{weathered, Build, Thick};
 use crate::people::{self, Domain};
-use std::collections::HashMap;
 use std::rc::Rc;
 
 pub const REGION: f64 = 1150.0; // metres between province centres
@@ -64,18 +63,42 @@ impl Cover {
     /// Packed for the page: grass colour and bare, rock colour and sand, snow, leaf litter, wet, strata, then the colour of loose ground, and one to spare. Colours are square-rooted.
     pub fn bytes(&self) -> [u8; 16] { let (q, l) = (|v: f32| (v.clamp(0., 1.).sqrt() * 255.) as u8, |v: f32| (v.clamp(0., 1.) * 255.) as u8); let (g, r, s) = (self.grass, self.rock, self.loose); [q(g[0]), q(g[1]), q(g[2]), l(self.bare), q(r[0]), q(r[1]), q(r[2]), l(self.sand), l(self.snow), l(self.floor), l(self.wet), l(self.strata), q(s[0]), q(s[1]), q(s[2]), 255] }
 }
-pub struct World { pub seed: u32, pub laws: Laws, domains: HashMap<(i32, i32), Rc<Domain>>, regions: HashMap<(i32, i32), Rc<Region>>, sites: HashMap<(i32, i32), Site>, nodes: HashMap<(i32, i32), Node>, floors: HashMap<(i32, i32), (f64, f64, f32, bool)>, grades: HashMap<(i32, i32, i32, i32), Rc<Vec<f32>>>, /** the haunted wood, if there is one */ pub haunt: Option<Haunt>, /** the mountain in the middle of it, if it is a world to climb */ pub mountain: Option<Rc<Mountain>>, caves: HashMap<(i32, i32), Vec<Rc<Cave>>> }
+pub struct World { pub seed: u32, pub laws: Laws, domains: Map<(i32, i32), Rc<Domain>>, regions: Map<(i32, i32), Rc<Region>>, sites: Map<(i32, i32), Site>, nodes: Map<(i32, i32), Node>, floors: Map<(i32, i32), (f64, f64, f32, bool)>, grades: Map<(i32, i32, i32, i32), Rc<Vec<f32>>>, /** the haunted wood, if there is one */ pub haunt: Option<Haunt>, /** the mountain in the middle of it, if it is a world to climb */ pub mountain: Option<Rc<Mountain>>, caves: Map<(i32, i32), Vec<Rc<Cave>>>,
+    /** what is about the spot asked for last, and likely about the next: see `nine`, `about` and `brooks` */ nine: Option<((i32, i32), Rc<[Rc<Region>; 9]>)>, arounds: Map<(i32, i32), Rc<Around>>, around: Option<((i32, i32), Rc<Around>)>, waters: Map<(i32, i32), Rc<Vec<Brook>>>, brooks: Option<((i32, i32), Rc<Vec<Brook>>)> }
+
+/// What is built about a cell, and the roads there, each from where it starts, how far it goes along x and z, and which it is.
+struct Around { sites: Vec<Site>, roads: Vec<Road> }
+struct Road { from: [f64; 2], to: [f64; 2], id: (i32, i32, i32, i32) }
+impl Road {
+    /// Of a spot no further off than 60 metres: how far it is, and how far along the road.
+    fn near(&self, qx: f64, qz: f64) -> Option<(f32, f64)> {
+        let ([x, z], [ux, uz]) = (self.from, self.to); let t = (((qx - x) * ux + (qz - z) * uz) / (ux * ux + uz * uz)).clamp(0., 1.);
+        let (a, b) = (x + ux * t - qx, z + uz * t - qz); let far = a * a + b * b; if far > 3601. { return None; }
+        let d = far.sqrt() as f32; (d < 60.).then_some((d, t))
+    }
+}
+/// Water that may be near a spot: a stretch of river, as wide at each end as that, or standing water, so wide all about.
+enum Brook { River { x: f64, z: f64, ux: f64, uz: f64, wide: [f32; 2], level: [f32; 2], /** where along it it has come down to the lake it ends in */ down: Option<f32>, dir: [f32; 2], dry: bool }, Pool { x: f64, z: f64, r: f32, level: f32, dry: bool } }
+/// The provinces that shape a spot, by their places among the nine about it, the heaviest first.
+struct Shares { nine: Rc<[Rc<Region>; 9]>, n: usize, w: [(u8, f32); 9] }
+impl Shares {
+    fn each(&self) -> impl Iterator<Item = (&Rc<Region>, f32)> { self.w[..self.n].iter().map(|(k, w)| (&self.nine[*k as usize], *w)) }
+    fn ground(&self) -> Ground { Ground { w: self.each().map(|(r, w)| (r.clone(), w)).collect() } }
+}
 
 /// The six neighbours in a staggered grid, so rivers have no square corners to turn.
 fn sides(j: i32) -> [(i32, i32); 6] { let o = j.rem_euclid(2); [(1, 0), (-1, 0), (o - 1, 1), (o, 1), (o - 1, -1), (o, -1)] }
 
 impl World {
     pub fn new(seed: u32) -> Self { World::rolled(seed, &[-1.; 8]) }
-    pub fn rolled(seed: u32, set: &[f32; 8]) -> Self { World { seed, laws: Laws::new(seed, set), domains: HashMap::new(), regions: HashMap::new(), sites: HashMap::new(), nodes: HashMap::new(), floors: HashMap::new(), grades: HashMap::new(), haunt: None, mountain: None, caves: HashMap::new() } }
+    pub fn rolled(seed: u32, set: &[f32; 8]) -> Self { World { seed, laws: Laws::new(seed, set), domains: Map::default(), regions: Map::default(), sites: Map::default(), nodes: Map::default(), floors: Map::default(), grades: Map::default(), haunt: None, mountain: None, caves: Map::default(), nine: None, arounds: Map::default(), around: None, waters: Map::default(), brooks: None } }
     /// Makes it a world to climb. Before anything is asked about the land.
-    pub fn raise_mountain(&mut self) { self.mountain = Some(Rc::new(Mountain::new(self.seed))); }
+    pub fn raise_mountain(&mut self) { self.raise_this(Mountain::new(self.seed)); }
+    pub fn raise_this(&mut self, m: Mountain) { self.mountain = Some(Rc::new(m)); self.forget(); }
+    /// Lets go of all that was worked out about the land, which is no longer what it was.
+    pub fn forget(&mut self) { *self = World { laws: self.laws, haunt: self.haunt, mountain: self.mountain.take(), ..World::rolled(self.seed, &[-1.; 8]) }; }
     /// Whether a cell is on the mountain or in the sea about it, where nobody has built, or gone, or left anything.
-    pub fn is_wild(&self, i: i32, j: i32) -> bool { self.mountain.is_some() && (i as f64).hypot(j as f64) * CELL < mountain::REACH as f64 + CELL }
+    pub fn is_wild(&self, i: i32, j: i32) -> bool { self.mountain.is_some() && apart(i as f64, j as f64) * CELL < mountain::REACH as f64 + CELL }
 
     pub fn region(&mut self, i: i32, j: i32) -> Rc<Region> {
         if let Some(r) = self.regions.get(&(i, j)) { return r.clone(); }
@@ -115,26 +138,25 @@ impl World {
     }
 
     /// The provinces that shape a point, with weights that sum to 1. The heaviest comes first.
-    pub fn ground(&mut self, x: f64, z: f64) -> Ground {
+    pub fn ground(&mut self, x: f64, z: f64) -> Ground { self.shares(x, z).ground() }
+    /// A province and its neighbours. Mostly it is the same one that was asked for last.
+    fn nine(&mut self, i: i32, j: i32) -> Rc<[Rc<Region>; 9]> {
+        if let Some((id, n)) = &self.nine { if *id == (i, j) { return n.clone(); } }
+        let n: Rc<[Rc<Region>; 9]> = Rc::new(std::array::from_fn(|n| self.region(i.wrapping_add(n as i32 % 3 - 1), j.wrapping_add(n as i32 / 3 - 1))));
+        self.nine = Some(((i, j), n.clone())); n
+    }
+    fn shares(&mut self, x: f64, z: f64) -> Shares {
         let s = self.seed;
         let px = x + 190. * noise(s ^ 91, x / 640., z / 640.) as f64 + 40. * noise(s ^ 93, x / 170., z / 170.) as f64;
         let pz = z + 190. * noise(s ^ 92, x / 640., z / 640.) as f64 + 40. * noise(s ^ 94, x / 170., z / 170.) as f64;
-        let (ci, cj) = ((px / REGION).round() as i64 as i32, (pz / REGION).round() as i64 as i32);
-        let mut d = [(0i32, 0i32, 0f32); 9];
-        let mut best = f32::MAX;
-        for (n, e) in d.iter_mut().enumerate() {
-            let (i, j) = (ci.wrapping_add(n as i32 % 3 - 1), cj.wrapping_add(n as i32 / 3 - 1));
-            let r = self.region(i, j);
-            let q = ((r.x - px).powi(2) + (r.z - pz).powi(2)).sqrt() as f32;
-            *e = (i, j, q);
-            best = best.min(q);
-        }
-        let mut w = Vec::with_capacity(3);
-        let mut sum = 0.;
-        for (i, j, q) in d { let t = smooth(360., 0., q - best); if t > 0. { w.push((self.region(i, j), t)); sum += t; } }
-        for e in &mut w { e.1 /= sum; }
-        w.sort_by(|a, b| b.1.total_cmp(&a.1));
-        Ground { w }
+        let nine = self.nine((px / REGION).round() as i64 as i32, (pz / REGION).round() as i64 as i32);
+        let d: [f32; 9] = std::array::from_fn(|k| apart(nine[k].x - px, nine[k].z - pz) as f32);
+        let best = d.iter().copied().fold(f32::MAX, f32::min);
+        let (mut n, mut w, mut sum) = (0, [(0u8, 0f32); 9], 0.);
+        for (k, q) in d.iter().enumerate() { if q - best >= 360. { continue; } let t = smooth(360., 0., q - best); if t > 0. { w[n] = (k as u8, t); n += 1; sum += t; } }
+        for e in &mut w[..n] { e.1 /= sum; }
+        for a in 1..n { let mut b = a; while b > 0 && w[b - 1].1 < w[b].1 { w.swap(b - 1, b); b -= 1; } }
+        Shares { nine, n, w }
     }
 
     /// Bare geology of one kind of country, before water has been at it.
@@ -194,6 +216,30 @@ impl World {
         n
     }
 
+    /// The water about a node, near enough to matter.
+    fn brooks(&mut self, ci: i32, cj: i32) -> Rc<Vec<Brook>> {
+        if let Some((id, v)) = &self.brooks { if *id == (ci, cj) { return v.clone(); } }
+        let v = match self.waters.get(&(ci, cj)) { Some(v) => v.clone(), None => { let v = Rc::new(self.gather(ci, cj)); if self.waters.len() > 4000 { self.waters.clear(); } self.waters.insert((ci, cj), v.clone()); v } };
+        self.brooks = Some(((ci, cj), v.clone())); v
+    }
+    fn gather(&mut self, ci: i32, cj: i32) -> Vec<Brook> {
+        let mut all = vec![];
+        for a in -2..=2 { for b in -2..=2 {
+            let id = (ci.wrapping_add(a), cj.wrapping_add(b));
+            let n = self.node(id.0, id.1);
+            if n.next == id { // nowhere lower to go: a lake, or a salt pan
+                if n.level >= 0.2 && n.acc >= 2 { all.push(Brook::Pool { x: n.x, z: n.z, r: self.pool(id), level: n.level, dry: !n.wet }); }
+                continue;
+            }
+            if n.acc < if n.wet { 2 } else { 4 } { continue; }
+            let m = self.node(n.next.0, n.next.1);
+            let (ux, uz) = (m.x - n.x, m.z - n.z); let len = apart(ux, uz) as f32;
+            let down = (m.next == n.next && m.acc > 1).then(|| (1. - self.pool(n.next) / len).max(0.25)); // a stream has come down to the lake's level by the time it reaches the shore
+            all.push(Brook::River { x: n.x, z: n.z, ux, uz, wide: [n.acc, m.acc].map(|a| 1.1 * (a as f32).sqrt()), level: [n.level, m.level], down, dir: [ux as f32 / len, uz as f32 / len], dry: !n.wet && !m.wet });
+        } }
+        all
+    }
+
     fn pool(&self, id: (i32, i32)) -> f32 { 42. + 70. * (hash(self.seed, id.0, id.1, 62) & 255) as f32 / 255. }
     /// Nearest running or standing water: surface level, distance to its edge, direction of flow, how deep, how dry.
     fn water(&mut self, x: f64, z: f64) -> (f32, f32, [f32; 2], f32, f32) {
@@ -202,31 +248,21 @@ impl World {
         let qz = z + 60. * noise(s ^ 76, x / 340., z / 340.) as f64 + 40. * noise(s ^ 72, x / 150., z / 150.) as f64 + 13. * noise(s ^ 74, x / 55., z / 55.) as f64;
         let (ci, cj) = ((qx / NODE - 0.25).round() as i64 as i32, (qz / NODE / 0.87).round() as i64 as i32);
         let (mut lv, mut sw, mut near, mut flow, mut deep, mut pan) = (0f32, 0f32, 9e3f32, [0f32; 2], 1f32, 0f32);
-        for a in -2..=2 { for b in -2..=2 {
-            let id = (ci.wrapping_add(a), cj.wrapping_add(b));
-            let n = self.node(id.0, id.1);
-            let (d, l, w, dep, dir, dry);
-            if n.next == id {
-                if n.level < 0.2 || n.acc < 2 { continue; }
-                let r = self.pool(id); // nowhere lower to go: a lake, or a salt pan
-                let e = (((n.x - qx).powi(2) + (n.z - qz).powi(2)).sqrt()) as f32;
-                (d, l, w, dep, dir, dry) = (e - r, n.level, 0f32, 1.2 + (r - e).max(0.) * 0.11, [0.; 2], !n.wet);
-            } else {
-                let min = if n.wet { 2 } else { 4 };
-                if n.acc < min { continue; }
-                let m = self.node(n.next.0, n.next.1);
-                let (ux, uz) = (m.x - n.x, m.z - n.z);
-                let t = (((qx - n.x) * ux + (qz - n.z) * uz) / (ux * ux + uz * uz)).clamp(0., 1.);
-                let e = (n.x + ux * t - qx).hypot(n.z + uz * t - qz) as f32;
-                let wd = mix(1.1 * (n.acc as f32).sqrt(), 1.1 * (m.acc as f32).sqrt(), t as f32).min(11.) + 0.6;
-                let len = ux.hypot(uz) as f32;
-                let down = if m.next == n.next && m.acc > 1 { (t as f32 / (1. - self.pool(n.next) / len).max(0.25)).min(1.) } else { t as f32 }; // a stream has come down to the lake's level by the time it reaches the shore
-                (d, l, w, dep, dir, dry) = (e - wd, mix(n.level, m.level, down).max(0.), wd, 0.5 + wd * 0.17, [ux as f32 / len, uz as f32 / len], !n.wet && !m.wet);
-            }
+        for brook in self.brooks(ci, cj).iter() {
+            let (d, l, w, dep, dir, dry) = match *brook {
+                Brook::Pool { x, z, r, level, dry } => { let e = apart(x - qx, z - qz) as f32; (e - r, level, 0f32, 1.2 + (r - e).max(0.) * 0.11, [0.; 2], dry) }
+                Brook::River { x, z, ux, uz, wide, level, down, dir, dry } => {
+                    let t = (((qx - x) * ux + (qz - z) * uz) / (ux * ux + uz * uz)).clamp(0., 1.);
+                    let (a, b) = (x + ux * t - qx, z + uz * t - qz); let e = a * a + b * b; if e > 333. * 333. { continue; } // no river is so wide that it is felt from there
+                    let wd = mix(wide[0], wide[1], t as f32).min(11.) + 0.6;
+                    (e.sqrt() as f32 - wd, mix(level[0], level[1], down.map_or(t as f32, |k| (t as f32 / k).min(1.))).max(0.), wd, 0.5 + wd * 0.17, dir, dry)
+                }
+            };
+            if d >= 320. { continue; }
             let k = smooth(320., 225., d) / (d + w + 6.).max(1.).powi(4); if k <= 0. { continue; }
             lv += l * k; sw += k;
             if d < near { near = d; flow = dir; deep = dep; pan = if dry { 1. } else { 0. }; }
-        } }
+        }
         if sw == 0. { (-99., 9e3, [0.; 2], 1., 0.) } else { (lv / sw, near, flow, deep, pan) }
     }
 
@@ -247,7 +283,7 @@ impl World {
                 let q = hash(self.seed ^ 81, ix.wrapping_add(a), iz.wrapping_add(b), o);
                 let (dx, dz) = (u - a as f32 - 0.15 - 0.7 * (q & 0xffff) as f32 / 65535., v - b as f32 - 0.15 - 0.7 * (q >> 16) as f32 / 65535.);
                 let w = (1. - (dx * dx + dz * dz) / 1.6).max(0.); if w == 0. { continue; } let w = w * w * w;
-                let ph = (dx * sx + dz * sz) * 6.2832 * 0.95; let (si, co) = ph.sin_cos();
+                let ph = (dx * sx + dz * sz) * 6.2832 * 0.95; let (si, co) = sin_cos(ph);
                 c += co * w; s += si * w; t += w;
             } }
             if t < 1e-4 { break; }
@@ -267,16 +303,17 @@ impl World {
         if land.own >= 1. { let g = self.ground(x, z); let temp = 0.62 - land.h.max(0.) * 0.00074; return Point { h: land.h, g, edge: 999., level: 0., rim: -99., bank: 9e3, flow: [0.; 2], pan: 0., temp }; }
         let mut p = self.country(x, z, finest); p.h = mix(p.h, land.h, land.own); let far = smooth(0.3, 0., land.own); p.level *= far; p.rim *= far; p
     }
+    /// For measuring.
+    pub fn height_raw(&mut self, x: f64, z: f64) -> f32 { self.raw(x, z, 3.2).h }
     /// The same where there is no mountain.
     fn country(&mut self, x: f64, z: f64, finest: f32) -> Point {
-        let g = self.ground(x, z);
-        let at = |w: &World, g: &Ground, x: f64, z: f64| -> f32 { g.w.iter().map(|(r, k)| k * w.shape(r, x, z)).sum() };
-        let mut h = at(self, &g, x, z);
-        let (ga, gb) = (self.ground(x + 13., z), self.ground(x, z + 13.)); // slopes between provinces count too
+        let at = |w: &World, g: &Shares, x: f64, z: f64| -> f32 { g.each().map(|(r, k)| k * w.shape(r, x, z)).sum() };
+        let here = self.shares(x, z); let g = here.ground(); let mut h = at(self, &here, x, z);
+        let (ga, gb) = (self.shares(x + 13., z), self.shares(x, z + 13.)); // slopes between provinces count too
         let (gx, gz) = ((at(self, &ga, x + 13., z) - h) / 13., (at(self, &gb, x, z + 13.) - h) / 13.);
         let strength = g.land(|c| c.wear); let slope = gx.hypot(gz);
         if strength > 0.05 && h > -8. { h += self.wear(x, z, gx, gz, strength, g.land(|c| c.span), finest) * smooth(-4., 6., h); }
-        if finest < 40. { h += 0.7 * fbm(self.seed ^ 20, x / 23., z / 23., 2) + 3. * smooth(0.5, 1.2, slope) * (0.4 - noise(self.seed ^ 21, x / 31., z / 31.).abs()); }
+        if finest < 40. { h += 0.7 * fbm(self.seed ^ 20, x / 23., z / 23., 2) + if slope > 0.5 { 3. * smooth(0.5, 1.2, slope) * (0.4 - noise(self.seed ^ 21, x / 31., z / 31.).abs()) } else { 0. }; }
         h = weathered(self.seed, x, z, h, [gx, gz], Build { cliff: Thick { at_sea: mix(22., 44., self.laws.cliffs), more: 0. }, rocky: mix(0.75, 1., smooth(0., 0.35, self.laws.cliffs)) * smooth(3., 14., h), great: 0 });
         let vw = g.land(|c| c.valley); let canyon: f32 = g.sum(|r| (r.form == 5) as u32 as f32);
         let (l, d, flow, deep, pan) = self.water(x, z);
@@ -344,14 +381,12 @@ impl World {
     pub fn point(&mut self, x: f64, z: f64, finest: f32) -> Point {
         let mut p = self.raw(x, z, finest); if p.bank > 0. { p.h = self.graded(x, z, p.h, p.bank); } let h0 = p.h; let (mut left, mut sum, mut sw) = (1f32, 0f32, 0f32); // where platforms meet, the nearer one wins gradually
         let (i, j) = ((x / CELL).round() as i64 as i32, (z / CELL).round() as i64 as i32);
-        for a in -1..=1 { for b in -1..=1 {
-            let s = self.site(i.wrapping_add(a), j.wrapping_add(b));
-            if s.kind == Empty { continue; }
-            let d = ((s.x - x).powi(2) + (s.z - z).powi(2)).sqrt() as f32;
+        for s in &self.about(i, j).sites {
+            let d = apart(s.x - x, s.z - z) as f32;
             let out = s.r * 2.1 + ((h0 - s.base).abs() * 0.8).min(34.);
             if d < out { let k = 1. - smooth(s.r, out, d); left *= 1. - k; let q = k / (1.0001 - k); sum += q * s.base; sw += q; }
             p.edge = p.edge.min(d - s.r);
-        } }
+        }
         if sw > 0. { p.h = mix(sum / sw, h0, left); }
         p
     }
@@ -368,29 +403,35 @@ impl World {
     }
     pub fn height(&mut self, x: f64, z: f64) -> f32 { self.point(x, z, 0.).h }
 
-    /// Every road close by: metres to it, which one it is, and how far along.
-    fn roads_near(&mut self, x: f64, z: f64) -> Vec<(f32, (i32, i32, i32, i32), f64)> {
-        let (qx, qz) = self.wander(x, z, 1.); let (i, j) = ((x / CELL).round() as i64 as i32, (z / CELL).round() as i64 as i32); let mut v = vec![];
-        for a in -1..=1 { for b in -1..=1 {
-            let (i, j) = (i.wrapping_add(a), j.wrapping_add(b)); let p = self.site(i, j);
-            for (di, dj) in people::roads(self, i, j) {
-                let q = self.site(i.wrapping_add(di), j.wrapping_add(dj)); let (ux, uz) = (q.x - p.x, q.z - p.z); let t = (((qx - p.x) * ux + (qz - p.z) * uz) / (ux * ux + uz * uz)).clamp(0., 1.);
-                let d = (p.x + ux * t - qx).hypot(p.z + uz * t - qz) as f32; if d < 60. { v.push((d, (i, j, di, dj), t)); }
-            }
-        } }
-        v
+    /// What is built in a cell and those next to it, and the roads that leave them.
+    fn about(&mut self, i: i32, j: i32) -> Rc<Around> {
+        if let Some((id, a)) = &self.around { if *id == (i, j) { return a.clone(); } }
+        let a = match self.arounds.get(&(i, j)) { Some(a) => a.clone(), None => {
+            let (mut sites, mut roads) = (vec![], vec![]);
+            for a in -1..=1 { for b in -1..=1 {
+                let (i, j) = (i.wrapping_add(a), j.wrapping_add(b)); let p = self.site(i, j); if p.kind != Empty { sites.push(p); }
+                for (di, dj) in people::roads(self, i, j) { let q = self.site(i.wrapping_add(di), j.wrapping_add(dj)); roads.push(Road { from: [p.x, p.z], to: [q.x - p.x, q.z - p.z], id: (i, j, di, dj) }); }
+            } }
+            let a = Rc::new(Around { sites, roads }); if self.arounds.len() > 2000 { self.arounds.clear(); } self.arounds.insert((i, j), a.clone()); a
+        } };
+        self.around = Some(((i, j), a.clone())); a
+    }
+    /// The same for a spot; and where the spot would be if roads ran straight.
+    fn roads_about(&mut self, x: f64, z: f64) -> (Rc<Around>, f64, f64) {
+        let a = self.about((x / CELL).round() as i64 as i32, (z / CELL).round() as i64 as i32);
+        if a.roads.is_empty() { return (a, x, z); } let (qx, qz) = self.wander(x, z, 1.); (a, qx, qz)
     }
     /// How a road leaves a cell for the next: a spot on it, `t` of the way along, and which way it runs there.
-    pub fn along(&mut self, i: i32, j: i32, (di, dj): (i32, i32), t: f64) -> ([f64; 2], [f64; 2]) { let (p, q) = (self.site(i, j), self.site(i.wrapping_add(di), j.wrapping_add(dj))); let at = |t: f64| { let (x, z) = self.wander(p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t, -1.); [x, z] }; let (a, b) = (at(t), at(t + 0.02)); let l = (b[0] - a[0]).hypot(b[1] - a[1]); (a, [(b[0] - a[0]) / l, (b[1] - a[1]) / l]) }
+    pub fn along(&mut self, i: i32, j: i32, (di, dj): (i32, i32), t: f64) -> ([f64; 2], [f64; 2]) { let (p, q) = (self.site(i, j), self.site(i.wrapping_add(di), j.wrapping_add(dj))); let at = |t: f64| { let (x, z) = self.wander(p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t, -1.); [x, z] }; let (a, b) = (at(t), at(t + 0.02)); let l = apart(b[0] - a[0], b[1] - a[1]); (a, [(b[0] - a[0]) / l, (b[1] - a[1]) / l]) }
     /// Roads wander a little from the straight line between places.
     fn wander(&self, x: f64, z: f64, way: f64) -> (f64, f64) { (x + way * 14. * noise(self.seed ^ 31, x / 105., z / 105.) as f64, z + way * 14. * noise(self.seed ^ 32, x / 105., z / 105.) as f64) }
     /// Metres to the nearest road.
-    pub fn path(&mut self, x: f64, z: f64) -> f32 { self.roads_near(x, z).iter().map(|r| r.0).fold(999., f32::min) }
+    pub fn path(&mut self, x: f64, z: f64) -> f32 { let (a, qx, qz) = self.roads_about(x, z); a.roads.iter().filter_map(|r| r.near(qx, qz)).map(|r| r.0).fold(999., f32::min) }
 
     /// Heights along a road, cut and banked so that it is never steeper than it must be to get from one end to the other.
     fn grade(&mut self, id: (i32, i32, i32, i32)) -> Rc<Vec<f32>> {
         if let Some(g) = self.grades.get(&id) { return g.clone(); }
-        const N: usize = 24; let (p, q) = (self.site(id.0, id.1), self.site(id.0.wrapping_add(id.2), id.1.wrapping_add(id.3))); let len = (q.x - p.x).hypot(q.z - p.z) as f32; let step = len / N as f32;
+        const N: usize = 24; let (p, q) = (self.site(id.0, id.1), self.site(id.0.wrapping_add(id.2), id.1.wrapping_add(id.3))); let len = apart(q.x - p.x, q.z - p.z) as f32; let step = len / N as f32;
         let mut h: Vec<f32> = (0..=N).map(|k| { let t = k as f64 / N as f64; let (x, z) = self.wander(p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t, -1.); let r = self.raw(x, z, 30.); r.h.max(r.level) }).collect(); h[0] = p.base; h[N] = q.base;
         let most = ((q.base - p.base).abs() / len * 1.1).max(0.32) * step; let reach = |up: f32, k: usize| (0..=N).map(|j| up * h[j] - most * j.abs_diff(k) as f32).fold(f32::MIN, f32::max) * up;
         let g: Rc<Vec<f32>> = Rc::new((0..=N).map(|k| { let (a, b) = (most * k as f32, most * (N - k) as f32); ((reach(1., k) + reach(-1., k)) / 2.).clamp((p.base - a).max(q.base - b), (p.base + a).min(q.base + b)) }).collect()); // and meets both ends
@@ -399,7 +440,8 @@ impl World {
     /// The ground with its roads cut into it. At water a road gives way to a ford.
     fn graded(&mut self, x: f64, z: f64, h: f32, bank: f32) -> f32 {
         let (mut left, mut sum, mut sw) = (1f32, 0f32, 0f32);
-        for (d, id, t) in self.roads_near(x, z) { let g = self.grade(id); let u = t as f32 * (g.len() - 1) as f32; let k = (u as usize).min(g.len() - 2); let to = mix(g[k], g[k + 1], u - k as f32);
+        let (about, qx, qz) = self.roads_about(x, z);
+        for (d, id, t) in about.roads.iter().filter_map(|r| r.near(qx, qz).map(|(d, t)| (d, r.id, t))) { let g = self.grade(id); let u = t as f32 * (g.len() - 1) as f32; let k = (u as usize).min(g.len() - 2); let to = mix(g[k], g[k + 1], u - k as f32);
             let out = 3.4 + (3. + (h - to).abs() * 1.3).min(50.); if d < out { let k = (1. - smooth(3.4, out, d)) * smooth(0., 7., bank); left *= 1. - k; let q = k / (1.0001 - k); sum += q * to; sw += q; } }
         if sw > 0. { mix(sum / sw, h, left) } else { h }
     }

@@ -6,14 +6,17 @@ const LAND = 2; // goes up when the land is no longer what it was: whoever saved
 const LAST = 'endless-last', storeOf = w => 'endless-4/' + w, dice = () => ({ seed: floor(random() * 4e9), laws: NONE(), mode: 'normal' }); let world;
 const save = () => { if (dying || travelling || limb.mode === 'dead') return; try { const w = toHash(world); localStorage.setItem(LAST, w); localStorage.setItem(storeOf(w), JSON.stringify({ world: w, land: LAND, ...safe, day, bag, rest, opened: [...opened], yaw: me.yaw, job: job && { ...job, met: false } })); } catch { /* fine without */ } };
 const asked = fromHash(location.hash), saved = (() => { try { const w = asked ? toHash(asked) : localStorage.getItem(LAST), s = JSON.parse(localStorage.getItem(storeOf(w))); return s && Number.isFinite(s.x) && Number.isFinite(s.z) && fromHash(s.world) ? s : null; } catch { return null; } })();
+/** Puts the climber's body together. */
+async function getDressed() {
+  const face = await carved; if (face) Climb.takeFace(face); body.figure.wear('ember'); body.body.traverse(o => { if (o.isMesh) { o.material = Array.isArray(o.material) ? o.material.map(dress) : dress(o.material); o.frustumCulled = false; skins.push(o); } });
+}
 async function begin(w, from) {
-  world = w; $('go').disabled = true; await Gen.start(w.seed, w.laws); const coast = w.mode === 'horror' && await haunt(from?.day ?? day), start = coast || w.mode === 'mountain' && raiseMountain(); body.figure.wear('ember'); body.body.traverse(o => { if (o.isMesh) { o.material = Array.isArray(o.material) ? o.material.map(dress) : dress(o.material); o.frustumCulled = false; skins.push(o); } }); await darkroom();
+  world = w; $('go').disabled = true; await Gen.start(w.seed, w.laws); const developed = darkroom(), dressed = getDressed(), coast = w.mode === 'horror' && await haunt(from?.day ?? day), start = coast || w.mode === 'mountain' && await raiseMountain(), curtain = dressed.then(() => rehearse(developed)).then(() => requestAnimationFrame(frame)); 
   if (from && from.land !== LAND) { delete from.y; for (const p of [from, from.rest]) { const { x, z } = await Gen.ask('landing', p.x, p.z, 60); Object.assign(p, { x, z }); } }
   if (from) { day = from.day; job = from.job || null; Object.assign(bag, from.bag); restAt(from.rest.x, from.rest.z); from.opened.forEach(k => opened.add(k)); } let x = from?.x, z = from?.z; if (!from && start) { x = start.x; z = start.z; restAt(x, z); } else if (!from) { const q = (await Gen.ask('site', 0, 0)).json; x = q.x; z = q.z + 8.5; restAt(x, z); }
-  await Promise.race([meetUp(toHash(w)), wait(5000)]);
+  await Promise.all([developed, hasCompany && dressed.then(() => Promise.race([meetUp(toHash(w)), wait(5000)]))]); // others' bodies are put as one's own is made: it must be there first
   if (coast && live) { day = clockDay(); tellReach(reachStep(day)); }
-  Object.assign(safe, { x, y: from?.y ?? groundH(x, z), z }); me.yaw = from?.yaw ?? (start ? start.yaw : 0); show(); requestAnimationFrame(frame); await arrive(x, (from?.y ?? groundH(x, z)) + .02, z); // who saved in a cave is under the ground
-  for (let i = 0; i < 80 && [...sites.values()].some(s => s.wait && hypot(s.x - x, s.z - z) < 160); i++) { siting.now(); siteStream(); await wait(25); } settle(true);
+  Object.assign(safe, { x, y: from?.y ?? groundH(x, z), z }); me.yaw = from?.yaw ?? (start ? start.yaw : 0); show(); await arrive(x, (from?.y ?? groundH(x, z)) + .02, z); await curtain; // who saved in a cave is under the ground
   $('go').disabled = false; goLabel(); offerJoin(); showLine();
 }
 $('go').onclick = () => { if (toHash(draft) !== toHash(world)) { goTo(draft); return; } setOut(); };

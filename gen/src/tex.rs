@@ -4,12 +4,15 @@ pub const N: usize = 512;
 /// ground, soil and pebbles, rock, sand, snow, bark, leaf litter, masonry, the grain of a rock face
 pub const LAYERS: usize = 9;
 
+/// The ways that noise can slope, by the number of each.
+static WAYS: std::sync::LazyLock<Vec<[f32; 2]>> = std::sync::LazyLock::new(|| (0..1024).map(|k| { let t = k as f32 * 0.006136; [t.cos(), t.sin()] }).collect());
 fn pn(s: u32, x: f32, y: f32, p: i32) -> f32 {
-    let (fx, fy) = (x.floor(), y.floor()); let (u, v) = (x - fx, y - fy); let (ix, iy) = (fx as i32, fy as i32);
-    let g = |i: i32, j: i32, a: f32, b: f32| { let h = hash(s, (ix + i).rem_euclid(p), (iy + j).rem_euclid(p), 9); let t = (h & 1023) as f32 * 0.006136; t.cos() * a + t.sin() * b };
+    let (fx, fy) = (x.floor(), y.floor()); let (u, v) = (x - fx, y - fy); let next = |i: i32| if i + 1 == p { 0 } else { i + 1 };
+    let (i, j) = ((fx as i32).rem_euclid(p), (fy as i32).rem_euclid(p)); let (k, m) = (next(i), next(j)); let ways: &[[f32; 2]; 1024] = WAYS[..].try_into().unwrap();
+    let g = |i: i32, j: i32, a: f32, b: f32| { let [c, d] = ways[(hash(s, i, j, 9) & 1023) as usize]; c * a + d * b };
     let q = |t: f32| t * t * t * (t * (t * 6. - 15.) + 10.); let (a, b) = (q(u), q(v));
     let l = |a: f32, b: f32, t: f32| a + (b - a) * t;
-    l(l(g(0, 0, u, v), g(1, 0, u - 1., v), a), l(g(0, 1, u, v - 1.), g(1, 1, u - 1., v - 1.), a), b) * 1.5
+    l(l(g(i, j, u, v), g(k, j, u - 1., v), a), l(g(i, m, u, v - 1.), g(k, m, u - 1., v - 1.), a), b) * 1.5
 }
 fn fb(s: u32, x: f32, y: f32, p: i32, o: u32) -> f32 { let (mut a, mut r, mut f) = (0.5, 0., 1); for i in 0..o { r += a * pn(s + i, x * f as f32, y * f as f32, p * f); a *= 0.55; f *= 2; } r }
 /// Nearest and second nearest cell points, and which cell.

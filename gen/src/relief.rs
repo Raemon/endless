@@ -3,7 +3,7 @@
 use crate::noise::*;
 
 /// Heights at the corners of a grid, `n` to a side, `cell` metres apart, about a middle.
-pub struct Relief { n: usize, cell: f32, middle: [f32; 2], h: Vec<f32> }
+pub struct Relief { pub n: usize, pub cell: f32, pub middle: [f32; 2], pub h: Vec<f32> }
 
 const SIDES: [(i32, i32); 8] = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)];
 
@@ -143,6 +143,7 @@ pub struct Build { /** of the beds that make cliffs */ pub cliff: Thick, /** how
 pub fn weathered(seed: u32, x: f64, z: f64, h: f32, [gx, gz]: [f32; 2], b: Build) -> f32 {
     if b.rocky <= 0. { return h; }
     let steep = gx.hypot(gz);
+    if b.great == 0 && steep <= 0.25 { return h; } // too gentle for any bed to show
     let n = |salt: u32, far: f64| noise(seed ^ salt, x / far, z / far);
 
     // beds tilt, and rise and dip along the hill; and their edge goes in and out
@@ -152,12 +153,12 @@ pub fn weathered(seed: u32, x: f64, z: f64, h: f32, [gx, gz]: [f32; 2], b: Build
         34. * n(716, 700.) + 8. * n(717, 190.) + steep.min(1.2) * (7. * ridge(718, 85.) + 3. * ridge(728, 31.))
     };
     let aside = askew(x, z); let y = h + aside;
-    const E: f64 = 1.5; let across = (gx + (askew(x + E, z) - aside) / E as f32).hypot(gz + (askew(x, z + E) - aside) / E as f32); // how fast one goes from bed to bed
+    const E: f64 = 1.5; let (now, ..) = bed(seed ^ 722, y, b.cliff);
+    let is_great = |bed: i32| b.great > 0 && bed.rem_euclid(b.great) == 0;
+    let cliffs = if is_great(now) { 1. } else { smooth(0.25, 0.45, steep) } * b.rocky; if cliffs == 0. { return h; }
+    let across = (gx + (askew(x + E, z) - aside) / E as f32).hypot(gz + (askew(x, z + E) - aside) / E as f32); // how fast one goes from bed to bed
     let kind = n(719, 330.) + 0.4 * n(720, 110.);
     let easy = 0.5 + 0.16 * n(721, 85.);
-    let (now, ..) = bed(seed ^ 722, y, b.cliff);
-    let is_great = |bed: i32| b.great > 0 && bed.rem_euclid(b.great) == 0;
-    let cliffs = if is_great(now) { 1. } else { smooth(0.25, 0.45, steep) } * b.rocky;
     // a bed is hard for some way along the hill, and then gives out; and more of them are where a hill is steep
     let hard = |bed: i32| {
         if is_great(bed) { return 1.; }
@@ -167,10 +168,11 @@ pub fn weathered(seed: u32, x: f64, z: f64, h: f32, [gx, gz]: [f32; 2], b: Build
     let (cliff, in_wall) = part(seed ^ 722, y, b.cliff, across, easy, if is_great(now) { GREAT_WALL } else { WALL }, hard);
 
     let left = mix(steep, steep.min(easy), in_wall.max(0.4) * cliffs);
+    let bare = smooth(0.34, 0.6, left) * (1. - in_wall * cliffs); if bare == 0. { return h + cliff * cliffs; }
     // crags come in crowds, each with ground about it
     let crowd = smooth(0.05, -0.25, kind + 0.3 * n(723, 60.)).max(smooth(0.8, 1.1, steep));
     let crag = smooth(-0.12, 0.2, n(724, 26.) + 0.5 * n(731, 11.) + 0.25 * (crowd - 0.5));
-    let steps = crowd * crag * smooth(0.34, 0.6, left) * (1. - in_wall * cliffs) * b.rocky;
+    let steps = crowd * crag * smooth(0.34, 0.6, left) * (1. - in_wall * cliffs) * b.rocky; if steps == 0. { return h + cliff * cliffs; }
     let (step, _) = part(seed ^ 725, y + 5. * n(726, 23.) + 2. * n(732, 9.), Thick { at_sea: 7.5, more: 0. }, left, 0.3, WALL, |bed| 0.5 + unit(hash(seed, bed, 0, 733)));
     h + cliff * cliffs + step * steps
 }

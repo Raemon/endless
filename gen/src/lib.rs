@@ -135,7 +135,7 @@ const THICKET: u32 = 3; const THICKEST: f32 = 0.75;
                 if slot != 5 && (ny < 0.8 || (above < 0.35 && !(form == 7 && slot == 3 && above > -0.7)) || p.temp < 0.16) { continue; }
                 if slot == 5 && above < -1.2 { continue; }
             }
-            if caves.iter().any(|c| c.mouths.iter().any(|m| (c.x + m[0] as f64 - wx).hypot(c.z + m[2] as f64 - wz) < 3.2)) { continue; }
+            if caves.iter().any(|c| c.mouths.iter().any(|m| apart(c.x + m[0] as f64 - wx, c.z + m[2] as f64 - wz) < 3.2)) { continue; }
             if slot != 4 && p.edge < 60. && s.w.path(wx, wz) < 2.6 { continue; }
             // a stand is of an age: seedlings here, old wood with gaps there
             let age = (0.5 + 0.55 * noise(s.w.seed ^ 65, wx / 75., wz / 75.) + 0.8 * (g.f() - 0.5)).clamp(0., 1.); let wind = smooth(0.3, 0.9, noise(s.w.seed ^ 66, wx / 420., wz / 420.) + 0.4 * smooth(60., 260., p.h) + 0.3 * smooth(40., 5., p.h.max(0.)) * smooth(0.6, 0.2, woods));
@@ -178,14 +178,14 @@ fn hole(s: &mut State, x0: f64, z0: f64, size: f64) {
     s.idx[0] = kept;
 }
 
-/// Close-up ground around the walker for grass: buffer 0 is height and thickness, buffer 1 is colour, as RGBA texels.
-#[no_mangle] pub extern "C" fn patch(x0: f64, z0: f64, step: f64, n: usize) {
+/// Close-up ground around the walker for grass, `n` by `l` spots of it: buffer 0 is height and thickness, buffer 1 is colour, as RGBA texels.
+#[no_mangle] pub extern "C" fn patch(x0: f64, z0: f64, step: f64, n: usize, l: usize) {
     let s = st();
     let m = n + 1;
-    let mut hs = Vec::with_capacity(m * m);
-    for b in 0..m { for a in 0..m { hs.push(s.w.point(x0 + a as f64 * step, z0 + b as f64 * step, 3.2)); } }
+    let mut hs = Vec::with_capacity(m * (l + 1));
+    for b in 0..=l { for a in 0..m { hs.push(s.w.point(x0 + a as f64 * step, z0 + b as f64 * step, 3.2)); } }
     s.f[0].clear(); s.f[1].clear();
-    for b in 0..n { for a in 0..n {
+    for b in 0..l { for a in 0..n {
         let k = b * m + a; let p = &hs[k];
         let (dx, dz) = (hs[k + 1].h - p.h, hs[k + m].h - p.h);
         let ny = 1. / (1. + (dx * dx + dz * dz) / (step * step) as f32).sqrt();
@@ -227,6 +227,12 @@ fn hole(s: &mut State, x0: f64, z0: f64, size: f64) {
 #[no_mangle] pub extern "C" fn gift(id: usize, form: u32, i: i32, j: i32) { let s = st(); let h = tools::people(&mut s.w, i, j); let mut m = mesh::Mesh::new(); if id < tools::TOOLS.len() { tools::tool(&mut m, id, &h, form); } else { tools::parcel(&mut m, &h, form); } s.f[0] = m.v; }
 /// Makes it a world to climb. In the text, where one starts.
 #[no_mangle] pub extern "C" fn mountain() { let s = st(); s.w.raise_mountain(); s.txt = s.w.mountain.as_ref().unwrap().json(); }
+/// Its relief, which takes long to wear, for the other copies of the generator: heights in buffer 0, and in buffer 1 how many to a side, metres between them and where the middle is.
+#[no_mangle] pub extern "C" fn relief() { let s = st(); if let Some(m) = &s.w.mountain { let r = &m.relief; s.f[0] = r.h.clone(); s.f[1] = vec![r.n as f32, r.cell, r.middle[0], r.middle[1]]; } }
+/// Makes room for so many numbers in buffer 0, for the page to write there.
+#[no_mangle] pub extern "C" fn room(n: usize) { st().f[0] = vec![0.; n]; }
+/// The same as `mountain`, from a relief in buffer 0.
+#[no_mangle] pub extern "C" fn raised(n: usize, cell: f32, x: f32, z: f32) { let s = st(); let h = std::mem::take(&mut s.f[0]); s.w.raise_this(mountain::Mountain::of(s.w.seed, relief::Relief { n, cell, middle: [x, z], h })); }
 /// The caves and clefts under a square of the map, as text: where each is entered, and the middle of the floor of each of its rooms, and how high that is; and the way through.
 #[no_mangle] pub extern "C" fn caves(x0: f64, z0: f64, size: f64) {
     let s = st(); let all: Vec<String> = s.w.caves_near(x0, z0, size).iter().map(|c| { let rooms: Vec<String> = c.plan().iter().map(|(p, size)| format!("[{},{},{},{}]", c.x + p[0] as f64, p[1], c.z + p[2] as f64, size[1])).collect(); format!("{{\"x\":{},\"z\":{},\"way\":[{},{}],\"asks\":\"{}\",\"rooms\":[{}],\"line\":[{}]}}", c.x, c.z, c.way[0], c.way[1], c.deeds.join(" "), rooms.join(","), c.line.iter().map(|p| format!("[{},{},{}]", c.x + p[0] as f64, p[1], c.z + p[2] as f64)).collect::<Vec<_>>().join(",")) }).collect();

@@ -19,20 +19,20 @@ const lit6 = Array(6).fill(null);
 function lampLight() { for (let i = 0; i < 6; i++) { const l = lit6[i], v = U.uLp.value[i]; if (!l) { v.w = 0; continue; } const d = hypot(l[0] - me.x, l[2] - me.z); v.set(l[0] - org.x, l[1], l[2] - org.z, l[4] * smooth(26, 17, d)); const f = l[5] * (1 + .12 * sin(time * 9 + i * 2) * sin(time * 5.3 + i)); U.uLc.value[i].setRGB(l[3][0] * f, l[3][1] * f, l[3][2] * f); } }
 
 /* ---- Sites ---- */
-const { CELL, SPAN, BLOCK, KIND } = SHARED, sites = new Map(), opened = new Set(), siting = every(.25), domains = new Map(); let siteBusy = 0;
+const { CELL, SPAN, BLOCK, KIND } = SHARED, sites = new Map(), opened = new Set(), siting = every(.25), WIDEST = 60, domains = new Map(); let siteBusy = 0, bareSites = 0; // and how far off the nearest place may begin that has still to come: none is wider than `WIDEST` from its middle
 /** What stands in a cell, or nothing yet if a worker has still to say. */
 function kindAt(a, b) { const i = floor(a / SPAN), j = floor(b / SPAN), k = i + ',' + j, q = domains.get(k); if (q) return q[(b - j * SPAN) * SPAN + a - i * SPAN]; if (q === undefined) { if (domains.size > 400) domains.clear(); domains.set(k, null); Gen.ask('kinds', i, j).then(r => { domains.set(k, r.kinds); siting.now(); }); } }
 function siteStream() {
-  if (!siting()) return; const ci = round(me.x / CELL), cj = round(me.z / CELL);
+  if (!siting()) return; bareSites = Infinity; const most = Veil.isDown ? Gen.size() * 2 : 2, ci = round(me.x / CELL), cj = round(me.z / CELL);
   for (const [k, s] of sites) if (hypot(s.i - me.x / CELL, s.j - me.z / CELL) > (s.wait || s.kind === 'Landmark' || s.kind === 'Town' ? 9 : 3.8)) { killSite(s); sites.delete(k); }
-  for (let r = 0; r <= 8 && siteBusy < 2; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (max(abs(i), abs(j)) !== r || siteBusy > 1 || hypot(i, j) > 8) continue; const a = ci + i, b = cj + j, kd = kindAt(a, b); if (!kd || (r > 2 && kd !== KIND.Landmark && kd !== KIND.Town)) continue; const k = a + ',' + b; if (!sites.has(k)) loadSite(a, b, k); }
+  for (let r = 0; r <= 8 && (siteBusy < most || Veil.isDown); r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (max(abs(i), abs(j)) !== r || hypot(i, j) > 8) continue; const a = ci + i, b = cj + j, kd = kindAt(a, b), off = max(0, hypot(a * CELL - me.x, b * CELL - me.z) - WIDEST); if (kd === undefined) bareSites = min(bareSites, off); if (!kd || (r > 2 && kd !== KIND.Landmark && kd !== KIND.Town)) continue; const k = a + ',' + b, s = sites.get(k); if (!s && siteBusy < most) loadSite(a, b, k, off / 100); if (!s || s.wait) bareSites = min(bareSites, off); }
 }
 /** Parts that look like stonework close to. */
 const WALLED = new Set(['run', 'dial', 'slab', 'ring', 'lid', 'post', 'late', 'early']);
 /** Parts too small to throw a shadow worth drawing, or to be seen from far off. */
 const FIDDLY = new Set(['dial', 'bar', 'tile', 'sign', 'plate', 'pip', 'crank', 'needle', 'latch', 'bell', 'bulb', 'prism', 'sunmark', 'stone', 'pan', 'beam']);
-async function loadSite(i, j, k) {
-  siteBusy++; const s = { i, j, wait: true, x: i * CELL, z: j * CELL }; sites.set(k, s); const r = await here(Gen.ask('site', i, j)); siteBusy--; siting.now();
+async function loadSite(i, j, k, rank) {
+  siteBusy++; const s = { i, j, wait: true, x: i * CELL, z: j * CELL }; sites.set(k, s); const r = await hereabouts(Gen.wish({ op: 'site', args: [i, j], rank, ofLand: true })); siteBusy--; siting.now();
   if (sites.get(k) !== s) return;
   Object.assign(s, r.json, { wait: false, sent: opened.has(k + 'sent') || job?.from === k, key: k, t: 0, hots: r.json.hots.filter(h => h.act in ACT) });
   const grp = put(new THREE.Group(), s.x, s.y, s.z); s.grp = grp; s.named = {};
@@ -79,4 +79,4 @@ function places() {
   }
   Snd.hum(near, pan);
 }
-onLeaving(() => { sites.forEach(killSite); sites.clear(); siteBusy = 0; siting.now(); });
+onLeaving(() => { sites.forEach(killSite); sites.clear(); siteBusy = 0; bareSites = 0; siting.now(); }, true);

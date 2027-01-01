@@ -4,22 +4,26 @@ const V = (x = 0, y = 0, z = 0) => ({ value: new Vector3(x, y, z) }), F = x => (
 const U = { // shared by every material
   uTime: F(0), uSun: V(0, 1, 0), uLamp: V(0, 1, 0), uLit: K(), uSunC: K(), uSkyZ: K(), uSkyH: K(), uAmbU: K(), uAmbD: K(), uNight: F(0), uDay: F(1),
   uFog: F(1 / 4200), uMist: F(0), uMistY: F(0), uCover: F(.35), uRain: F(0), uWet: F(0), uFrost: F(0), uWind: { value: new Vector2(1, 0) }, uGust: F(.4), uDrift: { value: new Vector2() }, uFlash: F(0), uTexel: F(1 / 2048), uSoft: F(1), // of the shadow maps: one of their pixels, and how many to blur over
-  uMe: V(), /* 1 when they are under a roof, where no grass comes up through the floor */ uRoofed: F(0), /* the ground's textures repeat from uOrg mod 3072, so every repeat in metres must divide 3072 */ uOrg: { value: new Vector2() }, uTex: F(null), uLeaf: F(null), uPatchA: F(null), uPatchB: F(null), uPatch: { value: new Vector4(0, 0, 2, 96) },
+  /* where the fog over what has not come begins and where it is full, in metres, and how much of it there is before the sky: see veil.js */ uVeil: V(), uMe: V(), /* 1 when they are under a roof, where no grass comes up through the floor */ uRoofed: F(0), /* the ground's textures repeat from uOrg mod 3072, so every repeat in metres must divide 3072 */ uOrg: { value: new Vector2() }, uTex: F(null), uLeaf: F(null), uPatchA: F(null), uPatchB: F(null), uPatch: { value: new Vector4(0, 0, 2, 96) },
   uMoon: V(0, 1, 0), uWater: K(), uPrev: F(null), uPrevD: F(null), uView: { value: new Matrix4() }, uProj: { value: new Matrix4() }, uIProj: { value: new Matrix4() }, uBow: F(0), uRing: { value: new Vector4(0, 0, -1, 0) },
   uTurf: K(), uDry: K(), uLp: { value: Array.from({ length: 6 }, () => new Vector4(0, -999, 0, 0)) }, uLc: { value: Array.from({ length: 6 }, () => new Color(1, .6, .3)) },
 };
 const NOISE = /* glsl */`float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);} float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);} float fb(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=mat2(1.6,1.2,-1.2,1.6)*p+17.;a*=.5;}return s;}`;
 const AIR = /* glsl */`
-uniform float uTime,uNight,uDay,uFog,uMist,uMistY,uCover,uRain,uWet,uFrost,uGust,uFlash; uniform vec3 uSun,uLamp,uLit,uSunC,uSkyZ,uSkyH,uAmbU,uAmbD; uniform vec2 uWind,uDrift,uOrg; uniform highp sampler2DArray uTex;
+uniform float uTime,uNight,uDay,uFog,uMist,uMistY,uCover,uRain,uWet,uFrost,uGust,uFlash; uniform vec3 uSun,uLamp,uLit,uSunC,uSkyZ,uSkyH,uAmbU,uAmbD; uniform vec2 uWind,uDrift,uOrg; uniform vec3 uVeil; uniform highp sampler2DArray uTex;
 /* the colour of a great deal of air in a direction */
 vec3 haze(vec3 d){ float s=max(dot(d,uSun),0.); float up=max(d.y,0.); float t=1.-exp(-up*4.2); vec3 c=mix(uSkyH,uSkyZ,t); float low=1.-smoothstep(0.,.55,up);
   c+=uSunC*(pow(s,5.)*.11*low+pow(s,28.)*.16+pow(s,220.)*.3)*(1.-uCover*.75); return c+uFlash*vec3(.5,.55,.7)*(1.-.6*up); }
+vec3 low(vec3 d){ return haze(vec3(d.x,max(d.y,0.)*.35+.012,d.z)); }
+/* the same where nothing has come yet: what is drawn and the sky behind it must agree */
+vec3 veiled(vec3 d){ return mix(haze(d),low(d),smoothstep(.75,.3,d.y)); }
 /* what lies white on whatever faces up */
 vec3 frosted(vec3 c,float k){ return mix(c,vec3(.8,.85,.9),uFrost*k); }
 float clouds(vec2 p){ vec2 q=(p+uOrg-uDrift)/2700.; float n=textureLod(uTex,vec3(q,4.),2.).b*.62+textureLod(uTex,vec3(q*3.1+.37,4.),1.).b*.38; return smoothstep(.62-uCover*.32,.75-uCover*.2,n); }
 vec3 through(vec3 c,vec3 w){ vec3 v=w-cameraPosition; float l=length(v); vec3 d=v/max(l,.001);
-  float hy=max(0.,(cameraPosition.y+w.y)*.5); float k=l*uFog*(1.+uRain*2.6)*exp(-hy/900.); vec3 e=exp(-k*vec3(.8,1.,1.32)-k*k*.35); vec3 hz=haze(vec3(d.x,max(d.y,0.)*.35+.012,d.z)); c=c*e+hz*(1.-e);
+  float hy=max(0.,(cameraPosition.y+w.y)*.5); float k=l*uFog*(1.+uRain*2.6)*exp(-hy/900.); vec3 e=exp(-k*vec3(.8,1.,1.32)-k*k*.35); vec3 hz=low(d); c=c*e+hz*(1.-e);
   if(uMist>.003){ float H=16.; float a=(cameraPosition.y-uMistY)/H,b=(w.y-uMistY)/H; float q=abs(a-b)<.01?exp(-max(a,-1.)):(exp(-max(b,-1.))-exp(-max(a,-1.)))/(a-b); float m=1.-exp(-uMist*l*.011*clamp(q,0.,3.)); c=mix(c,uSkyH*.72+uSunC*(.1+.22*pow(max(dot(d,uSun),0.),6.)),m); }
+  if(uVeil.y>0.&&uVeil.z>0.) c=mix(c,veiled(d),smoothstep(uVeil.x,uVeil.y,l));
   return c; }
 `;
 const LIT = /* glsl */`
@@ -242,6 +246,7 @@ const skyMat = new THREE.ShaderMaterial({
       vec2 p=pl*.8+org*1.9; float cv=uCover; float lo=.86-cv*.5,hi=lo+.26-cv*.06; float n=puff(p); float k=smoothstep(lo,hi,n);
       if(k>.004){ vec2 l=normalize(uSun.xz+1e-4)*(.1+.14*(1.-max(uSun.y,0.))); float o=0.; for(int i=1;i<4;i++) o+=smoothstep(lo,hi+.1,puff(p+l*float(i)*.6)); float thick=smoothstep(lo,hi+.35,n); float light=exp(-o*.62-thick*1.1); float edge=pow(max(s,0.),7.)*exp(-thick*3.5);
         vec3 lt=uSunC*(light*.95+edge*1.5+.05)+mix(uSkyZ,uSkyH,.62)*(.85-.32*thick); lt*=1.-uRain*.42; lt+=uFlash*vec3(1.6,1.7,2.)*thick; c=mix(c,mix(haze(vec3(d.x,.02,d.z)),lt,smoothstep(.0,.22,up)),k*fade); } }
+    if(uVeil.z>0.) c=mix(c,veiled(d),uVeil.z);
     gl_FragColor=vec4(max(c,0.),1.); }`,
 });
 const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), skyMat); sky.frustumCulled = false; sky.renderOrder = -10;
@@ -304,6 +309,8 @@ const Film = (() => {
       a = [0, 1].map(() => { const t = rt(W, Hh, { depthBuffer: true, samples: Q.aa && 1 << Q.aa }); t.depthTexture = new THREE.DepthTexture(W, Hh, THREE.UnsignedIntType); return t; });
       ao = rt(W >> fine, Hh >> fine, { type: THREE.UnsignedByteType }); b1 = rt(W >> 2, Hh >> 2); b2 = rt(W >> 4, Hh >> 4); b3 = rt(W >> long, Hh >> long); uAO.n.value = fine ? 12 : 24; uS.n.value = long > 1 ? 26 : 60;
     },
+    /** Has the steps compiled, off this thread if the browser can. */
+    compile(R) { const all = new THREE.Scene(); for (const m of [mAO, mB, mS, mC]) all.add(new THREE.Mesh(q.geometry, m)); return R.compileAsync(all, cam); },
     /** With `all`, every step is taken whether or not it is wanted, so that each is compiled. */
     draw(R, scene, cam3, all) {
       const t = a[k], p = a[k ^= 1]; U.uPrev.value = p.texture; U.uPrevD.value = p.depthTexture; U.uView.value.copy(cam3.matrixWorldInverse); U.uProj.value.copy(cam3.projectionMatrix); U.uIProj.value.copy(cam3.projectionMatrixInverse);
