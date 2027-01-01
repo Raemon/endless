@@ -40,6 +40,11 @@ type HowToFind = [quiet?: boolean, preview?: boolean, nearest?: boolean, ask?: b
 
 /** Pulling for so many seconds and no higher for it, they are as high as they will get. It is longer than a heave takes to gather. */
 const STAYS_RISEN = 0.5;
+/** Pulling up under a stone that stands out, they lean out round it: so far at most, and how fast out and back in again, in metres a second. */
+const STANDOFF = T.standoff;
+const MOST_OUTWARD = 0.35;
+const GOES_OUT = 0.5;
+const COMES_IN = 0.15;
 /** Slower than this a body is held, not pulled up. */
 const RISING = 0.05;
 
@@ -277,7 +282,9 @@ export class HillClimber extends BlockClimber {
     const wasOnFoot = isOnFoot(this);
     this.lifted = 0;
     this.holdBackLeap(input);
+    T.standoff = STANDOFF + this.outward;
     super.tick(seconds, input);
+    T.standoff = STANDOFF;
     this.raiseHands(input);
     if (isOnFoot(this) || this.mode === "swim") this.hasLeapt = false;
     const rising = isOnFoot(this) ? this.lifted / seconds : 0;
@@ -285,11 +292,15 @@ export class HillClimber extends BlockClimber {
     this.rising = rising;
     PA.spring(ease, 0, EASE + EASE_PER_METRE * Math.abs(ease.x), 1, seconds);
     this.camStep += ease.x;
-    this.holdHeadOff();
+    this.holdHeadOff(seconds);
   }
 
+  /** How much further off the wall they hang than they would, to get up past a stone over their head. */
+  private outward = 0;
+
   /** The body keeps far enough from rock for the head to be clear of it. */
-  private holdHeadOff() {
+  private holdHeadOff(seconds: number) {
+    this.outward = Math.max(0, this.outward - COMES_IN * seconds);
     if (this.mode === "dead" || this.mode === "mantle") return;
     const { eye, vel } = this;
     const head = { ...eye };
@@ -300,6 +311,7 @@ export class HillClimber extends BlockClimber {
     const y = onFoot ? 0 : up;
     const far = Math.hypot(x, y, z);
     if (far < 1e-4) return;
+    if (this.mode === "hang" && this.moveUp && y < 0) this.outward = Math.min(MOST_OUTWARD, this.outward + (GOES_OUT + COMES_IN) * seconds);
     this.moveCollide(x, y, z, false, this.moved);
     this.syncEye();
     const into = Math.min(0, (vel.x * x + vel.y * y + vel.z * z) / far);
