@@ -10,32 +10,71 @@ concurrency:
   group: pages-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # every check is a job of its own, so that none waits for another: see tests/all.py
   build:
     runs-on: ubuntu-latest
+    outputs:
+      checks: ${{ steps.list.outputs.checks }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: rustup target add wasm32-unknown-unknown
-      - run: cargo test --release
-        working-directory: gen
+      - run: python3 tests/names.py
       - run: npm ci && npm run check
         working-directory: climber
-      - run: python3 tests/names.py
       # Pages gets what is built here, from source; Render serves what was committed, so the climber's must be the same
       - run: ./build.sh && git diff --exit-code site/climber.js
-      - run: pip install playwright pillow && playwright install --with-deps chromium
-      - run: python3 smoke.py && python3 hands.py && python3 puzzles.py && python3 indoors.py && python3 saving.py && python3 pause.py && python3 horror.py && python3 cling.py && python3 mountain.py 7
-        working-directory: tests
       - run: npm ci --prefix server && npm test --prefix server
-      - run: python3 tests/company.py people && python3 tests/company.py world && python3 tests/company.py horror
+      - id: list
+        run: echo "checks=$(python3 tests/all.py --list)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: site
+          include-hidden-files: true
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [--lib, --test building --test places]
+    env: # built for the tests alone, quickly
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --release ${{ matrix.part }}
+        working-directory: gen
+  play:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ${{ fromJSON(needs.build.outputs.checks) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: site
+          path: site
+      - run: pip install playwright pillow && playwright install --with-deps --only-shell chromium
+      - if: startsWith(matrix.check, 'company')
+        run: npm ci --prefix server
+      - run: python3 tests/all.py ${{ matrix.check }}
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build
+    needs: [build, rust, play]
     runs-on: ubuntu-latest
     permissions:
       pages: write
