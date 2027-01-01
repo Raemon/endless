@@ -83,9 +83,10 @@ const AFLOAT = 1.35;
 const EASE = 2.5;
 const EASE_PER_METRE = 15;
 
-/** Of two rises, one behind and one ahead, what both have in common. A hill goes on as it came; the brink of a pit, or a
- * beast's back, is on one side only. */
-function gentler(behind: number, ahead: number): number {
+/** Of two rises, one behind and one ahead, what both have in common: a hill goes on as it came, and a beast's back is on
+ * one side only. Where there is no hill on one side, as at the brink of a pit, the other will do. */
+function gentler(behind: number | null, ahead: number | null): number {
+  if (behind === null || ahead === null) return behind ?? ahead ?? 0;
   if (behind * ahead <= 0) return 0;
   return Math.abs(behind) < Math.abs(ahead) ? behind : ahead;
 }
@@ -274,10 +275,13 @@ export class HillClimber extends BlockClimber {
   /** The hills' slope where they stand, uphill along (x, z); nothing if they are up on something. */
   slope(): { x: number; z: number } {
     const { x, y, z } = this.pos;
-    const { floor } = this.hills;
-    const here = floor(x, z, y);
-    if (y > here + 0.06) return { x: 0, z: 0 };
-    const along = (dx: number, dz: number) => gentler(here - floor(x - dx, z - dz, y), floor(x + dx, z + dz, y) - here) / FELT_SLOPE;
+    const here = this.hills.hillside(x, z, y);
+    if (here === null || y > here + 0.06) return { x: 0, z: 0 };
+    const rise = (dx: number, dz: number, run: number) => {
+      const there = this.hills.hillside(x + dx, z + dz, y);
+      return there === null ? null : (there - here) / run;
+    };
+    const along = (dx: number, dz: number) => gentler(rise(-dx, -dz, -FELT_SLOPE), rise(dx, dz, FELT_SLOPE));
     return { x: along(FELT_SLOPE, 0), z: along(0, FELT_SLOPE) };
   }
 
@@ -392,7 +396,7 @@ export class HillClimber extends BlockClimber {
     if (pos.y >= ground) return;
     const groundBefore = this.hills.floor(x, z, pos.y);
     const from = Math.max(pos.y, groundBefore); // not from as far under it as a fall has taken them
-    const isOffRock = pos.y > groundBefore; // or whatever else stands on the hill
+    const isOffRock = this.hills.hillside(x, z, pos.y) === null; // where boxes say what is solid, on to where the hill does
     const isStep = allowStep && isOffRock && ground - pos.y <= T.stepH;
     if (!isStep && ground - from > SHEER * Math.hypot(pos.x - x, pos.z - z) + 0.01) {
       // as at a wall: the hill is not to be got up by leaping into it
