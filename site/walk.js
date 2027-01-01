@@ -8,9 +8,10 @@ const body = new Climb.Walk(underfoot, (x, z) => has(FLOATS) ? -999 : waterH(x, 
 Object.defineProperties(me, { yaw: { get: () => body.view.yaw, set: v => { body.view.yaw = v; } }, pitch: { get: () => body.view.pitch, set: v => { body.view.pitch = clamp(v, -1.5, 1.5); } } });
 const place = (x, y, z) => { me.x = was.x = x; me.y = y; me.z = was.z = z; me.vx = me.vy = me.vz = 0; body.put(x, y, z); };
 const rest = { x: 0, z: 0 }, restAt = (x, z) => { rest.x = x; rest.z = z; };
-const offTrunk = (nx, nz, by, foot, top) => { if (limb.pos.y < top - .3 && limb.pos.y + 1.6 > foot) body.push(nx * by, nz * by); };
-/** Whether the rock has come that is under a body in a cave, and all round it: where it has not, the hill is still solid. */
-const ALL_ROUND = [[0, 0], [.8, 0], [-.8, 0], [0, .8], [0, -.8]], standsFirm = () => ALL_ROUND.every(([a, b]) => Rocks.isFirm(me.x + a, me.y + .1, me.z + b));
+/** Keeps them from going further into a trunk or a boulder; and if they came into it from above, as off the slope it lies on, they slide out of it this fast. */
+const EASED_OUT = 1.5, offTrunk = (nx, nz, by, foot, top) => { const p = limb.pos, into = (me.x - p.x) * nx + (me.z - p.z) * nz; by = min(by, max(0, into) + EASED_OUT * dt); if (p.y < top - .3 && p.y + 1.6 > foot) body.push(nx * by, nz * by); };
+/** Whether the rock has come that is about a body in a cave, as far as a frame may take it and over its head: where it has not, the hill is still solid. */
+const ALL_ROUND = [[0, 0], [.8, 0], [-.8, 0], [0, .8], [0, -.8]].flatMap(([a, b]) => [-1, .1, 1.8].map(up => [a, up, b])), standsFirm = () => ALL_ROUND.every(([a, up, b]) => Rocks.isFirm(me.x + a, me.y + up, me.z + b));
 /** For how long they have been held still because the floor under them has not come; and when to give up on it, and set them down where they last rested. */
 let heldFor = 0; const LONGEST_HELD = 8;
 let dying = 0; const safe = { x: 0, y: 0, z: 0 }; // where they last stood: what is saved, so nobody comes back in mid-air

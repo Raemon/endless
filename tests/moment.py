@@ -9,7 +9,7 @@ def near(a,b,at=''):
     return [] if same else [(at,a,b)]
 if 'climb' in PARTS:
     t=T(7,480,300,laws='.r80',init=UNPAINTED+"Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>{window.copied=s}}});"); t.go(); t.step(20,.02)
-    held=t.run("""const l=walk.limb,m=walk.me,{x:X,z:Z}=m;for(let k=0;k<700;k++){const x=X+k%27*.7-9,z=Z-k/27*.7+3;
+    held=t.run("""const l=walk.limb,m=walk.me,{x:X,z:Z}=m,hasCome=()=>{const near=[...walk.rocks.tiles.values()].filter(t=>!t.l&&t.d<11);return near.length&&near.every(t=>t.solid)};for(let i=0;i<2000&&!hasCome();i++){walk.tick(.004);walk.stream(true);await H.wait(15)}walk.settle(true);for(let k=0;k<700;k++){const x=X+k%27*.7-9,z=Z-k/27*.7+3;
       for(let a=0;a<4;a++){walk.place(x,Gen.now.height(x,z)+.02,z);m.yaw=a*Math.PI/2;m.pitch=.35;for(let i=0;i<3;i++)walk.tick(1/60);if(!l.findGrip(l.hands[0],true,true))continue;
        walk.press.hands[0]=true;for(let i=0;i<40;i++)walk.tick(1/60);if(l.mode==='hang')return true}}return false"""); print('hangs by a hand:',held); assert held
     t.run("""const m=walk.me;walk.day=.61;walk.bag.items.push(3);walk.W.rain=.4;walk.opened.add('9,9');for(const b of walk.boulders)b.vx=1;layDown(2,m.x+2,m.y,m.z,[1,0,0]);sprout(m.x+9,m.y,m.z+9);fire(m.x+30,m.z+30,m.y);boulderAgain({of:[...moodNow.id.split(',').map(Number),5],r:1.2,at:[m.x+20,m.y+3,m.z+20,1,0,0,true,0],turned:[0,0,0,1]});

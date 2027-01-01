@@ -1,5 +1,6 @@
 import type { BlockWorld } from "./blockWorld";
 import { METRES_PER_BLOCK } from "./metres";
+import { lerp } from "@/lib/math";
 import { nearestWhere } from "@/lib/nearestPlace";
 import { PA, type Point, type RigInput } from "./pa";
 
@@ -21,9 +22,15 @@ const WORST_LANDING_SECONDS = 1.1;
 const ASKS_ON_FOOT = 0.35;
 const ASKS_IN_AIR = 1.2;
 
-/** A body found inside a block is first pushed this far at a time, up to so far, in metres. */
+/** A body found inside a block looks for room this far at a time, up to so far, in metres, and goes there this fast. */
 const NUDGE = 0.03;
-const MOST_NUDGE = 0.3;
+const MOST_NUDGE = 0.6;
+const NUDGED_A_SECOND = 2;
+/** No rock is higher than this over anyone in it, in metres. */
+const HIGHEST_ROCK = 60;
+/** How far inside a wall a body may be for the rig's `fits` still to say there is room. So far in, the wall must stop it; any
+ * further, and it is moved out. */
+export const SLACK = 0.005;
 const NUDGED_WAYS = [
   [1, 0, 0],
   [-1, 0, 0],
@@ -31,6 +38,10 @@ const NUDGED_WAYS = [
   [0, 0, -1],
   [0, 1, 0],
   [0, -1, 0],
+  [0.71, 0, 0.71],
+  [0.71, 0, -0.71],
+  [-0.71, 0, 0.71],
+  [-0.71, 0, -0.71],
 ];
 
 /** The rig's climber in a world of blocks: gaps a block high can be crept through, blocks can go from under a hand, and
@@ -76,12 +87,22 @@ export class BlockClimber extends PA.Player {
     return this.crouched && this.height === CREEP_HEIGHT;
   }
 
+  /** Whether they are on their way out of a block. */
+  private isMakingRoom = false;
+
   /** Lets go with any hand whose hold has been dug away or has fallen, and moves out of blocks that have come into the
    * body, to the nearest place there is room. */
-  followWorld() {
+  followWorld(seconds: number) {
     for (const hand of this.hands) if (hand.hold && !this.isStillThere(hand.hold)) this.releaseHand(hand);
     if (this.mode === "swim" && !this.world.water) this.mode = "loco";
-    if ((this.mode === "loco" || this.mode === "swim") && this.isBuried()) this.makeRoom();
+    const canMove = this.mode === "loco" || this.mode === "swim";
+    this.isMakingRoom = canMove && (this.isBuried() || (this.isMakingRoom && !this.fitsHere()));
+    if (this.isMakingRoom) this.makeRoom(seconds);
+  }
+
+  private fitsHere(): boolean {
+    const { x, y, z } = this.pos;
+    return this.fits(x, y, z, this.height);
   }
 
   private isStillThere({ x, y, z, nx, nz }: Point & { nx: number; nz: number }): boolean {
@@ -107,33 +128,52 @@ export class BlockClimber extends PA.Player {
 
   private isBuried(): boolean {
     const { x, y, z } = this.pos;
-    // A foot's depth of overlap is only the rig's own slack; blocks reaching the shins and further in are not.
-    const r = T.halfW - 0.1;
+    const r = T.halfW - SLACK - 0.001; // and blocks no higher than a foot are stood on
     return this.world.blocked(x - r, y + 0.1, z - r, x + r, y + this.height - 0.1, z + r) !== null;
   }
 
-  private makeRoom() {
-    if (this.nudgeFree()) return;
+  private makeRoom(seconds: number) {
+    const near = this.roomNearby();
+    if (near) this.easeTowards(near, NUDGED_A_SECOND * seconds);
+    else this.moveToRoom();
+  }
+
+  private moveToRoom() {
     const { x, y, z } = this.pos;
     const cell = [x, z, y].map((metres) => Math.floor(metres / METRES_PER_BLOCK)) as [number, number, number];
     const found = nearestWhere(cell, (...at) => this.hasRoomToStand(middleOf(at)));
-    if (!found) return;
+    const to = found ? middleOf(found) : this.roomAbove();
+    if (!to) return;
     const { stamina, exhausted } = this;
-    this.reset({ ...middleOf(found), yaw: this.yaw });
+    this.reset({ ...to, yaw: this.yaw });
     Object.assign(this, { stamina, exhausted });
   }
 
   /** The rig can itself leave a body a little way inside a block, as when a hand lets go under a roof. */
-  private nudgeFree(): boolean {
+  private roomNearby(): Point | null {
     const { x, y, z } = this.pos;
     for (let by = NUDGE; by <= MOST_NUDGE; by += NUDGE) {
       for (const [dx, dy, dz] of NUDGED_WAYS) {
-        if (!this.fits(x + dx * by, y + dy * by, z + dz * by, this.height)) continue;
-        Object.assign(this.pos, { x: x + dx * by, y: y + dy * by, z: z + dz * by });
-        return true;
+        const at = { x: x + dx * by, y: y + dy * by, z: z + dz * by };
+        if (this.fits(at.x, at.y, at.z, this.height)) return at;
       }
     }
-    return false;
+    return null;
+  }
+
+  private easeTowards({ x, y, z }: Point, most: number) {
+    const { pos, vel } = this;
+    const share = Math.min(1, most / Math.hypot(x - pos.x, y - pos.y, z - pos.z));
+    if (y > pos.y) vel.y = Math.max(vel.y, 0);
+    if (share < 1) vel.x = vel.z = 0; // or they would walk further in than this takes them out
+    Object.assign(pos, { x: lerp(pos.x, x, share), y: lerp(pos.y, y, share), z: lerp(pos.z, z, share) });
+  }
+
+  /** For whoever is deep in rock that came after they did. */
+  private roomAbove(): Point | null {
+    const { x, y, z } = this.pos;
+    for (let up = NUDGE; up < HIGHEST_ROCK; up += NUDGE) if (this.fits(x, y + up, z, T.standH)) return { x, y: y + up, z };
+    return null;
   }
 
   private hasRoomToStand({ x, y, z }: Point): boolean {

@@ -65,6 +65,8 @@ const LOOSE = 0.86;
 const SHEER = 2.4;
 const SLIDE_PULL = 11;
 const SLIDE_DRAG = 1.5;
+/** How far to either side of them the slope is felt, in metres. */
+const FELT_SLOPE = 0.45;
 /** Running down anything steeper than this, faster than this, for this long, ends in a tumble. */
 const HEADLONG_SLOPE = 0.5;
 const HEADLONG_SPEED = 5;
@@ -80,6 +82,14 @@ const AFLOAT = 1.35;
  * the further that leaves it from its place, the faster it comes back. */
 const EASE = 2.5;
 const EASE_PER_METRE = 15;
+
+/** Of two rises, one behind and one ahead, what both have in common: a hill goes on as it came, and a beast's back is on
+ * one side only. Where there is no hill on one side, as at the brink of a pit, the other will do. */
+function gentler(behind: number | null, ahead: number | null): number {
+  if (behind === null || ahead === null) return behind ?? ahead ?? 0;
+  if (behind * ahead <= 0) return 0;
+  return Math.abs(behind) < Math.abs(ahead) ? behind : ahead;
+}
 
 type Move = { hx: boolean; hz: boolean; hy: number };
 type Inner = {
@@ -265,10 +275,14 @@ export class HillClimber extends BlockClimber {
   /** The hills' slope where they stand, uphill along (x, z); nothing if they are up on something. */
   slope(): { x: number; z: number } {
     const { x, y, z } = this.pos;
-    const { floor } = this.hills;
-    if (y > floor(x, z, y) + 0.06) return { x: 0, z: 0 };
-    const e = 0.45;
-    return { x: (floor(x + e, z, y) - floor(x - e, z, y)) / (2 * e), z: (floor(x, z + e, y) - floor(x, z - e, y)) / (2 * e) };
+    const here = this.hills.hillside(x, z, y);
+    if (here === null || y > here + 0.06) return { x: 0, z: 0 };
+    const rise = (dx: number, dz: number, run: number) => {
+      const there = this.hills.hillside(x + dx, z + dz, y);
+      return there === null ? null : (there - here) / run;
+    };
+    const along = (dx: number, dz: number) => gentler(rise(-dx, -dz, -FELT_SLOPE), rise(dx, dz, FELT_SLOPE));
+    return { x: along(FELT_SLOPE, 0), z: along(0, FELT_SLOPE) };
   }
 
   override tick(seconds: number, input: RigInput) {
@@ -380,12 +394,15 @@ export class HillClimber extends BlockClimber {
     const { pos } = this;
     let ground = this.hills.floor(pos.x, pos.z, pos.y);
     if (pos.y >= ground) return;
-    const before = Math.max(pos.y, this.hills.floor(x, z, pos.y)); // not from as far under it as a fall has taken them
-    if (ground - before > SHEER * Math.hypot(pos.x - x, pos.z - z) + 0.01) {
+    const groundBefore = this.hills.floor(x, z, pos.y);
+    const from = Math.max(pos.y, groundBefore); // not from as far under it as a fall has taken them
+    const isOffRock = this.hills.hillside(x, z, pos.y) === null; // where boxes say what is solid, on to where the hill does
+    const isStep = allowStep && isOffRock && ground - pos.y <= T.stepH;
+    if (!isStep && ground - from > SHEER * Math.hypot(pos.x - x, pos.z - z) + 0.01) {
       // as at a wall: the hill is not to be got up by leaping into it
       Object.assign(pos, { x, z });
       res.hx = res.hz = true;
-      ground = this.hills.floor(x, z, pos.y);
+      ground = groundBefore;
       if (pos.y >= ground) return;
     }
     this.lifted += ground - pos.y;
