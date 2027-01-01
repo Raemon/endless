@@ -32,7 +32,7 @@ export type RigBox = {
 };
 
 /** A top edge a hand fits on, along x or z from `lo` to `hi` at `e` across it, facing (nx, nz). */
-export type RigLedge = { y: number; nx: number; nz: number; alongZ: boolean; e: number; lo: number; hi: number };
+export type RigLedge = { y: number; nx: number; nz: number; alongZ: boolean; e: number; lo: number; hi: number; box: RigBox };
 
 /** Where a hand holds: a spot on an edge, which way it faces, and how much of the hand fits (0 tips to 2 all of it). */
 export type RigHold = Point & { nx: number; nz: number; cls: number; two: boolean; L: RigLedge };
@@ -142,6 +142,8 @@ export declare class RigPlayer {
   vel: Point;
   eye: Point;
   prevEye: Point;
+  /** Which way they look. */
+  look: Point;
   aim: Point & { on: boolean };
   hn: { x: number; z: number };
   hands: [RigHand, RigHand];
@@ -229,6 +231,16 @@ export declare class RigPlayer {
   /** Whether a body could hang from both this spot and the other hand's hold. */
   roomBelow(x: number, y: number, z: number, nx: number, nz: number): boolean;
   feasibleWith(hand: RigHand, x: number, y: number, z: number, nx: number, nz: number, other: RigHand): boolean;
+  /** Where a spot along an edge is; and a hold there. */
+  edgeX(edge: RigLedge, at: number): number;
+  edgeZ(edge: RigLedge, at: number): number;
+  makeHold(edge: RigLedge, at: number): RigHold;
+  /** Which way along an edge is a hand's own side. */
+  ownWay(hand: RigHand, edge: RigLedge): 1 | -1;
+  /** How far a hand at (x, z), on an edge facing (nx, nz), would be past the other hand's hold. */
+  pastOther(hand: RigHand, x: number, z: number, other: RigHold, nx: number, nz: number): number;
+  /** Whether a hand may take an edge at (x, z): on the near side of it, with room for a body that must turn to it, and not just let go. */
+  gripSpotOK(hand: RigHand, edge: RigLedge, x: number, z: number, shoulder: Point, square: number, isPreview: boolean): boolean;
   updateHands(seconds: number, input: RigInput): void;
   releaseHand(hand: RigHand): void;
   findGrip(hand: RigHand, ...how: [quiet?: boolean, preview?: boolean, nearest?: boolean, ask?: boolean]): RigHold | null;
