@@ -14,7 +14,9 @@ const files = readdirSync(SITE).filter(name => TYPES[extname(name)]).sort().map(
 /** Which build of the page this is: two different ones may not share a world. */
 export const BUILD = digest(...files.map(f => f.raw)).slice(0, 10);
 
-const sayThereIsCompany = html => Buffer.from(html.toString().replace('<meta charset="utf-8">', `$&\n<meta name="company" content="${BUILD}">`));
+const sayWhatThisIs = html => Buffer.from(html.toString()
+  .replace('<meta charset="utf-8">', `$&\n<meta name="company" content="${BUILD}">`)
+  .replace('<meta name="commit" content="">', `<meta name="commit" content="${process.env.RENDER_GIT_COMMIT ?? ''}">`));
 
 function prepared(name, raw) {
   const type = TYPES[extname(name)], tag = `"${digest(raw)}"`;
@@ -22,7 +24,7 @@ function prepared(name, raw) {
   return { type, tag, raw, br, gzip: gzipSync(raw) };
 }
 
-const pages = new Map(files.map(({ name, raw }) => ['/' + name, prepared(name, name === 'index.html' ? sayThereIsCompany(raw) : raw)]));
+const pages = new Map(files.map(({ name, raw }) => ['/' + name, prepared(name, name === 'index.html' ? sayWhatThisIs(raw) : raw)]));
 pages.set('/', pages.get('/index.html'));
 
 export function servePage(ask, answer) {
