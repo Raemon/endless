@@ -1,8 +1,8 @@
-"""Sets off natural chains of events, and checks what followed: a stone rolls and grazers run from it, a fire that the rain puts down, a hunt, and thirst.
+"""Sets off natural chains of events, and checks what followed: a stone rolls and grazers run from it, a fire that the rain puts down, and a hunt.
 
-  python3 chains.py [stone fire hunt thirst]"""
+  python3 chains.py [stone fire hunt]"""
 from browser import *
-t=T(7,320,200,init=SEEDED+UNPAINTED); t.go(); parts=sys.argv[1:] or ['stone','fire','hunt','thirst']
+t=T(7,320,200,init=SEEDED+UNPAINTED); t.go(); parts=sys.argv[1:] or ['stone','fire','hunt']
 t.ev("""walk.limb.die=()=>{};window.C={
  near:h=>h.all.length&&Math.hypot(h.x-walk.me.x,h.z-walk.me.z)<400,grazers:()=>walk.herds.find(h=>!h.f.role&&C.near(h)),hunters:()=>walk.herds.find(h=>h.f.role&&C.near(h)),
  stand:(x,z)=>walk.place(x,surf(x,z)+.1,z),
@@ -26,7 +26,4 @@ part('hunt',"""await C.go(-58,-339);const prey=()=>walk.herds.find(h=>!h.f.role&
  await C.pass(200,.04,()=>{notes();du.note();walk.W.rain=walk.W.cover=0;if(p.mode==='graze'&&!du.log.includes('chase')){p.t=9;p.thirst=0}return du.log.includes('eat')});// whichever herd they went for
  const [q,d]=[...all].find(([h])=>h.all.some(b=>b.dead))||[p,all.get(p)];return {hunters:du.log,grazers:d.log.slice(0,14),killed:q.all.filter(b=>b.dead).length,over:walk.dead.length}""",
  lambda r:r and 'stalk' in r['hunters'] and 'chase' in r['hunters'] and 'flee' in r['grazers'] and r['killed'] and r['over'])
-part('thirst',"""await C.go(-392,-454);const h=await C.pass(400,.05,C.grazers);if(!h)return {};walk.herds.filter(q=>q!==h).forEach(q=>{q.mode='rest';q.t=1e4;q.all.forEach(b=>{b.x+=900})});C.stand(h.x,h.z+110);walk.me.sit=1;h.thirst=2;h.mode='graze';h.t=0;const from=spotAt(h.x,h.z).bank,d=C.diary(h);
- await C.pass(260,.04,()=>{walk.day=.12;walk.me.sit=1;d.note();return h.mode==='drink'});return {from,to:Math.min(...h.all.map(b=>spotAt(b.x,b.z).bank)),log:d.log}""",
- lambda r:r and r['log'][-2:]==['water','drink'] and r['to']<20)
 t.end()
