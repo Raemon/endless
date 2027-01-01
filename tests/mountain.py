@@ -25,6 +25,8 @@ def check(name,ok,got):
 if 'shore' in parts:
     r=t.run("const s=ascent;await Bot.stand(s.x,Gen.now.height(s.x,s.z)+.1,s.z);return {high:me.y,summit:Gen.now.height(0,0),ground:limb.onGround,off:Bot.off(s.x,s.z),said:document.getElementById('label').children[2].textContent}")
     check('begins on the shore',r['ground'] and r['high']<14 and r['summit']>650 and r['off']<3 and r['said']=='',r)
+    r=t.run("const x=-2817.9,z=209.1,y=Gen.now.height(x,z);place(x,y+.1,z);const at=[x,y-6,z].map(v=>Math.floor(v/16)),boxes=ground.addBoxes((await Gen.ask('body',...at)).solid);const open=ground.floor(x,z,y-6)<y-7;for(let i=0;i<60;i++)walk.tick(1/60);ground.take(boxes);return {open,down:+(y-limb.pos.y).toFixed(2)}") if seed==7 else None
+    if r: check('stands on turf with a cave under it',r['open'] and abs(r['down'])<.1,r)
 # natural caves near the start that have a gallery to run through
 n=t.run("const all=await Gen.ask('caves',-1600,-1600,3200);window.caves=all.filter(c=>c.asks.includes('run'));return caves.length"); print(n,'caves with a gallery')
 CRAWL="""const c=caves[arg],[x,y,z]=c.line[0];let last=0;while(c.line[last+1]&&Math.abs(c.line[last+1][1]-y)<.3&&Math.hypot(c.line[last+1][0]-c.line[last][0],c.line[last+1][2]-c.line[last][2])<8)last++;await Bot.stand(x,y+.1,z);const from=limb.pos.y;
