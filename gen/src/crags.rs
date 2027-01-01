@@ -645,8 +645,9 @@ fn edge_with_room(feel: &dyn Fn(V3) -> f32, p: V3, n: [f32; 2], deep: f32) -> Op
         if !inside(far - deep, low) || inside(far - deep, high) { return None; }
         y = halve(low, high, 5, |m| inside(far - deep, m));
     }
+    let leans_back = deep == TIPS && !inside(far - 0.004, y - 0.01); // a face, not a lip: it is only so far back higher up
     let blocked = inside(far + 0.05, y - 0.04) || inside(far + 0.08, y + 0.03) || inside(far - deep + 0.005, y + 0.045);
-    if blocked { None } else { Some((p[i] + s * far, y)) }
+    if blocked || leans_back { None } else { Some((p[i] + s * far, y)) }
 }
 /// Where between `a`, for which something holds, and `b`, for which it does not, it stops holding.
 fn halve(mut a: f32, mut b: f32, times: u32, holds: impl Fn(f32) -> bool) -> f32 {
