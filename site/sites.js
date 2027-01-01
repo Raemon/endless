@@ -80,16 +80,36 @@ function places() {
   Snd.hum(near, pan);
 }
 
-/** What people build, as it is drawn: blocks, that is; of other parts few are in anyone's way. */
+/** What people build, as it is drawn: blocks, and the parts that no block could make or that move, but for what is no wall to anyone. */
 const Masonry = {
   squares: () => [...sites.values()].flatMap(s => s.blocks || []),
   /** The blocks within `r` of a spot but for cloth and flames, each with its middle counted from there. */
-  about(x, y, z, r) {
-    const all = []; for (const b of Masonry.squares()) {
-      const { a, at, lo, hi } = b, p = [x - at[0], y - at[1], z - at[2]]; if (p.some((v, k) => v < lo[k] - r || v > hi[k] + r)) continue;
-      for (let i = 0; i < a.length; i += BLOCK.n) { const far = r + hypot(a[i + BLOCK.wide], a[i + BLOCK.high], a[i + BLOCK.deep]), dx = a[i] - p[0], dy = a[i + 1] - p[1], dz = a[i + 2] - p[2]; if (dx * dx + dy * dy + dz * dz > far * far) continue; const q = drawn(a, i); if (!q.isOpen) all.push({ p: [dx, dy, dz], h: q.h, ways: q.ways }); }
+  blocks(x, y, z, r) {
+    const all = []; for (const { a, at, lo, hi } of Masonry.squares()) {
+      const p = [x - at[0], y - at[1], z - at[2]]; if (p.some((v, k) => v < lo[k] - r || v > hi[k] + r)) continue;
+      for (let i = 0; i < a.length; i += BLOCK.n) {
+        const far = r + hypot(a[i + BLOCK.wide], a[i + BLOCK.high], a[i + BLOCK.deep]), dx = a[i] - p[0], dy = a[i + 1] - p[1], dz = a[i + 2] - p[2]; if (dx * dx + dy * dy + dz * dz > far * far) continue;
+        const { isOpen, h, ways } = drawn(a, i); if (!isOpen) all.push({ p: [dx, dy, dz], h, ways });
+      }
+    }
+    return all;
+  },
+  /** The triangles of parts within `r` of a spot, as `Rocks.about` gives those of stones. */
+  parts(x, y, z, r) {
+    const all = []; for (const s of sites.values()) {
+      if (!s.grp || hypot(s.x - x, s.z - z) > s.r + 40) continue;
+      for (const n in s.named) if (!LOOSE.has(n)) for (const m of s.named[n]) { const { center, radius } = m.geometry.boundingSphere, { x: a, y: b, z: c } = m.position; if (!m.visible || hypot(s.x + a - x, s.y + b - y, s.z + c - z) > center.length() + radius + r) continue; const p = stoodUp(m, s.y); all.push({ p, s: 1, t: { x: s.x, z: s.z }, I: closeTo(p, x - s.x, y, z - s.z, r) }); }
     }
     return all;
   },
 };
+/** Parts that a head may be in, or that are in nobody's way. */
+const LOOSE = new Set(['flame', 'stream', 'gift', 'carrier', 'parcel', 'traveller', ...FIDDLY]);
+/** The corners of a part where it is now in its place, and how high up in the world. */
+const corner = new Vector3(); function stoodUp(m, y) {
+  m.updateMatrix(); const where = m.matrix.elements.join(), { array } = m.geometry.attributes.position; if (m.userData.stood?.where === where) return m.userData.stood.p;
+  const p = new Float32Array(array.length); for (let i = 0; i < p.length; i += 3) { corner.fromArray(array, i).applyMatrix4(m.matrix).toArray(p, i); p[i + 1] += y; } m.userData.stood = { where, p }; return p;
+}
+/** Which triangles are within `r` of a spot, by where each corner begins. */
+function closeTo(p, x, y, z, r) { const I = [], o = [x, y, z]; for (let i = 0; i < p.length; i += 9) if (o.every((v, k) => min(p[i + k], p[i + 3 + k], p[i + 6 + k]) < v + r && max(p[i + k], p[i + 3 + k], p[i + 6 + k]) > v - r)) I.push(i, i + 3, i + 6); return I; }
 onLeaving(() => { sites.forEach(killSite); sites.clear(); siteBusy = 0; siting.now(); });

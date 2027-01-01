@@ -342,9 +342,11 @@ export class HillClimber extends BlockClimber {
   /** How much lower than they would they hold their head, under a low roof. */
   stoop = 0;
 
-  /** How much lower than the eye there is sure to be room for the head: while they get down, the eye lags behind the body. */
-  get lowerBy(): number {
-    return Math.max(this.stoop, this.eyeOff - (this.height - OVER_THE_EYE));
+  /** From where the head is, for what is drawn: while they get down, the eye lags behind the body, and may be in what that is already under. */
+  headFor(eye: Point): Point {
+    const at = { ...eye, y: eye.y - this.stoop };
+    const lag = this.eyeOff - (this.height - OVER_THE_EYE);
+    return lag > this.stoop && this.hills.skin.offBuilt(at, BUILT) === 0 ? { ...eye, y: eye.y - lag } : at;
   }
 
   /** The head stoops under a roof or a beam if that will do; or else the body keeps far enough off rock for it to be clear. What people

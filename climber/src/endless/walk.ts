@@ -5,7 +5,7 @@ import { Viewpoint } from "../climber/viewpoint";
 import { isInReach } from "./aim";
 import { HillClimber } from "./climber";
 import { GentleFeel } from "./feel";
-import { keepOut, sightIn } from "./head";
+import { BUILT, keepOut, sightIn } from "./head";
 import { AskewHands } from "./hands";
 import { facing, Ground, isCrimp, type Floor } from "./ground";
 import { holdInSight } from "./sight";
@@ -30,6 +30,10 @@ const LONGEST_FRAME = 0.12;
 /** How fast the head goes down over steep ground, in its share a second: slower than the hands, which take each step as it comes. */
 const BEND_RATE = 2;
 
+/** Slower than this, in metres a second, they are at rest; and how fast the eye comes off what people built. */
+const AT_REST = 0.15;
+const COMES_OFF = 0.7;
+
 /** What the page needs to reach of a viewpoint that funwalking keeps to itself. */
 type Lens = { feel: GentleFeel; widen: { x: number }; setLens(aspect: number, effort: number): void };
 
@@ -47,6 +51,8 @@ class Walk {
   /** How much wider the view is than when standing still, as they run, leap or fall: what to multiply its half-tangent by. */
   widening = 1;
   private bent = 0;
+  /** How far the eye keeps off what people built. */
+  private berth = 0;
   private owed = 0;
   private time = 0;
 
@@ -54,7 +60,7 @@ class Walk {
     this.ground = new Ground(floor);
     this.climber = new HillClimber(this.ground);
     this.view = new Viewpoint(sightIn(this.ground), { yaw: 0, pitch: 0 }, (spot, from) =>
-      keepOut(this.ground, spot, from && { ...from, y: from.y - this.climber.lowerBy }),
+      keepOut(this.ground, spot, from && this.climber.headFor(from), this.berth),
     );
     this.ownTheLens();
   }
@@ -110,6 +116,7 @@ class Walk {
       for (; this.owed >= TICK; this.owed -= TICK) this.tick();
     }
     this.time += seconds;
+    this.berth = Math.min(this.berth + COMES_OFF * seconds, this.berthWanted());
     const share = this.owed / TICK;
     const { body } = this.figure;
     const { scramble } = body;
@@ -118,6 +125,15 @@ class Walk {
     view.follow(climber, body, { seconds, share, time: this.time, sideways: intent.right, aspect });
     body.scramble = scramble;
     this.pose(seconds);
+  }
+
+  /** The body passes through the lesser parts of what people build, sills and mouldings and panes, so the eye keeps no further off those
+   * than the body does, and goes through with it rather than being thrown from one side to the other. Once they stay there, it comes out
+   * on the nearer side. */
+  private berthWanted(): number {
+    const { climber, ground } = this;
+    const { x, y, z } = climber.vel;
+    return Math.hypot(x, y, z) < AT_REST ? BUILT : ground.skin.offBuilt(climber.headFor(climber.eye), BUILT);
   }
 
   /** What to mark: where each empty hand would take hold if it were sent now, or else the hold looked at, if it is too far away. */
