@@ -2,6 +2,7 @@ import { lerp } from "@/lib/math";
 import { BlockClimber } from "../climber/blockClimber";
 import { isOnFoot, PA, type Point, type RigHand, type RigHold, type RigInput, type StandSpot } from "../climber/pa";
 import { isCrimp, isGone, type Ground } from "./ground";
+import { HEAD } from "./head";
 import { canLeanTo, leanTo } from "./lean";
 import { stayOnRock, wallAhead } from "./wallrun";
 
@@ -279,6 +280,27 @@ export class HillClimber extends BlockClimber {
     this.rising = rising;
     PA.spring(ease, 0, EASE + EASE_PER_METRE * Math.abs(ease.x), 1, seconds);
     this.camStep += ease.x;
+    this.holdHeadOff();
+  }
+
+  /** The body keeps far enough from rock for the head to be clear of it. */
+  private holdHeadOff() {
+    if (this.mode === "dead" || this.mode === "mantle") return;
+    const { eye, vel } = this;
+    const head = { ...eye };
+    this.hills.skin.clear(head, HEAD);
+    const [x, up, z] = [head.x - eye.x, head.y - eye.y, head.z - eye.z];
+    const onFoot = isOnFoot(this);
+    if (onFoot && Math.abs(up) > Math.hypot(x, z)) return; // a roof: they stoop under it
+    const y = onFoot ? 0 : up;
+    const far = Math.hypot(x, y, z);
+    if (far < 1e-4) return;
+    this.moveCollide(x, y, z, false, this.moved);
+    this.syncEye();
+    const into = Math.min(0, (vel.x * x + vel.y * y + vel.z * z) / far);
+    vel.x -= (x / far) * into;
+    vel.y -= (y / far) * into;
+    vel.z -= (z / far) * into;
   }
 
   override reset(at: Parameters<BlockClimber["reset"]>[0]) {

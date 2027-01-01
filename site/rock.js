@@ -72,7 +72,7 @@ const Rocks = (() => {
         const { index: { array: I }, attributes: { position: { array: p } } } = t.o.geometry, w = s / 4, over = OVER[t.l];
         const beside = (o, d, k) => { const lo = k * w - over - o, hi = lo + w + 2 * over; if (abs(d) < 1e-9) { if (lo > 0 || hi < 0) far = -1; return; } near = max(near, min(lo / d, hi / d)); far = min(far, max(lo / d, hi / d)); }; let near, far;
         for (let q = 0; q < 64; q++) {
-          const start = t.from[q], end = t.from[q + 1]; if (start === end) continue; near = 0; far = best; beside(ox, dx, q & 3); beside(oy, dy, q >> 2 & 3); beside(oz, dz, q >> 4); if (near > far) continue;
+          const start = t.from[q], end = t.from[q + 1]; if (start === end || t.gone.includes(q)) continue; near = 0; far = best; beside(ox, dx, q & 3); beside(oy, dy, q >> 2 & 3); beside(oz, dz, q >> 4); if (near > far) continue;
           for (let i = start; i < end; i += 3) meet(p, ox, oy, oz, I[i] * 3, I[i + 1] * 3, I[i + 2] * 3);
         }
       }
@@ -81,9 +81,10 @@ const Rocks = (() => {
     /** What is drawn within `r` of a spot, for several short rays there. */
     about(x, y, z, r) {
       const all = []; for (const t of tiles.values()) {
-        if (!t.o?.visible || t.busy) continue; const s = SIDE(t.l), ox = x - t.x * s, oy = y - t.y * s, oz = z - t.z * s, REACH = 1; if (min(ox, oy, oz) < -REACH || max(ox, oy, oz) > s + REACH) continue; // stones stand out over the sides of their tiles
-        const { index: { array: J }, attributes: { position: { array: p } } } = t.o.geometry, I = [], past = (a, b, c, o) => a < o - r && b < o - r && c < o - r || a > o + r && b > o + r && c > o + r;
-        for (let i = 0; i < J.length; i += 3) { const A = J[i] * 3, B = J[i + 1] * 3, C = J[i + 2] * 3; if (past(p[A], p[B], p[C], ox) || past(p[A + 1], p[B + 1], p[C + 1], y) || past(p[A + 2], p[B + 2], p[C + 2], oz)) continue; I.push(A, B, C); } if (I.length) all.push({ p, s, t, I });
+        if (!t.o?.visible || t.busy) continue; const s = SIDE(t.l), ox = x - t.x * s, oy = y - t.y * s, oz = z - t.z * s, REACH = 1 + r; if (min(ox, oy, oz) < -REACH || max(ox, oy, oz) > s + REACH) continue; // stones stand out over the sides of their tiles
+        const { index: { array: J }, attributes: { position: { array: p } } } = t.o.geometry, I = [], past = (a, b, c, o) => a < o - r && b < o - r && c < o - r || a > o + r && b > o + r && c > o + r, w = s / 4, over = OVER[t.l] + r, isFar = (o, k) => o < k * w - over || o > (k + 1) * w + over;
+        for (let q = 0; q < 64; q++) { if (t.gone.includes(q) || isFar(ox, q & 3) || isFar(oy, q >> 2 & 3) || isFar(oz, q >> 4)) continue;
+          for (let i = t.from[q]; i < t.from[q + 1]; i += 3) { const A = J[i] * 3, B = J[i + 1] * 3, C = J[i + 2] * 3; if (past(p[A], p[B], p[C], ox) || past(p[A + 1], p[B + 1], p[C + 1], y) || past(p[A + 2], p[B + 2], p[C + 2], oz)) continue; I.push(A, B, C); } } if (I.length) all.push({ p, s, t, I });
       }
       return all;
     },
@@ -91,3 +92,51 @@ const Rocks = (() => {
   };
 })();
 onLeaving(Rocks.clear);
+
+/** Keeps a ball, such as a head, out of the stones as they are drawn: they stand out of the boxes that stop a body by as much as a hand's breadth. */
+const Skin = (() => {
+  const AROUND = .8, LASTS = .25, ROUNDS = 6, SIZE = 12, EVEN = 1e-4, DEEP = .1; // how much further about is looked at once, and how long that is good for; then how often a ball is moved, at most; numbers to a triangle; how much nearer is nearer; and how far in a ball may have got: a back seen from further off belongs to a stone that others hide
+  let near = null;
+  /** The triangles about a spot, each as its corners and which way it faces, as far as `r`. */
+  function about({ x, y, z }, r) {
+    if (near && time - near.at < LASTS && hypot(x - near.x, y - near.y, z - near.z) + r <= near.r) return near;
+    return near = { x, y, z, r: r + AROUND, at: time, faces: facing(Rocks.about(x, y, z, r + AROUND), x, y, z) };
+  }
+  function facing(found, x, y, z) {
+    const faces = new Float32Array(found.reduce((n, { I }) => n + I.length / 3, 0) * SIZE), a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3(), from = new Vector3(); let at = 0;
+    for (const { p, s, t, I } of found) { from.set(x - t.x * s, y - t.y * s, z - t.z * s);
+      for (let i = 0; i < I.length; i += 3) { [a, b, c].forEach((v, k) => v.fromArray(p, I[i + k]).sub(from).toArray(faces, at + k * 3)); n.crossVectors(b.sub(a), c.sub(a)).normalize().toArray(faces, at + 9); if (n.lengthSq()) at += SIZE; } }
+    return faces.subarray(0, at);
+  }
+  const spot = new Vector3(), edge = new Vector3();
+  /** The nearest to `p` on one side of a triangle, into `spot` if it is nearer than that already is. */
+  function besideEdge(f, i, j, p) {
+    const ex = f[j] - f[i], ey = f[j + 1] - f[i + 1], ez = f[j + 2] - f[i + 2], k = clamp(((p.x - f[i]) * ex + (p.y - f[i + 1]) * ey + (p.z - f[i + 2]) * ez) / (ex * ex + ey * ey + ez * ez || 1), 0, 1);
+    edge.set(f[i] + ex * k, f[i + 1] + ey * k, f[i + 2] + ez * k); if (edge.distanceToSquared(p) < spot.distanceToSquared(p)) spot.copy(edge);
+  }
+  /** Whether a spot in the plane of a triangle is on the inner side of one of its sides. */
+  const isWithin = (f, at, i, j, q) => { const ex = f[j] - f[i], ey = f[j + 1] - f[i + 1], ez = f[j + 2] - f[i + 2], x = q.x - f[i], y = q.y - f[i + 1], z = q.z - f[i + 2]; return (ey * z - ez * y) * f[at + 9] + (ez * x - ex * z) * f[at + 10] + (ex * y - ey * x) * f[at + 11] >= 0; };
+  function nearestOn(f, at, p, off) {
+    const [a, b, c] = [at, at + 3, at + 6]; spot.set(p.x - f[at + 9] * off, p.y - f[at + 10] * off, p.z - f[at + 11] * off);
+    if (isWithin(f, at, a, b, spot) && isWithin(f, at, b, c, spot) && isWithin(f, at, c, a, spot)) return; spot.set(f[a], f[a + 1], f[a + 2]); besideEdge(f, a, b, p); besideEdge(f, b, c, p); besideEdge(f, c, a, p);
+  }
+  const p = new Vector3(), out = new Vector3();
+  /** Which way out of what is nearest within `r`, and how far; nothing if nothing is. */
+  function wayOut(f, r) {
+    let best = r, isBehind = false;
+    for (let at = 0; at < f.length; at += SIZE) {
+      const off = (p.x - f[at]) * f[at + 9] + (p.y - f[at + 1]) * f[at + 10] + (p.z - f[at + 2]) * f[at + 11]; if (abs(off) > best) continue;
+      const behind = off < 0; if (off < -DEEP) continue; nearestOn(f, at, p, off); const d = spot.distanceTo(p); if (behind && d > DEEP || d > best + (isBehind && !behind ? EVEN : -EVEN)) continue; // over an edge that two share, the one that is seen from the front says where the rock is
+      best = d; isBehind = behind; if (behind || d < EVEN) out.fromArray(f, at + 9); else out.subVectors(p, spot).divideScalar(d);
+    }
+    return best < r ? isBehind ? r + best : r - best : 0;
+  }
+  return {
+    /** Moves a spot until nothing drawn is within `r` of it, if there is such a place close by. */
+    clear(spot, r) { const { x, y, z, faces } = about(spot, r * 2); p.set(spot.x - x, spot.y - y, spot.z - z); let far = 0; for (let i = 0; i < ROUNDS && (far = wayOut(faces, r)); i++) p.addScaledVector(out, far); spot.x = p.x + x; spot.y = p.y + y; spot.z = p.z + z; },
+    /** How much of a way is open, as far as stones are drawn. */
+    along: (x, y, z, dx, dy, dz) => Rocks.along({ x, y, z, dx, dy, dz, t: 1 }),
+    forget() { near = null; },
+  };
+})();
+onLeaving(Skin.forget);

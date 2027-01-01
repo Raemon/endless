@@ -4,6 +4,7 @@ import { PA, isOnFoot, type RigEvent, type RigHold, type RigInput } from "../cli
 import { Viewpoint } from "../climber/viewpoint";
 import { HillClimber } from "./climber";
 import { GentleFeel } from "./feel";
+import { asSeen, keepOut } from "./head";
 import { AskewHands } from "./hands";
 import { Ground, isCrimp, type Floor } from "./ground";
 
@@ -47,7 +48,7 @@ class Walk {
   constructor(floor: Floor, private readonly waterAt: (x: number, z: number) => number) {
     this.ground = new Ground(floor);
     this.climber = new HillClimber(this.ground);
-    this.view = new Viewpoint(this.ground, { yaw: 0, pitch: 0 });
+    this.view = new Viewpoint(asSeen(this.ground), { yaw: 0, pitch: 0 }, (spot, from) => keepOut(this.ground, spot, from));
     this.ownTheLens();
   }
 

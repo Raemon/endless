@@ -56,6 +56,8 @@ export class Viewpoint {
   constructor(
     private readonly world: RigWorld,
     look: { yaw: number; pitch: number },
+    /** Brings a spot near the head to where it may look from. */
+    private readonly keepOut: (spot: Point, from?: Point) => void = () => {},
   ) {
     this.yaw = look.yaw;
     this.pitch = look.pitch;
@@ -174,6 +176,11 @@ export class Viewpoint {
     const roll = this.tilt.x + PA.noise1(time * 31) * shaking;
     this.forward.copy(wayOf(this.yaw, this.pitch));
     this.eye.set(at.x + felt.x, at.y + dip + felt.y, at.z + felt.z);
+    const { x, y, z } = this.eye;
+    this.keepOut(this.eye, between(player.prevEye, player.eye, share));
+    at.x += this.eye.x - x;
+    at.y += this.eye.y - y;
+    at.z += this.eye.z - z;
     if (this.isFirstPerson) {
       this.camera.position.copy(this.eye);
       this.camera.rotation.set(this.pitch - this.nod + this.tip.x * 0.08 + felt.pitch, this.yaw, roll + felt.roll);
@@ -181,6 +188,7 @@ export class Viewpoint {
       const steady = { x: at.x + felt.x * 0.2, y: at.y + felt.y * 0.2, z: at.z + felt.z * 0.2 };
       this.standBehind(player, steady, seconds);
       this.camera.position.set(this.boom!.x, this.boom!.y, this.boom!.z);
+      this.keepOut(this.camera.position);
       this.camera.rotation.set(this.pitch, this.yaw, (roll + felt.roll * 0.6) * 0.4);
     }
     this.aim.copy(this.boom ? this.aimFrom(player) : this.eye);
@@ -334,6 +342,10 @@ function widenFor(player: RigPlayer): number {
   const gathering = player.charging ? 3 * player.charge : 0;
   const running = 6.5 * smoothstep(0, 1, player.momentum);
   return running + (player.mode === "wallrun" ? 4 : 0) + falling + (player.sliding ? 3 : 0) - gathering;
+}
+
+function between(from: Point, to: Point, share: number): Point {
+  return { x: lerp(from.x, to.x, share), y: lerp(from.y, to.y, share), z: lerp(from.z, to.z, share) };
 }
 
 function wayOf(yaw: number, pitch: number): Vector3 {

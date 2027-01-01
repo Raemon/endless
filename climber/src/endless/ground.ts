@@ -27,6 +27,10 @@ const squareAt = (x: number, z: number) => `${Math.floor(x / PIERCE + 0.25)},${M
 /** Lower than anything: what the ground is where only boxes say what is solid. */
 const BOTTOMLESS = -950;
 
+/** Rock as it is drawn, which the page knows: `clear` moves a spot until none of it is within `r`, and `along` is how much of a way is open. */
+export type Skin = { clear(spot: Point, r: number): void; along(x: number, y: number, z: number, dx: number, dy: number, dz: number): number };
+const BARE: Skin = { clear() {}, along: () => 1 };
+
 type FaceBox = RigBox & { face: RunFace };
 /** While they run along a face, rock that stands out of it by less than this is no bar. */
 const SKIMMED = 0.36;
@@ -57,6 +61,7 @@ export class Ground extends PA.World {
   private readonly changes: Change[] = [];
 
   readonly faces = new Faces();
+  skin = BARE;
 
   /** How many cubes of rock say of each square that it is pierced. */
   private readonly pierced = new Map<string, number>();
