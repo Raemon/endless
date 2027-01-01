@@ -47,6 +47,18 @@ function topOfHill(told: readonly Pierced[], hill: number, y: number): number {
   return top;
 }
 
+/** Rock as it is drawn, which only the page knows. */
+export type Skin = {
+  /** Moves a spot until none of it is within `r`, or for so many rounds. Gives whether it came clear. */
+  clear(spot: Point, r: number): boolean;
+  /** How much of a way is open, from 0 to 1. */
+  along(x: number, y: number, z: number, dx: number, dy: number, dz: number): number;
+};
+const BARE: Skin = { clear: () => true, along: () => 1 };
+/** A hold is looked for just off the rock it is on, and a little may still be in the way, in metres: fingers go over an edge, and holds are not quite where they are drawn. */
+const OFF_ROCK = 0.03;
+const HIDES = 0.08;
+
 type FaceBox = RigBox & { face: RunFace };
 /** While they run along a face, rock that stands out of it by less than this is no bar. */
 const SKIMMED = 0.36;
@@ -77,9 +89,13 @@ export class Ground extends PA.World {
   private readonly changes: Change[] = [];
 
   readonly faces = new Faces();
+  skin = BARE;
 
-  /** Whether drawn rock hides a hold from where they look. Only the page knows what it draws. */
-  isHidden: (from: Point, hold: RigHold) => boolean = () => false;
+  /** Whether drawn rock hides a hold from where they look. */
+  isHidden({ x, y, z }: Point, hold: RigHold): boolean {
+    const [dx, dy, dz] = [hold.x + hold.nx * OFF_ROCK - x, hold.y + OFF_ROCK - y, hold.z + hold.nz * OFF_ROCK - z];
+    return (1 - this.skin.along(x, y, z, dx, dy, dz)) * Math.hypot(dx, dy, dz) > HIDES;
+  }
 
   /** Of each square, where boxes tell of it. */
   private readonly pierced = new Map<string, Pierced[]>();

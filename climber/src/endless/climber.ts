@@ -1,8 +1,9 @@
-import { clamp, distance, lerp } from "@/lib/math";
+import { approach, clamp, distance, lerp } from "@/lib/math";
 import { BlockClimber } from "../climber/blockClimber";
 import { aimedHold } from "./aim";
 import { isOnFoot, otherHand, PA, type Point, type RigHand, type RigHold, type RigInput, type RigLedge, type StandSpot, type WrittenHold } from "../climber/pa";
 import { isCrimp, isGone, leanOf, type Ground } from "./ground";
+import { HEAD } from "./head";
 import { leanTo } from "./lean";
 import { sightOn } from "./sight";
 import { stayOnRock, wallAhead } from "./wallrun";
@@ -33,6 +34,18 @@ type HowToFind = [quiet?: boolean, preview?: boolean, nearest?: boolean];
 
 /** Pulling for so many seconds and no higher for it, they are as high as they will get. It is longer than a heave takes to gather. */
 const STAYS_RISEN = 0.5;
+/** Pulling up under a stone that stands out, they lean out round it: so far at most, and how fast out and back in again, in metres a second. */
+const STANDOFF = T.standoff;
+const MOST_OUTWARD = 0.35;
+const GOES_OUT = 0.5;
+const COMES_IN = 0.15;
+/** Rock against the head moves the body off it no faster than this, in metres a second; what is left the view makes up for. */
+const PUSHED_A_SECOND = 1.5;
+const CLEAR_ENOUGH = 1e-4;
+/** How far the head stoops under a roof, tried in such steps, and how fast. */
+const MOST_STOOP = 0.3;
+const STOOP_STEP = 0.05;
+const STOOPS_A_SECOND = 1;
 /** Slower than this a body is held, not pulled up. */
 const RISING = 0.05;
 
@@ -293,6 +306,82 @@ export class HillClimber extends BlockClimber {
     this.rising = rising;
     PA.spring(ease, 0, EASE + EASE_PER_METRE * Math.abs(ease.x), 1, seconds);
     this.camStep += ease.x;
+    this.keepHeadClear(seconds);
+  }
+
+  /** Only the body is moved further off the wall: what a hand can have is reckoned as ever, for it is marked by that too. */
+  override tickHang(seconds: number, input: RigInput) {
+    T.standoff = STANDOFF + this.outward;
+    super.tickHang(seconds, input);
+    T.standoff = STANDOFF;
+  }
+
+  /** How much further off the wall they hang than they would, to get up past a stone over their head. */
+  private outward = 0;
+
+  /** How much lower than they would they hold their head, under a low roof. */
+  stoop = 0;
+
+  /** The head stoops under rock if that will do; or else the body keeps far enough off for it to be clear. */
+  private keepHeadClear(seconds: number) {
+    const way = this.canBePushed() ? this.wayOffRock() : null;
+    const low = isOnFoot(this) && (way || this.isHeadUnderRock()) ? this.roomToStoop() : null;
+    this.stoop = approach(this.stoop, low ?? 0, STOOPS_A_SECOND * seconds);
+    this.camStep -= this.stoop;
+    this.leanOutRound(!!way && way.y < 0, seconds);
+    if (!way || low !== null) return;
+    this.pushOffRock(way, seconds);
+    this.stopMovingAgainst(way);
+  }
+
+  /** Over a lip the body goes its own way, and out of boxes by another. */
+  private canBePushed(): boolean {
+    return this.mode !== "dead" && this.mode !== "mantle" && !this.isMakingRoom;
+  }
+
+  /** From where the head is to where it would be clear; nothing if it is, or if there is no such place. */
+  private wayOffRock(): Point | null {
+    const { eye } = this;
+    const head = { ...eye };
+    if (!this.hills.skin.clear(head, HEAD)) return null;
+    const way = { x: head.x - eye.x, y: isOnFoot(this) ? 0 : head.y - eye.y, z: head.z - eye.z };
+    return Math.hypot(way.x, way.y, way.z) < CLEAR_ENOUGH ? null : way;
+  }
+
+  /** So deep in a roof that `clear` no longer feels it. */
+  private isHeadUnderRock(): boolean {
+    const { x, y, z } = this.eye;
+    return this.hills.skin.along(x, y - MOST_STOOP, z, 0, MOST_STOOP + HEAD, 0) < 1;
+  }
+
+  /** How little lower the head need be; nothing if even as low as it goes there is rock at it. */
+  private roomToStoop(): number | null {
+    let low: number | null = null;
+    for (let by = MOST_STOOP; by > 0 && this.isClearBelow(by); by -= STOOP_STEP) low = by;
+    return low;
+  }
+
+  private isClearBelow(by: number): boolean {
+    const { x, y, z } = this.eye;
+    const head = { x, y: y - by, z };
+    return this.hills.skin.clear(head, HEAD) && distance(head, { x, y: y - by, z }) < CLEAR_ENOUGH;
+  }
+
+  private leanOutRound(isUnderStone: boolean, seconds: number) {
+    const isHeldDown = this.mode === "hang" && this.moveUp && isUnderStone;
+    this.outward = clamp(this.outward + (isHeldDown ? GOES_OUT : -COMES_IN) * seconds, 0, MOST_OUTWARD);
+  }
+
+  private pushOffRock({ x, y, z }: Point, seconds: number) {
+    const share = Math.min(1, (PUSHED_A_SECOND * seconds) / Math.hypot(x, y, z));
+    this.moveCollide(x * share, y * share, z * share, false, this.moved);
+    this.syncEye();
+  }
+
+  private stopMovingAgainst({ x, y, z }: Point) {
+    const { vel } = this;
+    const against = Math.min(0, vel.x * x + vel.y * y + vel.z * z) / (x * x + y * y + z * z);
+    Object.assign(vel, { x: vel.x - x * against, y: vel.y - y * against, z: vel.z - z * against });
   }
 
   override updateArming(input: RigInput) {
@@ -342,6 +431,7 @@ export class HillClimber extends BlockClimber {
   override reset(at: Parameters<BlockClimber["reset"]>[0]) {
     super.reset(at);
     for (const hand of this.hands) Object.assign(hand, { raised: false, gropedAt: null });
+    this.outward = this.stoop = 0;
     if (this.ease) this.ease.x = this.ease.v = this.rising = 0;
   }
 
