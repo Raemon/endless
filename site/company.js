@@ -221,8 +221,7 @@ function comeOrGo() {
 /* ---- The title page ---- */
 
 const showLine = () => { $('cut').toggleAttribute('hidden', !hasCompany || live); };
-const isHere = () => !$('go').disabled && toHash(draft) === toHash(world);
-const offerJoin = () => { $('join').hidden = !nearestFriend() || !isHere(); };
+const offerJoin = () => { $('join').hidden = travelling || !isHere() || !nearestFriend(); };
 
 async function joinOthers() {
   const f = nearestFriend();
@@ -235,7 +234,7 @@ async function joinOthers() {
 }
 
 async function invite(button) {
-  const url = location.origin + location.pathname + '#' + toHash(world);
+  const url = location.origin + location.pathname + '#' + toHash(world ?? draft);
   if (touch && navigator.share) { navigator.share({ url }).catch(() => {}); return; }
   await copyAndSay(button, url);
 }

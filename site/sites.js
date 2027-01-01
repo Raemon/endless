@@ -20,19 +20,28 @@ function lampLight() { for (let i = 0; i < 6; i++) { const l = lit6[i], v = U.uL
 
 /* ---- Sites ---- */
 const { CELL, SPAN, BLOCK, KIND } = SHARED, sites = new Map(), opened = new Set(), siting = every(.25), domains = new Map(); let siteBusy = 0;
+/** How far off whatever stands in a cell begins, at the nearest. */
+const farOfCell = (a, b) => max(0, hypot(a * CELL - me.x, b * CELL - me.z) - 120);
 /** What stands in a cell, or nothing yet if a worker has still to say. */
-function kindAt(a, b) { const i = floor(a / SPAN), j = floor(b / SPAN), k = i + ',' + j, q = domains.get(k); if (q) return q[(b - j * SPAN) * SPAN + a - i * SPAN]; if (q === undefined) { if (domains.size > 400) domains.clear(); domains.set(k, null); Gen.ask('kinds', i, j).then(r => { domains.set(k, r.kinds); siting.now(); }); } }
+function kindAt(a, b) { const i = floor(a / SPAN), j = floor(b / SPAN), k = i + ',' + j, q = domains.get(k); if (q) return q[(b - j * SPAN) * SPAN + a - i * SPAN]; if (q === undefined) { if (domains.size > 400) domains.clear(); domains.set(k, null); Gen.from(farOfCell(a, b)).ask('kinds', i, j).then(r => { domains.set(k, r.kinds); siting.now(); }); } }
+const IN_SIGHT = 8, isWanted = (kd, r) => kd && (r <= 2 || kd === KIND.Landmark || kd === KIND.Town); // how many cells off the tallest places are seen; most are only near by
+/** How far off the nearest place is that should stand and does not. */
+function sitesMissing() {
+  const ci = round(me.x / CELL), cj = round(me.z / CELL); let least = Infinity;
+  for (let i = -IN_SIGHT; i <= IN_SIGHT; i++) for (let j = -IN_SIGHT; j <= IN_SIGHT; j++) { const a = ci + i, b = cj + j, d = farOfCell(a, b); if (d >= least || hypot(i, j) > IN_SIGHT) continue; const kd = kindAt(a, b); if (kd === undefined || isWanted(kd, max(abs(i), abs(j))) && !sites.get(a + ',' + b)?.grp) least = d; }
+  return least;
+}
 function siteStream() {
-  if (!siting()) return; const ci = round(me.x / CELL), cj = round(me.z / CELL);
+  if (!siting()) return; const most = Mist.isUp ? 5 : 2, ci = round(me.x / CELL), cj = round(me.z / CELL);
   for (const [k, s] of sites) if (hypot(s.i - me.x / CELL, s.j - me.z / CELL) > (s.wait || s.kind === 'Landmark' || s.kind === 'Town' ? 9 : 3.8)) { killSite(s); sites.delete(k); }
-  for (let r = 0; r <= 8 && siteBusy < 2; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (max(abs(i), abs(j)) !== r || siteBusy > 1 || hypot(i, j) > 8) continue; const a = ci + i, b = cj + j, kd = kindAt(a, b); if (!kd || (r > 2 && kd !== KIND.Landmark && kd !== KIND.Town)) continue; const k = a + ',' + b; if (!sites.has(k)) loadSite(a, b, k); }
+  for (let r = 0; r <= IN_SIGHT && siteBusy < most; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (max(abs(i), abs(j)) !== r || siteBusy >= most || hypot(i, j) > IN_SIGHT) continue; const a = ci + i, b = cj + j, kd = kindAt(a, b); if (!isWanted(kd, r)) continue; const k = a + ',' + b; if (!sites.has(k)) loadSite(a, b, k); }
 }
 /** Parts that look like stonework close to. */
 const WALLED = new Set(['run', 'dial', 'slab', 'ring', 'lid', 'post', 'late', 'early']);
 /** Parts too small to throw a shadow worth drawing, or to be seen from far off. */
 const FIDDLY = new Set(['dial', 'bar', 'tile', 'sign', 'plate', 'pip', 'crank', 'needle', 'latch', 'bell', 'bulb', 'prism', 'sunmark', 'stone', 'pan', 'beam']);
 async function loadSite(i, j, k) {
-  siteBusy++; const s = { i, j, wait: true, x: i * CELL, z: j * CELL }; sites.set(k, s); const r = await here(Gen.ask('site', i, j)); siteBusy--; siting.now();
+  siteBusy++; const s = { i, j, wait: true, x: i * CELL, z: j * CELL }; sites.set(k, s); const r = await here(Gen.from(farOfCell(i, j)).ask('site', i, j)); siteBusy--; siting.now();
   if (sites.get(k) !== s) return;
   Object.assign(s, r.json, { wait: false, sent: opened.has(k + 'sent') || job?.from === k, key: k, t: 0, hots: r.json.hots.filter(h => h.act in ACT) });
   const grp = put(new THREE.Group(), s.x, s.y, s.z); s.grp = grp; s.named = {};
@@ -79,4 +88,4 @@ function places() {
   }
   Snd.hum(near, pan);
 }
-onLeaving(() => { sites.forEach(killSite); sites.clear(); siteBusy = 0; siting.now(); });
+onLeaving(() => { Gen.forget('site'); sites.forEach(killSite); sites.clear(); siteBusy = 0; siting.now(); });

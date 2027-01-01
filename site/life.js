@@ -60,7 +60,7 @@ const bestiary = keep(16, async (i, j, role, kin) => { const r = await Gen.ask('
 const legIK = (b, l, hx, hy, hz, fx, fy, fz) => { const dx = fx - hx, dy = fy - hy, dz = fz - hz, L = b.L, d = min(hypot(dx, dy, dz), L * 1.995), yaw = atan2(dx, dz + 1e-6), flat = hypot(dx, dz), base = atan2(flat, -dy), k = Math.acos(clamp(d / (2 * L), -1, 1)) * (l.z > 0 ? 1 : -1); l.up.position.set(hx, hy, hz); l.up.rotation.set(-(base + k), yaw, 0); const kx = hx + sin(yaw) * sin(base + k) * L, ky = hy - cos(base + k) * L, kz = hz + cos(yaw) * sin(base + k) * L; l.lo.position.set(kx, ky, kz); l.lo.rotation.set(-(base - k), yaw, 0); };
 const newHerd = (f, tag, from, x, z, more) => { const h = { f, tag, from, x, z, all: [], mode: 'graze', goal: { x, z }, t: 5, thirst: random() * .7, tired: 0, fright: null, dir: 0, id: random(), ...more }; herds.push(h); return h; };
 async function gatherHerds() {
-  if (!playing || travelling || !herding()) return;
+  if (!playing || travelling || Mist.far < 260 || !herding()) return; // the mist still hides where they would be
   for (let i = herds.length; i--;) { const h = herds[i]; if (hypot(h.x - me.x, h.z - me.z) > 420) { h.all.forEach(b => { drop(b.g); beasts.splice(beasts.indexOf(b), 1); }); h.gone = true; herds.splice(i, 1); } }
   const id = moodNow.id, role = herds.filter(h => !h.f.role).length < 2 ? 0 : herds.some(h => h.f.role) ? -1 : 1; if (role < 0) return; const from = [id, role, role ? 0 : floor(random() * 3)], f = await here(fauna(...from));
   const spot = scout(14, me.x, me.z, 95, 150, q => isOpen(q, .6, .4, role ? 2 : .5) && q.temp > .1, me.yaw + PI, herds.length ? 2 * PI : 2); if (!spot) return; // the first of all are where the eye is

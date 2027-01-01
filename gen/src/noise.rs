@@ -1,11 +1,10 @@
 //! Hashing, a tiny random generator and gradient noise. All generation is a pure function of the seed.
 
-pub fn hash(seed: u32, x: i32, y: i32, salt: u32) -> u32 {
-    let mut h = seed ^ salt.wrapping_mul(0x9E37_79B9);
-    for v in [x as u32, y as u32] {
-        h ^= v.wrapping_mul(0xCC9E_2D51).rotate_left(15).wrapping_mul(0x1B87_3593);
-        h = h.rotate_left(13).wrapping_mul(5).wrapping_add(0xE654_6B64);
-    }
+pub fn hash(seed: u32, x: i32, y: i32, salt: u32) -> u32 { settled(stirred(stirred(seed ^ salt.wrapping_mul(0x9E37_79B9), steeped(x)), steeped(y))) }
+/// The parts of it, for when many are wanted of few numbers: each number made ready, and then stirred in; `settled` comes last.
+fn steeped(v: i32) -> u32 { (v as u32).wrapping_mul(0xCC9E_2D51).rotate_left(15).wrapping_mul(0x1B87_3593) }
+fn stirred(h: u32, v: u32) -> u32 { (h ^ v).rotate_left(13).wrapping_mul(5).wrapping_add(0xE654_6B64) }
+fn settled(mut h: u32) -> u32 {
     h ^= h >> 16;
     h = h.wrapping_mul(0x85EB_CA6B);
     h ^= h >> 13;
@@ -51,8 +50,10 @@ pub fn noise(seed: u32, x: f64, y: f64) -> f32 {
     let (fx, fy) = (x.floor(), y.floor());
     let (ix, iy) = (fx as i64 as i32, fy as i64 as i32);
     let (u, v) = ((x - fx) as f32, (y - fy) as f32);
-    let g = |i: i32, j: i32, du: f32, dv: f32| -> f32 {
-        let h = hash(seed, ix.wrapping_add(i), iy.wrapping_add(j), 7);
+    let start = seed ^ 7u32.wrapping_mul(0x9E37_79B9);
+    let (across, up) = ([stirred(start, steeped(ix)), stirred(start, steeped(ix.wrapping_add(1)))], [steeped(iy), steeped(iy.wrapping_add(1))]);
+    let g = |i: usize, j: usize, du: f32, dv: f32| -> f32 {
+        let h = settled(stirred(across[i], up[j]));
         const D: f32 = 0.707;
         match h & 7 {
             0 => du, 1 => -du, 2 => dv, 3 => -dv,

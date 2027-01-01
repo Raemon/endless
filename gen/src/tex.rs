@@ -4,9 +4,12 @@ pub const N: usize = 512;
 /// ground, soil and pebbles, rock, sand, snow, bark, leaf litter, masonry, the grain of a rock face
 pub const LAYERS: usize = 9;
 
-fn pn(s: u32, x: f32, y: f32, p: i32) -> f32 {
+thread_local! { /** Which way each of the 1024 slopes goes that a corner can have: worked out once, since every texel asks for dozens. */ static SLOPES: Box<[[f32; 2]; 1024]> = Box::new(std::array::from_fn(|h| { let t = h as f32 * 0.006136; [t.cos(), t.sin()] })); }
+fn pn(s: u32, x: f32, y: f32, p: i32) -> f32 { SLOPES.with(|slopes| sloping(slopes, s, x, y, p)) }
+fn sloping(slopes: &[[f32; 2]; 1024], s: u32, x: f32, y: f32, p: i32) -> f32 {
     let (fx, fy) = (x.floor(), y.floor()); let (u, v) = (x - fx, y - fy); let (ix, iy) = (fx as i32, fy as i32);
-    let g = |i: i32, j: i32, a: f32, b: f32| { let h = hash(s, (ix + i).rem_euclid(p), (iy + j).rem_euclid(p), 9); let t = (h & 1023) as f32 * 0.006136; t.cos() * a + t.sin() * b };
+    let (across, up) = ([ix.rem_euclid(p), (ix + 1).rem_euclid(p)], [iy.rem_euclid(p), (iy + 1).rem_euclid(p)]);
+    let g = |i: usize, j: usize, a: f32, b: f32| { let [c, d] = slopes[(hash(s, across[i], up[j], 9) & 1023) as usize]; c * a + d * b };
     let q = |t: f32| t * t * t * (t * (t * 6. - 15.) + 10.); let (a, b) = (q(u), q(v));
     let l = |a: f32, b: f32, t: f32| a + (b - a) * t;
     l(l(g(0, 0, u, v), g(1, 0, u - 1., v), a), l(g(0, 1, u, v - 1.), g(1, 1, u - 1., v - 1.), a), b) * 1.5
@@ -14,9 +17,9 @@ fn pn(s: u32, x: f32, y: f32, p: i32) -> f32 {
 fn fb(s: u32, x: f32, y: f32, p: i32, o: u32) -> f32 { let (mut a, mut r, mut f) = (0.5, 0., 1); for i in 0..o { r += a * pn(s + i, x * f as f32, y * f as f32, p * f); a *= 0.55; f *= 2; } r }
 /// Nearest and second nearest cell points, and which cell.
 fn cells(s: u32, x: f32, y: f32, p: i32) -> (f32, f32, f32) {
-    let (ix, iy) = (x.floor() as i32, y.floor() as i32); let (mut a, mut b, mut id) = (9f32, 9f32, 0f32);
-    for i in -1..=1 { for j in -1..=1 { let h = hash(s, (ix + i).rem_euclid(p), (iy + j).rem_euclid(p), 4); let (px, py) = ((ix + i) as f32 + (h & 255) as f32 / 255., (iy + j) as f32 + (h >> 8 & 255) as f32 / 255.); let d = (px - x).hypot(py - y); if d < a { b = a; a = d; id = (h >> 16 & 255) as f32 / 255.; } else if d < b { b = d; } } }
-    (a, b, id)
+    let (ix, iy) = (x.floor() as i32, y.floor() as i32); let (mut a, mut b, mut id) = (81f64, 81f64, 0f32); // squared, until the end
+    for i in -1..=1 { for j in -1..=1 { let h = hash(s, (ix + i).rem_euclid(p), (iy + j).rem_euclid(p), 4); let (px, py) = ((ix + i) as f32 + (h & 255) as f32 / 255., (iy + j) as f32 + (h >> 8 & 255) as f32 / 255.); let (dx, dy) = ((px - x) as f64, (py - y) as f64); let d = dx * dx + dy * dy; if d < a { b = a; a = d; id = (h >> 16 & 255) as f32 / 255.; } else if d < b { b = d; } } }
+    (a.sqrt() as f32, b.sqrt() as f32, id)
 }
 /// Height and brightness at a texel; u and v run 0 to 1.
 fn at(layer: usize, u: f32, v: f32) -> (f32, f32) {

@@ -2,9 +2,9 @@
 let locked = false, drag = null, dragHand = 0, dragged = 0, lockBy = 0, lockT = 0, hadLock = false; const turnBy = (x, y, k) => { me.yaw -= x * k * Q.turn; me.pitch = clamp(me.pitch - y * k * Q.turn, -1.5, 1.5); };
 /** Takes the mouse. For a second after Escape a browser says no, so this asks again for a while, and meanwhile moving the mouse turns the view regardless. */
 const lock = () => { if (touch) return; lockBy = performance.now() + 2500; askLock(); }, waitingForLock = () => hadLock && performance.now() < lockBy;
-const askLock = () => { clearTimeout(lockT); if (locked || !playing) return; try { cv.requestPointerLock()?.catch?.(noLock); } catch { noLock(); } }, noLock = () => { clearTimeout(lockT); if (waitingForLock()) lockT = setTimeout(askLock, 200); };
+const askLock = () => { clearTimeout(lockT); if (locked || !playing && !isDeparting) return; try { cv.requestPointerLock()?.catch?.(noLock); } catch { noLock(); } }, noLock = () => { clearTimeout(lockT); if (waitingForLock()) lockT = setTimeout(askLock, 200); };
 document.addEventListener('pointerlockerror', noLock);
-document.addEventListener('pointerlockchange', () => { const was = locked; locked = document.pointerLockElement === cv; if (locked) { hadLock = true; lockBy = 0; if (!playing) document.exitPointerLock(); } else if (was && playing) pause(); });
+document.addEventListener('pointerlockchange', () => { const was = locked; locked = document.pointerLockElement === cv; if (locked) { hadLock = true; lockBy = 0; if (!playing && !isDeparting) document.exitPointerLock(); } else if (was && playing) pause(); });
 addEventListener('mousemove', e => { if (playing && (locked || waitingForLock())) turnBy(e.movementX, e.movementY, .0021); });
 /** Sends a hand to what is marked, or has it let go; on foot, with nothing to take, a click uses what is looked at. */
 const reachOut = i => { const h = limb.hands[i]; if (hot && verbOf(hot) && h.state === 'free' && limb.mode !== 'hang' && !limb.findGrip(h, true, true)) act(); else press.hands[i] = true; }, reachAny = () => { const [a, b] = limb.hands; reachOut(b.state === 'free' ? 1 : a.state === 'free' ? 0 : (a.hold?.y ?? 0) < (b.hold?.y ?? 0) ? 0 : 1); }, sit = () => { me.sit = me.sit ? 0 : .01; };
