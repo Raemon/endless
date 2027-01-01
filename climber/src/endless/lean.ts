@@ -1,4 +1,5 @@
-import { PA, type Point, type RigHand, type RigPlayer } from "../climber/pa";
+import { distance } from "@/lib/math";
+import { otherHand, PA, type Point, type RigHand, type RigPlayer } from "../climber/pa";
 
 const T = PA.TUNE;
 
@@ -16,7 +17,7 @@ const SLIDES = 3;
 /** Where the eye comes to as they lean out to put a hand on a spot, the other hand staying where it holds; nothing if no
  * lean brings it there. These are the sums the rig itself moves a hanging body by. */
 export function leanTo(climber: RigPlayer, hand: RigHand, spot: Point): Point | null {
-  const held = climber.hands[hand.side < 0 ? 1 : 0].hold;
+  const held = otherHand(climber, hand).hold;
   if (!held) return null;
   const { x: nx, z: nz } = climber.hn;
   const eye = { ...climber.eye };
@@ -39,7 +40,7 @@ export function leanTo(climber: RigPlayer, hand: RigHand, spot: Point): Point | 
 /** Whether, with the rock about them, the body gets near enough to where it would lean for the hand to take hold. */
 export function canLeanTo(climber: RigPlayer, hand: RigHand, spot: Point): boolean {
   const eye = leanTo(climber, hand, spot);
-  if (!eye) return !climber.hands[hand.side < 0 ? 1 : 0].hold;
+  if (!eye) return !otherHand(climber, hand).hold;
   const { pos } = climber;
   const { x, y, z } = pos;
   for (let slide = 0; slide < SLIDES; slide++)
@@ -63,5 +64,3 @@ function drawWithin(eye: Point, at: Point, most: number) {
   eye.y = at.y + (eye.y - at.y) * share;
   eye.z = at.z + (eye.z - at.z) * share;
 }
-
-const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);

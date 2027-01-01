@@ -1,7 +1,7 @@
 import { lerp } from "@/lib/math";
 import { BlockClimber } from "../climber/blockClimber";
 import { aimedHold, sightOn } from "./aim";
-import { isOnFoot, PA, type Point, type RigHand, type RigHold, type RigInput, type RigLedge, type StandSpot } from "../climber/pa";
+import { isOnFoot, otherHand, PA, type Point, type RigHand, type RigHold, type RigInput, type RigLedge, type StandSpot } from "../climber/pa";
 import { isCrimp, isGone, leanOf, type Ground } from "./ground";
 import { leanTo } from "./lean";
 import { stayOnRock, wallAhead } from "./wallrun";
@@ -23,10 +23,10 @@ const LEAP_COST = 0.5;
 /** Stairs and shelves of rock are taken at a run too, and the eye goes up them as one slope. */
 T.camStepW = 7;
 
-/** The climbing game's holds are rails and rows of pockets. Stones here lie anyhow: the next hold is often a little past
- * the other hand, and seldom right where one looks. */
+/** The climbing game's holds are rails and rows of pockets. Stones here lie anyhow: a hand that shuffles along unasked may go
+ * a little past the other. One that is sent goes further (`aim.ts`). */
 T.noCross = 0.25;
-type HowToFind = [quiet?: boolean, preview?: boolean];
+type HowToFind = [quiet?: boolean, preview?: boolean, nearest?: boolean];
 
 /** Pulling for so many seconds and no higher for it, they are as high as they will get. It is longer than a heave takes to gather. */
 const STAYS_RISEN = 0.5;
@@ -78,26 +78,25 @@ type Inner = {
 /** The climber on open hills: feet follow the ground's own slope, and steep ground is hard to climb and harder to come
  * down. What they climb by hand is the boxes, as anywhere. */
 export class HillClimber extends BlockClimber {
-  /** The rig's own search leaves a hand at the middle of a short edge, and to one side of where they look on a long one. Here it goes to the very spot. */
-  override findGrip(hand: RigHand, ...[quiet, isPreview = false]: HowToFind): RigHold | null {
-    if (this.exhausted) return null;
-    if (this.crouched && isOnFoot(this)) {
-      const lip = super.findGrip(hand, quiet, isPreview);
-      this.lip = lip?.L ?? this.lip;
-      return lip;
-    }
-    this.hills.isAiming = true;
-    const hold = aimedHold(this, hand, isPreview) ?? this.besideOnLip(hand, isPreview);
-    this.hills.isAiming = false;
-    return hold;
+  /** The rig's own search leaves a hand at the middle of a short edge, and to one side of where they look on a long one. Here
+   * it goes to the very spot, except to let oneself down over a lip. What is found is what is marked, so there is nothing more
+   * to find for the rig when it asks again for whatever is nearest. */
+  override findGrip(hand: RigHand, ...[, , isNearest]: HowToFind): RigHold | null {
+    if (this.exhausted || isNearest) return null;
+    if (this.crouched && isOnFoot(this)) return this.findLip(hand);
+    return aimedHold(this, hand) ?? this.besideOnLip(hand);
   }
 
-  /** The edge they let themselves down over. They hang from it looking away from the rock, so the second hand goes beside the first. */
-  private lip: RigLedge | null = null;
-  private besideOnLip(hand: RigHand, isPreview: boolean): RigHold | null {
-    const { hold } = this.hands[hand.side < 0 ? 1 : 0];
+  private findLip(hand: RigHand): RigHold | null {
+    const lip = this.findLowering(hand);
+    return lip && { ...lip, isLip: true };
+  }
+
+  /** Let down over a lip, they look away from the rock. The second hand goes beside the first. */
+  private besideOnLip(hand: RigHand): RigHold | null {
+    const { hold } = otherHand(this, hand);
     const looksAway = this.fh.x * this.hn.x + this.fh.z * this.hn.z > 0.2;
-    return hold && hold.L === this.lip && this.mode === "hang" && looksAway ? aimedHold(this, hand, isPreview, sightOn(this.eye, hold)) : null;
+    return hold?.isLip && this.mode === "hang" && looksAway ? aimedHold(this, hand, sightOn(this.eye, hold)) : null;
   }
 
   /** Stones lie askew in boxes that do not: a spot along one is on the line of its own edge. */

@@ -1,14 +1,16 @@
-import { isOnFoot, PA, type Point, type RigHand, type RigHold, type RigLedge, type RigPlayer } from "../climber/pa";
+import { clamp, distance } from "@/lib/math";
+import { isOnFoot, otherHand, PA, type Point, type RigHand, type RigHold, type RigLedge, type RigPlayer } from "../climber/pa";
+import type { HillClimber } from "./climber";
 import { facing } from "./ground";
 import { canLeanTo } from "./lean";
 
 const T = PA.TUNE;
 
-/** Two hands side by side have this much between their middles, in metres: a palm, and a little air. */
-const PALMS = 0.12;
+/** What is between the middles of two hands side by side, in metres: a palm, and a little air. */
+const HANDS_APART = 0.12;
 /** Both hands sent to one spot, the second goes to its own side of the first unless the other side is nearer by more than this. */
 const OWN_SIDE = 0.1;
-/** How far along a wall a hand goes past the other. Any more wrings one of them off. */
+/** How far along a wall a hand goes past the other when it is sent there. Any more wrings one of them off. */
 const CROSSES = 0.45;
 /** How far from where they look an edge may be to be the one they mean (see `offSight`). In the air, whatever can be had will do. */
 const MEANT = 0.35;
@@ -16,55 +18,65 @@ const MEANT = 0.35;
 const GIVE = { along: 0.3, up: 0.1 };
 /** Looking at a face is looking at the edge over it: a spot above the line of sight is so much nearer to it than one as far to the side or below. */
 const ABOVE = 0.5;
-/** From the eye to the fingers. */
+/** From the eye to the fingers; and nearer the eye than this is no nearer. */
 const ARM = 1;
-/** So much of a palm keeps to an edge where it ends, and edges this near each other are one. */
-const PALM = 0.03;
-const JOINS = 0.04;
+const AT_THE_EYE = 0.25;
+/** The middle of a hand keeps so far from where an edge ends; edges with no more than such a gap between them are one. */
+const END_MARGIN = 0.03;
+const SAME_EDGE_GAP = 0.04;
 /** An edge is felt along for a spot that will do in steps of this, and where that begins is halved down to a millimetre. */
 const STEP = 0.05;
 const HALVINGS = 6;
-/** Further from them than this no hand gets. */
+/** Further from them than this no hand gets; and on foot none goes lower. */
 const FURTHEST = { across: 1.9, below: 2.2, above: 1.9 };
+const TOO_LOW_ON_FOOT = 0.32;
 /** Further round behind an edge than this, a shoulder is on the wrong side of it. */
 const BEHIND = -0.3;
-const TOO_LOW_ON_FOOT = 0.32;
-/** Nearer before the eye than this is not in sight. */
+/** How far rock is made out; and nearer before the eye than this nothing is. */
+const MADE_OUT = 6;
 const IN_SIGHT = 0.05;
 
 /** The line they look along: from where, which way, and as far as the rock it ends on. */
 export type Sight = { from: Point; way: Point; right: Point; up: Point; end: number };
-/** An edge, the ends of what a hand can hold of it, where on it they look, and how far off that is. */
-type Edge = { edge: RigLedge; low: number; high: number; at: number; off: number };
+/** An edge, where along it they look, and how far off that is. */
+export type Looked = { edge: RigLedge; at: number; off: number };
 
 /** The spot for a hand that is nearest to where they look, on the edge they mean by it; nothing if that is out of reach. */
-export function aimedHold(climber: RigPlayer, hand: RigHand, isPreview: boolean, sight = sightOf(climber)): RigHold | null {
-  const edges = edgesInSight(climber, hand, sight);
-  if (!edges.length) return null;
-  const meant = pointOn(climber, edges[0].edge, edges[0].at);
-  const takesAny = isInAir(climber);
+export function aimedHold(climber: HillClimber, hand: RigHand, sight = sightOf(climber)): RigHold | null {
+  const edges = edgesAbout(climber, hand);
+  const looked = edgesLookedAt(climber, sight, edges);
+  if (!looked.length) return null;
+  const meant = climber.makeHold(looked[0].edge, looked[0].at);
   let best: RigHold | null = null;
   let least = Infinity;
-  for (const { edge, low, high, at, off } of edges) {
-    if (off >= Math.min(least, takesAny ? Infinity : MEANT)) break;
-    const way = climber.ownWay(hand, edge);
-    const spot = nearestAlong(at, low, high, takesAny ? FURTHEST.across : GIVE.along, way, takes(climber, hand, edge, isPreview));
-    if (spot === null || offSight(sight, pointOn(climber, edge, spot)) >= least) continue;
-    if (!takesAny && !isBeside(pointOn(climber, edge, spot), meant)) continue;
-    least = offSight(sight, pointOn(climber, edge, spot));
-    best = climber.makeHold(edge, spot);
+  for (const { edge, at, off } of looked) {
+    if (off >= least) break;
+    const hold = nearestOn(climber, hand, edge, at, edges);
+    if (!hold || offSight(sight, hold) >= least || !(isInAir(climber) || isBeside(hold, meant))) continue;
+    least = offSight(sight, hold);
+    best = hold;
   }
   return best;
 }
 
-const isBeside = (spot: Point, meant: Point) => Math.hypot(spot.x - meant.x, spot.z - meant.z) <= GIVE.along && Math.abs(spot.y - meant.y) <= GIVE.up;
-const isInAir = (climber: RigPlayer) => (climber.mode === "loco" && !climber.onGround) || climber.mode === "wallrun";
-const otherHold = ({ hands }: RigPlayer, { side }: RigHand) => hands[side < 0 ? 1 : 0].hold;
+/** Of these edges the one they look at, whether or not a hand can have it. */
+export const edgeMeant = (climber: HillClimber, sight: Sight, edges: RigLedge[]): Looked | null => edgesLookedAt(climber, sight, edges)[0] ?? null;
 
-export function sightOf({ aim, eye, look, world }: RigPlayer): Sight {
+/** Those that could be meant, the likeliest first. In the air that is all of them, even behind. */
+function edgesLookedAt(climber: HillClimber, sight: Sight, edges: RigLedge[]): Looked[] {
+  const isMeant = ({ off }: Looked) => isInAir(climber) || off <= MEANT;
+  return edges
+    .flatMap((edge) => lookedAt(climber, sight, edge) ?? [])
+    .filter(isMeant)
+    .sort((a, b) => a.off - b.off);
+}
+
+const isBeside = (spot: Point, meant: Point) => Math.hypot(spot.x - meant.x, spot.z - meant.z) <= GIVE.along && Math.abs(spot.y - meant.y) <= GIVE.up;
+const isInAir = ({ mode, onGround }: RigPlayer) => (mode === "loco" && !onGround) || mode === "wallrun";
+
+export function sightOf({ aim, eye, look, hills }: HillClimber): Sight {
   const from = aim.on ? aim : eye;
-  const met = world.raycast(from.x, from.y, from.z, look.x * 6, look.y * 6, look.z * 6);
-  return sightAlong(from, look, met <= 1 ? met * 6 : Infinity);
+  return sightAlong(from, look, hills.seenAsFarAs(from, look, MADE_OUT));
 }
 
 /** As if they looked at a spot. */
@@ -79,15 +91,32 @@ function sightAlong(from: Point, way: Point, end: number): Sight {
   return { from, way, right, up: { x: -right.z * way.y, y: level, z: right.x * way.y }, end };
 }
 
-/** How far a spot is from the line of sight, which ends where it meets rock, in metres on that rock: what the line passes close to
- * the eye is nowhere near what is looked at beyond. Further than an arm's length it makes no more of that. */
+/** How far a spot is from the line of sight, which ends where it meets rock, in metres on that rock. What the line passes close
+ * before the eye is nowhere near what is looked at beyond it, so a spot is made out to be further off the nearer it is, up to an arm's length. */
 export function offSight({ from, way, right, up, end }: Sight, spot: Point): number {
   const to = minus(spot, from);
-  const ahead = Math.min(end, Math.max(0, dot(to, way)));
+  const ahead = clamp(dot(to, way), 0, end);
   const rise = dot(to, up);
-  const passedBy = Math.max(1, Math.min(end, ARM) / Math.max(ahead, 0.25));
-  return Math.hypot(dot(to, right), rise * (rise > 0 ? ABOVE : 1), dot(to, way) - ahead) * passedBy;
+  const forNearness = Math.max(1, Math.min(end, ARM) / Math.max(ahead, AT_THE_EYE));
+  return Math.hypot(dot(to, right), rise * (rise > 0 ? ABOVE : 1), dot(to, way) - ahead) * forNearness;
 }
+
+/** Where along an edge they look: where it passes straight over or under the line of sight, or nearly. Nothing if that is behind them, unless in the air: then abreast of them. */
+function lookedAt(climber: HillClimber, sight: Sight, edge: RigLedge): Looked | null {
+  const { from, way, right, up } = sight;
+  const first = climber.makeHold(edge, edge.lo);
+  const start = minus(first, from);
+  const along = minus(climber.makeHold(edge, edge.lo + 1), first);
+  const [across, rise] = [dot(along, right), dot(along, up)];
+  const far = -(dot(start, right) * across + ABOVE ** 2 * dot(start, up) * rise) / (across * across + (ABOVE * rise) ** 2 + 1e-9);
+  const isAhead = dot(start, way) + far * dot(along, way) >= IN_SIGHT;
+  if (!isAhead && !isInAir(climber)) return null;
+  const at = clamp(isAhead ? edge.lo + far : alongOf(edge, from), edge.lo, edge.hi);
+  return { edge, at, off: offSight(sight, climber.makeHold(edge, at)) };
+}
+
+const alongOf = ({ alongZ }: RigLedge, { x, z }: Point) => (alongZ ? z : x);
+const acrossOf = ({ alongZ }: RigLedge, { x, z }: Point) => (alongZ ? x : z);
 
 /** The lowest an edge may be for a hand to go to it. */
 export const lowestHold = (climber: RigPlayer): number => climber.eye.y - (isOnFoot(climber) ? TOO_LOW_ON_FOOT : FURTHEST.below);
@@ -99,62 +128,54 @@ export function reachOf(climber: RigPlayer): number {
   return T.freeReach + (isInAir(climber) ? Math.min(0.12, Math.hypot(x, y, z) * 0.012) : 0);
 }
 
-/** The edges a hand may come to, the nearest to where they look first. In the air, those behind them too. */
-function edgesInSight(climber: RigPlayer, hand: RigHand, sight: Sight): Edge[] {
-  const shoulder = shoulderOf(climber, hand);
-  const { x, z } = otherHold(climber, hand) ?? shoulder;
-  const near = climber.world
-    .ledgesNear(x, z, FURTHEST.across, [], lowestHold(climber), climber.eye.y + FURTHEST.above)
-    .filter(({ alongZ, e, nx, nz }) => (alongZ ? (shoulder.x - e) * nx : (shoulder.z - e) * nz) > BEHIND);
-  const edges = near.flatMap((edge): Edge[] => {
-    const middle = edge.alongZ ? shoulder.z : shoulder.x;
-    const looked = lookedAt(climber, edge, sight) ?? (isInAir(climber) ? middle : null);
-    if (looked === null) return [];
-    const [low, high] = [edge.lo + palmAt(climber, edge, near, edge.lo, -1), edge.hi - palmAt(climber, edge, near, edge.hi, 1)];
-    const at = clamp(clamp(looked, middle - FURTHEST.across, middle + FURTHEST.across), low, high);
-    return [{ edge, low, high, at, off: offSight(sight, pointOn(climber, edge, at)) }];
-  });
-  return edges.sort((a, b) => a.off - b.off);
-}
-
 const shoulderOf = (climber: RigPlayer, hand: RigHand) => climber.shoulder(hand, { x: 0, y: 0, z: 0 });
 
-/** How far a hand keeps from an end of an edge: not at all where another edge goes on from there. */
-function palmAt(climber: RigPlayer, edge: RigLedge, edges: RigLedge[], end: number, way: number): number {
-  const past = pointOn(climber, edge, end + way * JOINS);
-  const along = edge.alongZ ? past.z : past.x;
-  const goesOn = edges.some(
-    (next) =>
-      next !== edge && next.nx === edge.nx && next.nz === edge.nz && Math.abs(next.y - past.y) < JOINS &&
-      distance(past, pointOn(climber, next, clamp(along, next.lo, next.hi))) < JOINS,
-  );
-  return goesOn ? 0 : Math.min(PALM, (edge.hi - edge.lo) / 2);
+/** The edges a hand may come to, from the side they face. */
+function edgesAbout(climber: HillClimber, hand: RigHand): RigLedge[] {
+  const shoulder = shoulderOf(climber, hand);
+  const { x, z } = otherHand(climber, hand).hold ?? shoulder;
+  return climber.hills
+    .ledgesNear(x, z, FURTHEST.across, [], lowestHold(climber), climber.eye.y + FURTHEST.above)
+    .filter((edge) => (acrossOf(edge, shoulder) - edge.e) * (edge.nx + edge.nz) > BEHIND);
 }
 
-/** Where along an edge they look: where it passes straight over or under the line of sight, or nearly; nothing if that is behind them. */
-export function lookedAt(climber: RigPlayer, edge: RigLedge, { from, way, right, up }: Sight): number | null {
-  const start = minus(pointOn(climber, edge, edge.lo), from);
-  const along = minus(pointOn(climber, edge, edge.lo + 1), pointOn(climber, edge, edge.lo));
-  const [across, rise] = [dot(along, right), dot(along, up)];
-  const at = -(dot(start, right) * across + ABOVE ** 2 * dot(start, up) * rise) / (across * across + (ABOVE * rise) ** 2 + 1e-9);
-  return dot(start, way) + at * dot(along, way) < IN_SIGHT ? null : edge.lo + at;
+/** The hold on an edge nearest to where along it they look. */
+function nearestOn(climber: HillClimber, hand: RigHand, edge: RigLedge, at: number, edges: RigLedge[]): RigHold | null {
+  const middle = alongOf(edge, climber.eye);
+  const [low, high] = [edge.lo + marginAt(climber, edge, edges, edge.lo, -1), edge.hi - marginAt(climber, edge, edges, edge.hi, 1)];
+  const from = clamp(clamp(at, middle - FURTHEST.across, middle + FURTHEST.across), low, high);
+  const most = isInAir(climber) ? FURTHEST.across : GIVE.along;
+  const spot = nearestAlong(from, low, high, most, climber.ownWay(hand, edge), takes(climber, hand, edge));
+  return spot === null ? null : climber.makeHold(edge, spot);
+}
+
+/** How far a hand keeps from an end of an edge: not at all where another edge goes on from there. */
+function marginAt(climber: HillClimber, edge: RigLedge, edges: RigLedge[], end: number, way: number): number {
+  const past = climber.makeHold(edge, end + way * SAME_EDGE_GAP);
+  const goesOn = (next: RigLedge) =>
+    next !== edge &&
+    next.nx === edge.nx &&
+    next.nz === edge.nz &&
+    Math.abs(next.y - past.y) < SAME_EDGE_GAP &&
+    distance(past, climber.makeHold(next, clamp(alongOf(edge, past), next.lo, next.hi))) < SAME_EDGE_GAP;
+  return edges.some(goesOn) ? 0 : Math.min(END_MARGIN, (edge.hi - edge.lo) / 2);
 }
 
 /** Whether a hand can take a spot on an edge: what is quickest to tell comes first. */
-function takes(climber: RigPlayer, hand: RigHand, edge: RigLedge, isPreview: boolean): (at: number) => boolean {
-  const other = climber.hands[hand.side < 0 ? 1 : 0];
-  const { hn, fh } = climber;
-  const hangs = climber.mode === "hang";
-  const { nx, nz } = facing(edge);
-  const square = hangs ? hn.x * nx + hn.z * nz : -(fh.x * nx + fh.z * nz);
-  const reach = reachOf(climber);
+function takes(climber: HillClimber, hand: RigHand, edge: RigLedge): (at: number) => boolean {
+  const other = otherHand(climber, hand);
   const shoulder = shoulderOf(climber, hand);
-  const isClear = ({ x, y, z }: Point, held: RigHold) =>
-    distance({ x, y, z }, held) >= PALMS && climber.pastOther(hand, x, z, held, edge.nx, edge.nz) <= CROSSES && climber.feasibleWith(hand, x, y, z, edge.nx, edge.nz, other);
+  const reach = reachOf(climber);
+  const { nx, nz } = facing(edge);
+  const facesIt = -(climber.fh.x * nx + climber.fh.z * nz);
   return (at) => {
-    const spot = pointOn(climber, edge, at);
-    if (other.hold ? !isClear(spot, other.hold) : distance(spot, shoulder) > reach) return false;
-    return climber.gripSpotOK(hand, edge, spot.x, spot.z, shoulder, square, isPreview) && (!hangs || canLeanTo(climber, hand, spot));
+    const hold = climber.makeHold(edge, at);
+    if (!other.hold && distance(hold, shoulder) > reach) return false;
+    if (other.hold && distance(hold, other.hold) < HANDS_APART) return false;
+    if (other.hold && climber.pastOther(hand, hold.x, hold.z, other.hold, edge.nx, edge.nz) > CROSSES) return false;
+    if (!climber.gripSpotOK(hand, edge, hold.x, hold.z, shoulder, facesIt)) return false;
+    if (!other.hold) return true;
+    return climber.mode === "hang" ? canLeanTo(climber, hand, hold) : climber.feasibleWith(hand, hold.x, hold.y, hold.z, edge.nx, edge.nz, other);
   };
 }
 
@@ -183,8 +204,5 @@ function firstThatWillDo(holds: (off: number) => boolean, most: number): number 
   return null;
 }
 
-export const pointOn = (climber: RigPlayer, edge: RigLedge, at: number): Point => ({ x: climber.edgeX(edge, at), y: edge.y, z: climber.edgeZ(edge, at) });
-const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
 const minus = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y + a.z * b.z;
-export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);

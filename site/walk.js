@@ -57,7 +57,7 @@ const HOLD = new Color(3, 1.9, .5), TIPS_ONLY = new Color(3, .55, .25); // an ed
 const gripMarks = [0, 1].map(() => { const m = new THREE.Mesh(markShape, new THREE.MeshBasicMaterial({ color: HOLD.clone(), transparent: true, opacity: .8, side: 2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })); m.renderOrder = 9; m.visible = false; put(m, 0, 0, 0); m.userData.on = ''; return m; });
 /** The edge a hold is on, felt for on what is drawn, as far as a few fingers' breadth to either side: from where to where, and which way the rock faces. */
 function edgeOf(q) {
-  const { slant = 0, sides } = q.L.box, c = cos(slant), s = sin(slant), nx = q.nx * c - q.nz * s, nz = q.nx * s + q.nz * c, half = min(.055, (q.L.hi - q.L.lo) / 2), OUT = .16, OVER = .1, rock = sides && Rocks.about(q.x, q.y, q.z, .26);
+  const { sides } = q.L.box, { nx, nz } = Climb.facing(q.L), half = min(.055, (q.L.hi - q.L.lo) / 2), OUT = .16, OVER = .1, rock = sides && Rocks.about(q.x, q.y, q.z, .26);
   const at = [-half, 0, half].map(a => [q.x + nz * a, q.y, q.z - nx * a]); if (!sides) return { ends: [at[0], at[2]], nx, nz }; // what people build is drawn just as it is held
   const felt = at.map(([x, y, z]) => {
     const k = Rocks.along({ x: x + nx * OUT, y: y - .025, z: z + nz * OUT, dx: -nx, dy: 0, dz: -nz, t: .36 }, rock); if (k >= .36) return null; const f = OUT - k;
