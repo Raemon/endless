@@ -12,11 +12,22 @@ type Hash = { grid: Cells; _insert(b: RigBox): void; _unindex(b: RigBox): void }
 const HOW = { HANDS_AND_FEET: 2, SMOOTH: 3, ROCK: 4, CRIMP: 5, FACE: 6, PIERCED: 7 };
 /** How far a stone's face is turned from the side its edge is held from, in radians: crags.rs counts it in twentieths, 32 for none. */
 const slantOf = (how: number) => (how < 128 ? 0 : (Math.floor(how / 128) - 32) / 20);
-export const slantOn = ({ L }: RigHold): number => (L as RigLedge & { box: Kept }).box.slant;
+const slantOn = (edge: RigLedge): number => (edge.box as Kept).slant;
+/** Which way the stone of an edge really faces. */
+export function facing(edge: RigLedge): { nx: number; nz: number } {
+  const [cos, sin] = [Math.cos(slantOn(edge)), Math.sin(slantOn(edge))];
+  return { nx: edge.nx * cos - edge.nz * sin, nz: edge.nx * sin + edge.nz * cos };
+}
+/** How far out from the middle of an edge's box its stone is at a spot along it, where the stone lies askew. */
+export function leanOf(edge: RigLedge, at: number): number {
+  const { box, alongZ } = edge;
+  const middle = (alongZ ? box.z0 + box.z1 : box.x0 + box.x1) / 2;
+  return (at - middle) * Math.tan(slantOn(edge)) * (alongZ ? -1 : 1);
+}
 /** Whether there is room for no more than fingertips on what a hand holds. */
-export const isCrimp = ({ L }: RigHold): boolean => !!(L as RigLedge & { box: Kept }).box.crimp;
+export const isCrimp = ({ L }: RigHold): boolean => !!(L.box as Kept).crimp;
 /** Whether the box a hand holds has been taken out of the world. */
-export const isGone = ({ L }: RigHold): boolean => !!(L as RigLedge & { box: Kept }).box.isGone;
+export const isGone = ({ L }: RigHold): boolean => !!(L.box as Kept).isGone;
 /** Where boxes came or went, and which state of the world that made. */
 type Change = { state: number; x0: number; z0: number; x1: number; z1: number };
 

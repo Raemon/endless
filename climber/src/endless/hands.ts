@@ -1,6 +1,6 @@
 import type { Quaternion, Vector3 } from "three";
 import { PA, type RigArm, type RigHold, type RigLip } from "../climber/pa";
-import { slantOn } from "./ground";
+import { facing } from "./ground";
 
 /** The rig's hands, on stones that lie askew. The climber holds every edge as if it faced along x or z; the hand is drawn
  * square to the stone itself. */
@@ -16,11 +16,9 @@ export class AskewHands extends PA.Hands {
 
 /** Does something with an edge while it faces the way its stone does. */
 function square<T>(hold: RigLip, then: () => T): T {
-  const slant = "L" in hold && hold.L ? slantOn(hold as RigHold) : 0;
-  if (!slant) return then();
+  if (!("L" in hold && hold.L)) return then();
   const { nx, nz } = hold;
-  const [cos, sin] = [Math.cos(slant), Math.sin(slant)];
-  Object.assign(hold, { nx: nx * cos - nz * sin, nz: nx * sin + nz * cos });
+  Object.assign(hold, facing((hold as RigHold).L));
   const done = then();
   Object.assign(hold, { nx, nz });
   return done;
