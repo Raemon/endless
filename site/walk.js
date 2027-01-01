@@ -9,7 +9,7 @@ Object.defineProperties(me, { yaw: { get: () => body.view.yaw, set: v => { body.
 const place = (x, y, z) => { me.x = was.x = x; me.y = y; me.z = was.z = z; me.vx = me.vy = me.vz = 0; body.put(x, y, z); };
 const rest = { x: 0, z: 0 }, restAt = (x, z) => { rest.x = x; rest.z = z; };
 /** Keeps them from going further into a trunk or a boulder; and if they came into it from above, as off the slope it lies on, they slide out of it this fast. */
-const OFF_TRUNK = 1.5, offTrunk = (nx, nz, by, foot, top) => { const p = limb.pos, into = (me.x - p.x) * nx + (me.z - p.z) * nz; by = min(by, max(0, into) + OFF_TRUNK * dt); if (p.y < top - .3 && p.y + 1.6 > foot) body.push(nx * by, nz * by); };
+const EASED_OUT = 1.5, offTrunk = (nx, nz, by, foot, top) => { const p = limb.pos, into = (me.x - p.x) * nx + (me.z - p.z) * nz; by = min(by, max(0, into) + EASED_OUT * dt); if (p.y < top - .3 && p.y + 1.6 > foot) body.push(nx * by, nz * by); };
 /** Whether the rock has come that is under a body in a cave, and all round it: where it has not, the hill is still solid. */
 const ALL_ROUND = [[0, 0], [.8, 0], [-.8, 0], [0, .8], [0, -.8]], standsFirm = () => ALL_ROUND.every(([a, b]) => Rocks.isFirm(me.x + a, me.y + .1, me.z + b));
 /** For how long they have been held still because the floor under them has not come; and when to give up on it, and set them down where they last rested. */

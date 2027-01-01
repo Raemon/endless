@@ -2,10 +2,9 @@
 from browser import *
 t=T(7,320,200); t.go(); t.step(5,.02)
 t.ev("""window.Foot={
- push:(o={})=>({forward:0,right:0,run:false,jump:false,crouch:false,pressed:{jump:false,crouch:false,letGo:false,hands:[false,false]},...o}),
  /** Walks so many frames. Gives how far they got, and by how much any frame took them further over the ground than their speed does. */
- go(w,frames,yaw,o){const l=w.climber,from={...l.pos};let most=0,rise=0;w.view.yaw=yaw;for(let i=0;i<frames;i++){const b={...l.pos},v=Math.hypot(l.vel.x,l.vel.z);w.advance(Foot.push(o),1/60,1.6);const far=Math.hypot(l.pos.x-b.x,l.pos.z-b.z);most=Math.max(most,far-Math.max(v,Math.hypot(l.vel.x,l.vel.z))/60);rise=Math.max(rise,l.pos.y-b.y)}
-  const r=v=>+v.toFixed(3);return {x:r(l.pos.x-from.x),z:r(l.pos.z-from.z),y:r(l.pos.y-from.y),excess:r(most),rise:r(rise),buried:l.isBuried()}},
+ go(w,frames,yaw,o){const l=w.climber,from={...l.pos};let most=0;w.view.yaw=yaw;for(let i=0;i<frames;i++){const b={...l.pos},v=Math.hypot(l.vel.x,l.vel.z);w.advance(H.ask(o),1/60,1.6);const far=Math.hypot(l.pos.x-b.x,l.pos.z-b.z);most=Math.max(most,far-Math.max(v,Math.hypot(l.vel.x,l.vel.z))/60)}
+  const r=v=>+v.toFixed(3);return {x:r(l.pos.x-from.x),z:r(l.pos.z-from.z),excess:r(most),buried:l.isBuried()}},
  /** A hill that rises so much along x, with a hole in it from x = 0 to 2 that has ground about it told in boxes, as crags.rs tells it. */
  pit(slope){const h=x=>x*slope,w=new Climb.Walk(h,()=>-999),b=[];for(let i=-4;i<8;i++)for(let j=-6;j<6;j++){const x=i*.5-.125,z=j*.5-.125;b.push(x,-60,z,x+.5,60,z+.5,7);if(i<0||i>3||j<-2||j>1)b.push(x,-20,z,x+.5,h(x+.375),z+.5,4)}w.ground.addBoxes(new Float64Array(b));return w}}""")
 bad=[]

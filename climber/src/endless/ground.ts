@@ -1,4 +1,5 @@
 import { Faces, type RunFace } from "./faces";
+import { SLACK } from "../climber/blockClimber";
 import { PA, type Point, type RigBox, type RigHold, type RigLedge } from "../climber/pa";
 
 /** How high the open ground is under (x, z), for a body whose feet are at y. */
@@ -105,6 +106,17 @@ export class Ground extends PA.World {
     }
     this.changed(boxes);
     return boxes;
+  }
+
+  /** What a body only grazes does not stop it, and what it is a hair inside still does: put down against a wall, it can
+   * walk along it and not into it. */
+  override clip(...[x0, y0, z0, x1, y1, z1, axis, by, hit]: Parameters<InstanceType<typeof PA.World>["clip"]>): number {
+    const slimmer = (far: number) => super.clip(x0 + SLACK, y0, z0 + SLACK, x1 - SLACK, y1, z1 - SLACK, axis, far, hit);
+    if (axis === 1 || by === 0) return slimmer(by);
+    const slack = Math.sign(by) * SLACK;
+    const far = slimmer(by + slack);
+    if (far === by + slack) return by;
+    return by > 0 ? Math.max(0, far - slack) : Math.min(0, far - slack);
   }
 
   /** Does something as if the rock about a spot stood out no further than a face they run along; or, with no face, as if there were none. */

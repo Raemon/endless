@@ -83,8 +83,12 @@ const AFLOAT = 1.35;
 const EASE = 2.5;
 const EASE_PER_METRE = 15;
 
-/** Of two rises, one behind and one ahead, what both have in common. A hill goes on as it came; the brink of a pit, or a beast's back, is on one side only. */
-const gentler = (behind: number, ahead: number) => (behind * ahead <= 0 ? 0 : Math.abs(behind) < Math.abs(ahead) ? behind : ahead);
+/** Of two rises, one behind and one ahead, what both have in common. A hill goes on as it came; the brink of a pit, or a
+ * beast's back, is on one side only. */
+function gentler(behind: number, ahead: number): number {
+  if (behind * ahead <= 0) return 0;
+  return Math.abs(behind) < Math.abs(ahead) ? behind : ahead;
+}
 
 type Move = { hx: boolean; hz: boolean; hy: number };
 type Inner = {
@@ -386,14 +390,15 @@ export class HillClimber extends BlockClimber {
     const { pos } = this;
     let ground = this.hills.floor(pos.x, pos.z, pos.y);
     if (pos.y >= ground) return;
-    const was = this.hills.floor(x, z, pos.y);
-    const before = Math.max(pos.y, was); // not from as far under it as a fall has taken them
-    const isStep = allowStep && was < pos.y && ground - pos.y <= T.stepH; // off rock, or whatever else stands on the hill
-    if (!isStep && ground - before > SHEER * Math.hypot(pos.x - x, pos.z - z) + 0.01) {
+    const groundBefore = this.hills.floor(x, z, pos.y);
+    const from = Math.max(pos.y, groundBefore); // not from as far under it as a fall has taken them
+    const isOffRock = pos.y > groundBefore; // or whatever else stands on the hill
+    const isStep = allowStep && isOffRock && ground - pos.y <= T.stepH;
+    if (!isStep && ground - from > SHEER * Math.hypot(pos.x - x, pos.z - z) + 0.01) {
       // as at a wall: the hill is not to be got up by leaping into it
       Object.assign(pos, { x, z });
       res.hx = res.hz = true;
-      ground = was;
+      ground = groundBefore;
       if (pos.y >= ground) return;
     }
     this.lifted += ground - pos.y;
