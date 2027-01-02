@@ -28,7 +28,7 @@ function stride() {
   me.x = was.x = p.x; me.y = p.y; me.z = was.z = p.z; me.vx = limb.vel.x; me.vy = limb.vel.y; me.vz = limb.vel.z; me.water = limb.mode === 'swim'; me.lake = waterH(me.x, me.z); me.wade = !has(FLOATS) && me.lake > me.y + .05;
   if (me.wade && me.lake > me.y + .3 && W.here) { const q = min(1, (me.lake - me.y) * 1.1) * 2.6; body.push(W.here.fx * q * dt, W.here.fz * q * dt); me.x = was.x = p.x; me.z = was.z = p.z; }
   let ride = null; if (limb.onGround) for (const b of beasts) if (abs(b.surf - me.y) < .15 && hypot(b.x - me.x, b.z - me.z) < b.r) ride = b; me.ride = ride;
-  for (const e of body.events.splice(0)) heard(e); const scree = hypot(limb.scree.x, limb.scree.z); if (scree > .6 && random() < dt * 14) Snd.puff(300 + random() * 500, .08 * min(1, scree / 3), .16, 1.5);
+  for (const e of body.events.splice(0)) HEARD[e.type]?.(e); exert(); const scree = hypot(limb.scree.x, limb.scree.z); if (scree > .6 && random() < dt * 14) Snd.puff(300 + random() * 500, .08 * min(1, scree / 3), .16, 1.5);
   if (roofing()) { indoors = limb.mode !== 'dead' && [[0, 0], [.5, .4], [-.4, .5]].every(([a, b]) => ground.query(me.x + a - .05, me.y + 1.9, me.z + b - .05, me.x + a + .05, me.y + 14, me.z + b + .05, []).length > 0); }
   jets();
 }
@@ -40,11 +40,6 @@ function jets() {
 const isUnderground = () => me.y < groundH(me.x, me.z) - 1.5;
 const onRock = () => me.y > groundH(me.x, me.z) + .05;
 function footfall(run) { const h = W.here; Snd.step(me.wade || me.water, run ? 1 : 0, onRock() || isUnderground() || h && h.slope > .7 ? 'rock' : W.frost > .5 || (h && h.temp < .12) ? 'snow' : pal[4].r > .4 && moodNow.m < .2 ? 'sand' : 'grass'); }
-function heard(e) {
-  const t = e.type; if (t === 'step') footfall(e.speed > 4); else if (t === 'grab') { Snd.puff(e.cls === 2 ? 420 : 900, .17, .07, 2.5); } else if (t === 'release' && !e.quiet) Snd.puff(1500, .05, .05, 4); else if (t === 'land' && e.v > 5) { Snd.puff(140, min(.4, e.v * .02), .25); quake = max(quake, e.hard ? .5 : 0); }
-  else if (t === 'mantle') Snd.puff(500, .13, .22, 1.5); else if (t === 'slip') Snd.puff(1100, .16, .3, 1); else if (t === 'exhaust') Snd.puff(260, .2, .3, 1); else if (t === 'lastHand') Snd.puff(1700, .09, .04, 4); else if (t === 'splash') Snd.puff(500, .4, .7, .5); else if (t === 'stroke') Snd.puff(700, .12, .3, 1); else if (t === 'kick' || t === 'wallJump' || t === 'wallrunStart') Snd.puff(300, .16, .1, 2);
-}
-
 /* ---- The end of a long fall ---- */
 async function fallen() {
   dying = 1; Snd.puff(90, .6, .5, .7); quake = 1; await until(.5); fade(true, '#0a0807', 1.6); await until(1.9);

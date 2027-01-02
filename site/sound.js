@@ -1,9 +1,9 @@
-// All sound is made here, live. Each region gets its own scale and root.
+// All sound is made here, live, but for hands and feet on rock and a climber's voice, which are cut from `climbing.mp3`. Each region gets its own scale and root.
 // No steady noise with any treble in it, for that sounds like a broken speaker. Rumble may go on; anything brighter is many small drops, bubbles or leaves.
 const Snd = (() => {
   const { sin, exp, pow, floor, min, max, sqrt, PI } = Math;
   const SCALES = [[0, 2, 4, 7, 9], [0, 3, 5, 7, 10], [0, 2, 5, 7, 9], [0, 2, 3, 7, 8], [0, 4, 6, 7, 11], [0, 2, 4, 6, 9]];
-  let ac, out, wet, room, hiss, root = 196, scale = SCALES[0], song = 0, held = false, stopping;
+  let ac, out, wet, room, shore, hiss, root = 196, scale = SCALES[0], song = 0, held = false, stopping;
 
   /** Chance of its own, so that sound does not use up the numbers of `Math.random`, which the tests seed. */
   let luck = Date.now() | 0;
@@ -49,7 +49,7 @@ const Snd = (() => {
     const t = ac.currentTime, s = ac.createBufferSource(), f = filterOf('lowpass', 200), g = swelling(t, v, len * .4, len * .4, len * .16), p = sideways(between(-.6, .6));
     s.buffer = loops.rumble; s.loop = true;
     f.frequency.setValueAtTime(220, t); f.frequency.exponentialRampToValueAtTime(750, t + len * .4); f.frequency.exponentialRampToValueAtTime(260, t + len);
-    s.connect(f).connect(g).connect(p).connect(out); s.start(t, chance() * 8); s.stop(t + len * 1.5);
+    s.connect(f).connect(g).connect(p).connect(shore); s.start(t, chance() * 8); s.stop(t + len * 1.5);
   }
   /** One sung sound, gliding between pitches. `far` is from 0, at hand, to 1, across a valley: all echo. */
   function sing(pitches, len, v, pan, far, when = 0, type = 'sine') {
@@ -60,7 +60,7 @@ const Snd = (() => {
   const drip = () => { const f = between(700, 1500); sing([f, f * 1.5], .07, between(.01, .035), between(-.9, .9), .5); if (chance() < .3) sing([f * 1.2, f * 1.7], .05, .01, between(-.9, .9), .6, between(.12, .3)); };
   const owl = () => { const f = between(330, 420), pan = between(-.9, .9); [0, .55, .8].forEach((t, i) => sing([f * .96, f, f * .93], i === 2 ? .6 : .22, .022, pan, .8, t)); };
   /** One cricket says a few words, and is quiet again. */
-  function cricket() { const f = between(2300, 2900), pan = between(-1, 1), v = between(.0015, .004), n = floor(between(2, 6)); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) sing([f, f * 1.01], .03, v, pan, .6, i * .5 + k * .045); }
+  function cricket() { const f = between(2300, 2900), pan = between(-1, 1), v = between(.006, .014), n = floor(between(2, 6)); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) sing([f, f * 1.01], .03, v, pan, .6, i * .5 + k * .045); }
   const frog = () => { const f = between(150, 230), pan = between(-.9, .9); for (let i = 0, n = floor(between(1, 4)); i < n; i++) sing([f, f * 1.25, f * 1.1], .16, .014, pan, .6, i * .34, 'triangle'); };
   /** A slow chord that comes up out of nothing and goes again, and sometimes a few notes over it. */
   function swell(v) {
@@ -70,11 +70,36 @@ const Snd = (() => {
     if (chance() < .5) for (let i = 0, n = floor(between(2, 5)), at = up; i < n; i++, at += between(.7, 2)) S.note(scale.length + floor(chance() * 6), .025, between(-.6, .6), 0, at);
   }
 
+  /** Where each take is in `climbing.mp3`: from when, and for how long, in seconds. */
+  const TAKES = {
+    grunt: [[.15, .24], [.54, .24], [.93, .24], [1.32, .24], [1.71, .24], [2.1, .24], [2.49, .24], [2.88, .24], [3.27, .24]],
+    heave: [[3.66, .43], [4.24, .4], [4.79, .32], [5.26, .33]],
+    hup: [[5.74, .28], [6.17, .31], [6.63, .24], [7.02, .22], [7.39, .22], [7.76, .3]],
+    breath: [[8.21, .27], [8.63, .3], [9.08, .26], [9.49, .19], [9.83, .2]],
+    gasp: [[10.18, .26], [10.59, .28], [11.02, .3], [11.47, .26]],
+    pant: [[11.88, .5], [12.53, .85], [13.53, 1.05]],
+    grip: [[14.73, .2], [15.08, .2], [15.43, .2], [15.78, .2], [16.13, .2], [16.48, .2], [16.83, .2]],
+    scrape: [[17.18, .3], [17.63, .38], [18.16, .28], [18.59, .42], [19.16, .25], [19.56, .33], [20.04, .45]],
+    foot: [[20.64, .2], [20.99, .25], [21.39, .2], [21.74, .24], [22.13, .2], [22.48, .25], [22.88, .25]],
+    grit: [[23.28, .5], [23.93, .55], [24.63, .55], [25.33, .45], [25.93, .5]],
+  }, FIRST_HEARD = .172;
+  let recorded, late = 0; const unplayed = {}, last = {};
+  /** Some browsers leave in the silence that an mp3 begins with, so everything in it is that much later. */
+  async function loadTakes() {
+    try { recorded = await ac.decodeAudioData(await (await fetch('climbing.mp3')).arrayBuffer()); } catch { return; } // and do without
+    late = max(0, recorded.getChannelData(0).findIndex(v => v > .02 || v < -.02) / recorded.sampleRate - FIRST_HEARD);
+  }
+  /** One of them by chance, but never the same twice running, and the others before it comes again. */
+  const drawn = what => { if (!unplayed[what]?.length) unplayed[what] = TAKES[what].filter(t => t !== last[what]); return last[what] = unplayed[what].splice(floor(chance() * unplayed[what].length), 1)[0]; };
+
+  /** How high a knock about a pitch may reach. However low it is, some of it must be what small speakers can play. */
+  const DULL = f => max(600, f * 2.2);
+
   const pause = () => new Promise(r => setTimeout(r));
   async function makeLoops() {
     const low = rumble(9), made = { rumble: low, wind: loop(low, 300), patter: loop(low, 700), rush: loop(low, 420) };
     await pause(); made.leaves = loop(strewn(7, 260, brush), 3200);
-    await pause(); made.rain = loop(strewn(6, 260, () => chance() < .3 ? bubble(900, 3200, .008)() : brush()), 2600);
+    await pause(); made.rain = loop(strewn(7, 130, () => chance() < .3 ? bubble(900, 3200, .008)() : brush()), 2600);
     await pause(); made.stream = loop(strewn(8, 75, bubble(260, 1300, .035)), 1800);
     loops = made;
   }
@@ -85,19 +110,20 @@ const Snd = (() => {
     const gust = ease(.2, .95, wind) * ease(.62 - wind * .5, 1, gusts) * open, running = stream * (1 - .8 * cave) * (1 - .6 * roof);
     loops.wind(gust * .17, 170 + 330 * gust);
     loops.leaves(gust * woods * .12, 1700 + 1500 * gust);
-    loops.rain(rain * .15 * (1 - cave) * (1 - .6 * roof), 2600 - 1900 * max(roof, cave));
+    loops.rain(rain * .2 * (1 - cave) * (1 - .6 * roof), 2600 - 1900 * max(roof, cave));
     loops.patter(rain * .025 * (1 - cave), 700 - 350 * roof);
     loops.stream(running * .16, 1800 - 1000 * roof);
     loops.rush(running * running * .07);
+    shore.gain.setTargetAtTime(open, t, .5);
     room.gain.setTargetAtTime(.05 + .2 * roof + .6 * cave, t, .5);
   }
-  function breakOrDrip({ sea, lake, wind, cave }, open) {
-    if (sea > .05 && isTime('sea', 6, 11)) breaker(.2 * sea * open * (.6 + .6 * wind), between(5, 7));
-    if (lake > .1 && isTime('lake', 4, 10)) breaker(.05 * lake * open * (.5 + wind), between(1.4, 2.4));
+  function breakOrDrip({ sea, lake, wind, cave }) {
+    if (sea > .05 && isTime('sea', 6, 11)) breaker(.2 * sea * (.6 + .6 * wind), between(5, 7));
+    if (lake > .1 && isTime('lake', 4, 10)) breaker(.05 * lake * (.5 + wind), between(1.4, 2.4));
     if (cave > .5 && isTime('drip', 2, 9)) drip();
   }
-  function callOut({ wind, woods, day, night, warm, damp }, alive) {
-    if (isTime('bird', 3, 11) && chance() < alive * day * (.2 + woods) * (1 - .5 * wind)) S.birdsong(between(-1, 1), song % 9973 + floor(chance() * 3), between(.35, .9));
+  function callOut({ wind, woods, day, dawn, night, warm, damp }, alive) {
+    if (isTime('bird', 3, 11) && chance() < alive * day * (.2 + woods) * (1 + dawn) * (1 - .5 * wind)) S.birdsong(between(-1, 1), song % 9973 + floor(chance() * 3), between(.35, .9));
     if (isTime('cricket', 2.5, 8) && chance() < alive * night * warm) cricket();
     if (isTime('frog', 3, 12) && chance() < alive * night * warm * damp) frog();
     if (isTime('owl', 25, 70) && chance() < alive * night * min(1, woods * 2)) owl();
@@ -109,13 +135,13 @@ const Snd = (() => {
       if (ac) return;
       const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
       ac = new A(); out = gainOf(0);
-      const cp = ac.createDynamicsCompressor(); cp.threshold.value = -16; cp.ratio.value = 4; cp.attack.value = .004; cp.release.value = .3; // only for when much happens at once
+      const cp = ac.createDynamicsCompressor(); cp.threshold.value = -16; cp.ratio.value = 4; cp.attack.value = .004; cp.release.value = .3; // it also lifts everything a little, all the time: every loudness here counts on that
       out.connect(cp).connect(ac.destination);
       hiss = buffer(1, 2, d => { for (let i = 0; i < d.length; i++) d[i] = noise(); });
       // an echo loses its brightness first
       wet = ac.createConvolver(); wet.buffer = buffer(2, 3.2, d => { let v = 0; for (let i = 0; i < d.length; i++) { const k = i / d.length, dull = .55 + .42 * sqrt(k); v = v * dull + noise() * sqrt(1 - dull * dull); d[i] = v * pow(1 - k, 2.8) * min(1, i / 400); } });
-      wet.connect(gainOf(.5)).connect(out); room = gainOf(.05); room.connect(wet);
-      S.volume(Q.volume); S.ready = makeLoops();
+      wet.connect(gainOf(.5)).connect(out); shore = gainOf(1); shore.connect(out); room = gainOf(.05); room.connect(wet);
+      S.volume(Q.volume); S.ready = Promise.all([makeLoops(), loadTakes()]);
     },
     volume(v) { out?.gain.setTargetAtTime(held ? 0 : .8 * v, ac.currentTime, .06); },
     /** Fades out and stops the clock that sounds are played by, or starts it again. */
@@ -128,7 +154,7 @@ const Snd = (() => {
     ambience(spot) {
       if (!loops || held) return;
       const open = (1 - spot.cave) * (1 - .75 * spot.roof);
-      goOn(spot, open); breakOrDrip(spot, open); callOut(spot, open * (1 - spot.dread) * (1 - spot.rain) * (1 - spot.snow));
+      goOn(spot, open); breakOrDrip(spot); callOut(spot, open * (1 - spot.dread) * (1 - spot.rain) * (1 - spot.snow));
       if (isTime('music', 40, 95) && spot.dread < .35) swell(.035 * (1 - .4 * spot.night) * (1 - spot.dread));
     },
 
@@ -144,10 +170,19 @@ const Snd = (() => {
     /** A breath of noise about a pitch, which may slide to another: most of what is knocked, scraped or trodden on. Never twice quite the same. */
     puff(freq, v, len, q = 1, end, pan = 0, when = 0) {
       if (!ac || held || v <= 0) return;
-      const t = ac.currentTime + when, s = ac.createBufferSource(), f = filterOf('bandpass', freq, q), dull = filterOf('lowpass', freq * 2.2), g = gainOf(0), p = sideways(pan), off = between(.94, 1.06), rise = min(len * .25, freq < 200 ? .012 : .004);
-      for (const [a, m] of [[f.frequency, 1], [dull.frequency, 2.2]]) { a.setValueAtTime(freq * off * m, t); if (end) a.exponentialRampToValueAtTime(end * off * m, t + len); }
+      const t = ac.currentTime + when, s = ac.createBufferSource(), f = filterOf('bandpass', freq, q), dull = filterOf('lowpass', DULL(freq)), g = gainOf(0), p = sideways(pan), off = between(.94, 1.06), rise = min(len * .25, freq < 200 ? .012 : .004);
+      for (const [a, at] of [[f.frequency, f => f], [dull.frequency, DULL]]) { a.setValueAtTime(at(freq * off), t); if (end) a.exponentialRampToValueAtTime(at(end * off), t + len); }
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(2 * v * between(.85, 1.1), t + rise); g.gain.exponentialRampToValueAtTime(.0005, t + len);
       s.buffer = hiss; s.loop = true; s.connect(f).connect(dull).connect(g).connect(p).connect(out); p.connect(room); s.start(t, chance() * 2); s.stop(t + len);
+    },
+    chance,
+    /** A recorded sound of climbing, and whether there is one to play. Each time its pitch and colour are a little other. */
+    take(what, v, pan = 0, when = 0) {
+      if (!recorded || held) return false;
+      const t = ac.currentTime + when, [from, len] = drawn(what), s = ac.createBufferSource(), p = sideways(pan);
+      s.buffer = recorded; s.playbackRate.value = between(.95, 1.05);
+      s.connect(filterOf('lowpass', between(2800, 5000))).connect(gainOf(v)).connect(p).connect(out); p.connect(room); s.start(t, from + late, len);
+      return true;
     },
     /** A foot comes down heel first, then the rest of it: pitch, loudness, length, and how long after. */
     step(wetfoot, big, on) {

@@ -25,7 +25,7 @@ function weather() {
 function listen(h) {
   const isRunning = h.fx || h.fz, near = smooth(45, 2, h.bank), cave = isUnderground() ? 1 : 0;
   Snd.ambience({
-    rain: W.rain, wind: min(1, W.v), woods: clamp(h.woods, 0, 1), snow: W.snow, day: U.uDay.value, night: U.uNight.value, roof: cave ? 0 : me.under || 0, cave,
+    rain: W.rain, wind: min(1, W.v), woods: clamp(h.woods, 0, 1), snow: W.snow, day: U.uDay.value, dawn: smooth(.4, .25, sunY()), night: U.uNight.value, roof: cave ? 0 : me.under || 0, cave,
     stream: isRunning ? near * near * clamp(.35 + h.slope * 1.3, 0, 1) : 0, lake: isRunning ? 0 : near, sea: smooth(0, .5, W.sea) * smooth(30, 2, me.y),
     warm: smooth(.3, .5, h.temp) * (1 - W.frost), damp: smooth(70, 10, h.bank), dread: dreadHere(),
   });
