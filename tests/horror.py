@@ -89,7 +89,7 @@ def caught_while_gliding(t):
 def without_the_mode():
     t=there(7,''); t.go(); t.step(20,.05); assert t.ev("wood===null&&fiends.length===0&&growths.length===0&&hearth===null&&location.hash==='#w7'")
     t.ev("document.getElementById('leave').click();document.getElementById('horror').click()"); t.g.wait_for_timeout(500)
-    assert t.ev("document.getElementById('go').textContent+document.getElementById('title').dataset.mode")=='Gohorror'; print('a world without it has none'); assert not t.errors(),t.errors()[:3]; t.b.close(); t.p.stop()
+    assert t.ev("document.getElementById('go').textContent+document.getElementById('title').dataset.mode")=='Starthorror'; print('a world without it has none'); assert not t.errors(),t.errors()[:3]; t.b.close(); t.p.stop()
 
 def play(*parts):
     t=there(); [part(t) for part in parts]; e=t.errors(); t.b.close(); t.p.stop(); assert not e,e[:4]

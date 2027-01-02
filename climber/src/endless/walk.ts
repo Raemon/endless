@@ -179,4 +179,4 @@ class Walk {
   }
 }
 
-Object.assign(globalThis, { Climb: { Walk, TUNE: PA.TUNE, isOnFoot, isCrimp, facing } });
+Object.assign(globalThis, { Climb: { Walk, Figure, TUNE: PA.TUNE, isOnFoot, isCrimp, facing } });

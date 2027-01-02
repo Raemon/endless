@@ -15,6 +15,8 @@ HELP="""window.H={/** What a bare climber is asked for in a frame: nothing, but 
  /** A wall that faces them on open ground, with a rail across it at each of these heights, and the spot it stands on, from which they are counted. */
  wall:(...rails)=>{const m=walk.me;let {x,z}=m;for(let k=0;k<400;k++){const px=m.x+k%20*4-40,pz=m.z+Math.floor(k/20)*4-40,q=Gen.now.spot(px,pz);if(q.slope<.12&&q.h>q.level+1&&walk.ground.query(px-3,q.h-1,pz-5,px+3,q.h+6,pz+6,[]).length===0){x=px;z=pz;break}}
   const y=groundH(x,z);walk.ground.addBoxes(new Float64Array([x-3,y-2,z-2,x+3,y+7,z-1,1,...rails.flatMap(up=>[x-2,y+up-.1,z-1,x+2,y+up,z-.86,1])]));return {x,y,z}},
+ /** Waits until nothing is missing within a few hundred metres, and does away with the mist. */
+ clear:async()=>{for(let i=0;i<1200&&landMissing()<400|Rocks.missing()<400|sitesMissing()<200;i++){walk.stream(true);patch();siting.now();siteStream();await H.wait(25)}survey();walk.settle(true);Mist.clear()},
  wait:ms=>new Promise(r=>setTimeout(r,ms)),key:(c,d)=>dispatchEvent(new KeyboardEvent(d?'keydown':'keyup',{code:c})),
  /** A block as the generator gives it: its middle, turn and half sizes, which way it turns, and how solid it is. And some of them sorted into squares, as the page has them. */
  block:([x,y,z,turn,w,h,d],axis=0,solid=1)=>{const {BLOCK:B,PACK:[AXIS,SOLID]}=SHARED,b=new Array(B.n).fill(0);b[0]=x;b[1]=y;b[2]=z;b[B.turn]=turn;b[B.wide]=w;b[B.high]=h;b[B.deep]=d;b[B.kind]=axis*AXIS+solid*SOLID;return b},
@@ -47,9 +49,11 @@ class T:
         s.g.route('**/*',r)
         s.g.add_init_script("window.requestAnimationFrame=()=>0;"+UNLOCKED+init)
         s.g.goto((url or 'http://w.test/')+'#w%d%s'%(seed,laws))
-        try: s.g.wait_for_function("!document.getElementById('go').disabled",timeout=150000,polling=200)
+        try: s.begin()
         except Exception as e: print('NOT READY',s.err[:6]); raise
-        s.ev(HELP)
+    def begin(s): # makes the world, which the page does only when asked to, and stays on the title page; comes back once all about is there and the mist is gone, as do journeys from then on
+        s.g.wait_for_function("window.walk&&!document.getElementById('go').disabled",timeout=60000,polling=100); s.ev(HELP)
+        s.run("await loadWorld();await together;await H.clear();walk.travel=async(...a)=>{await travel(...a);await H.clear()}")
     def weigh(s): # how many megabytes the page's process holds, workers and all
         pids=[str(p['id']) for p in s.b.new_browser_cdp_session().send('SystemInfo.getProcessInfo')['processInfo'] if p['type']=='renderer']
         return lambda:max([int(v) for v in subprocess.run(['ps','-o','rss=','-p',','.join(pids)],capture_output=True,text=True).stdout.split()] or [0])//1024

@@ -2,6 +2,7 @@
 // is made ready to draw and to stand on before it is sent (site/shape.js). One more copy on this thread is for the odd quick question
 // about a place nothing has been built for yet, and answers at once: `Gen.now`. The first question about new country can take it tens
 // of milliseconds, so while walking ask the squares in land.js, or `Gen.ask`, and not this.
+// What is asked waits here until a worker is nearly free, and the nearest thing goes first: `Gen.from(metres).ask(…)` says how far off it is, and `Gen.ask(…)` that it is wanted at once.
 const Gen = (() => {
   const wrap = async (bytes, S) => {
     const shape = shaping(S), { VERTEX, SPOT } = S;
@@ -57,7 +58,8 @@ const Gen = (() => {
   };
   const bytes = Uint8Array.from(atob(GENERATOR_WASM), c => c.charCodeAt(0));
   const api = {}, waiting = new Map();
-  let crew = [], local, next = 0;
+  let crew = [], local, next = 0, line = [];
+  const AHEAD = 2; // how many things a worker is given at once: one to do and one to go on with
   /** What a world would be like: its name and its laws. Any law given as less than 0 is left to the seed. */
   api.peek = async (seed, laws, mode) => { const w = await (api.spare ||= wrap(bytes, SHARED)); w.g.init(seed, ...laws); if (mode === 'horror') w.g.flood(); w.g.world(); return JSON.parse(w.text()); };
   api.start = async (seed, laws) => {
@@ -69,12 +71,30 @@ const Gen = (() => {
     local = run; // used if workers can't start
     try {
       const url = URL.createObjectURL(new Blob([body], { type: 'text/javascript' }));
-      crew = Array.from({ length: Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)) }, () => { const w = new Worker(url); w.load = 0; w.onmessage = e => { w.load--; waiting.get(e.data.id)?.(e.data.r); waiting.delete(e.data.id); }; return w; });
+      crew = Array.from({ length: Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)) }, () => { const w = new Worker(url); w.load = 0; w.onmessage = e => { w.load--; const ok = waiting.get(e.data.id); waiting.delete(e.data.id); hire(); ok?.(e.data.r); }; return w; });
       await Promise.race([Promise.all(crew.map(w => send(w, 'init', [seed, laws], bytes))), new Promise((_, no) => { crew.forEach(w => { w.onerror = no; }); setTimeout(no, 12000); })]);
     } catch { crew.forEach(w => w.terminate()); crew = []; waiting.clear(); }
+    hire();
   };
   const send = (w, op, args, b) => new Promise(ok => { const id = next++; w.load++; waiting.set(id, ok); w.postMessage({ id, op, args, bytes: b }); });
-  api.ask = (op, ...args) => crew.length ? send(crew.reduce((a, b) => b.load < a.load ? b : a), op, args) : new Promise(ok => setTimeout(() => ok(local[op](...args))));
+  /** Which column of rock a question is about. Whoever was asked about it last remembers it, and need not work it out again. */
+  const columnOf = (op, args) => op === 'rocky' ? args.join() : op === 'rock' ? [args[0], args[2], args[3]].join() : null;
+  const columns = new Map();
+  /** Gives out what is waiting, the nearest first; but leaves a column of rock to whoever knows it, if there is anything else to do. */
+  function hire() {
+    while (line.length) {
+      if (!crew.length) { if (local) for (const q of line.splice(0)) setTimeout(() => q.ok(local[q.op](...q.args))); return; }
+      const w = crew.reduce((a, b) => b.load < a.load ? b : a); if (w.load >= AHEAD) return;
+      const isOthers = q => q.column && (columns.get(q.column) ?? w) !== w, k = Math.max(0, line.findIndex(q => !isOthers(q))), [q] = line.splice(k, 1);
+      if (q.column) { if (columns.size > 400) columns.clear(); columns.set(q.column, w); }
+      send(w, q.op, q.args).then(q.ok);
+    }
+  }
+  const askFrom = (far, op, args) => new Promise(ok => { let k = line.length; while (k && line[k - 1].far > far) k--; line.splice(k, 0, { far, op, args, ok, column: columnOf(op, args) }); hire(); });
+  api.ask = (op, ...args) => askFrom(-1, op, args);
+  api.from = far => ({ ask: (op, ...args) => askFrom(far, op, args) });
+  /** Forgets what is waiting of some kinds: whoever asked is gone, and will never look at the answer. */
+  api.forget = (...ops) => { line = line.filter(q => !ops.includes(q.op)); };
   /** Says something to every copy, before whatever they are asked next. Gives what the one here answers. */
   api.tell = (op, ...args) => { for (const w of crew) send(w, op, args); return local[op](...args); };
   api.size = () => Math.max(1, crew.length);

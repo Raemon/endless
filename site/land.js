@@ -7,9 +7,11 @@ const nid = (l, x, z) => l + ':' + x + ':' + z, side = l => CH * 2 ** l;
 const away = (l, x, z) => { const s = side(l), dx = max(x * s - me.x, 0, me.x - (x + 1) * s), dz = max(z * s - me.z, 0, me.z - (z + 1) * s); return hypot(dx, dz); };
 const splits = (l, x, z) => l > 0 && away(l, x, z) < side(l) * (l === 1 ? .6 * Q.trees : 1.1 * Q.land); // the closest squares have real trees in them
 let want = [];
+/** What goes first. For somebody walking, whatever stands for the most land, and what is close. For somebody who has just arrived, what they would see first as the mist draws back: and last of all the squares that finer ones stand in for. */
+const firstWanted = (l, x, z) => { const d = away(l, x, z); return Mist.isUp ? d + (splits(l, x, z) ? 1e6 : 0) : d / side(l) - l * .9 + (l === 0 && d <= CH / 2 ? -9 : 0); };
 function survey() {
   want = []; const seen = new Set(), T = Q.view - 1, s = side(T), cx = floor(me.x / s), cz = floor(me.z / s), roots = [];
-  const visit = (l, x, z) => { const k = nid(l, x, z); seen.add(k); const n = nodes.get(k); if (!n) want.push({ l, x, z, k, p: away(l, x, z) / side(l) - l * .9 + (l === 0 && away(0, x, z) <= CH / 2 ? -9 : 0) }); if (splits(l, x, z)) for (let q = 0; q < 4; q++) visit(l - 1, x * 2 + (q & 1), z * 2 + (q >> 1)); };
+  const visit = (l, x, z) => { const k = nid(l, x, z); seen.add(k); const n = nodes.get(k); if (!n) want.push({ l, x, z, k, p: firstWanted(l, x, z) }); if (splits(l, x, z)) for (let q = 0; q < 4; q++) visit(l - 1, x * 2 + (q & 1), z * 2 + (q >> 1)); };
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { roots.push([cx + i, cz + j]); visit(T, cx + i, cz + j); }
   want.sort((a, b) => a.p - b.p);
   const up = new Set(), full = (l, x, z) => { const n = nodes.get(nid(l, x, z)); return !!(n && n.g); };
@@ -18,6 +20,12 @@ function survey() {
   const show = (l, x, z) => { if (splits(l, x, z)) { if (kids(l, x, z, ready) || !full(l, x, z)) kids(l, x, z, (a, b, c) => (show(a, b, c), true)); else up.add(nid(l, x, z)); } else if (full(l, x, z)) up.add(nid(l, x, z)); else if (l > 0 && kids(l, x, z, full)) kids(l, x, z, (a, b, c) => (up.add(nid(a, b, c)), true)); };
   roots.forEach(([x, z]) => show(T, x, z));
   for (const [k, n] of nodes) { if (n.g && n.g.visible !== up.has(k)) { n.g.visible = !n.g.visible; for (const q of n.in) q.v.due = true; } if (!seen.has(k) && !up.has(k) && !n.busy) { fell(n); nodes.delete(k); } }
+}
+/** How far off the nearest land is that is not there to be seen, plants and all. */
+function landMissing() {
+  const T = Q.view - 1, s = side(T), cx = floor(me.x / s), cz = floor(me.z / s); let least = Infinity;
+  const visit = (l, x, z) => { const d = away(l, x, z), n = nodes.get(nid(l, x, z)); if (d >= least || n?.g?.visible && n.isPlanted) return; if (splits(l, x, z)) for (let q = 0; q < 4; q++) visit(l - 1, x * 2 + (q & 1), z * 2 + (q >> 1)); else least = d; };
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) visit(T, cx + i, cz + j); return least;
 }
 function fell(n) { if (!n.g) return; lies[n.l].delete(lieAt(n.x, n.z)); under = null; releasePlants(n); drop(n.g); n.g = null; if (n.l === 0) trunkDue = true; }
 /** Lets go of a square's plants. */
@@ -28,19 +36,19 @@ function releasePlants(n) {
   Object.assign(n, { in: [], uses: [], worn: [] });
 }
 const surveying = every(.25);
-function stream(now) { if (now) surveying.now(); if (surveying()) survey(); while (want.length && inflight < Gen.size() * 2) load(want.shift()); for (let i = now ? 9 : 2; i-- && queue.length;) pose(queue.shift()); for (const v of groves.values()) if (v.due) sow(v); }
+function stream(now) { if (now) surveying.now(); if (surveying()) survey(); while (want.length && inflight < Gen.size() * 2) load(want.shift()); for (let i = now ? 9 : Mist.isUp ? 4 : 2; i-- && queue.length && posing < MOST_POSING;) pose(queue.shift()); for (const v of groves.values()) if (v.due) sow(v); }
 async function load({ l, x, z, k }) {
-  if (nodes.has(k)) return; const n = { l, x, z, busy: true, g: null, uses: [], worn: [], in: [] }, s = side(l); nodes.set(k, n); inflight++;
-  const r = await here(Gen.ask('chunk', x, z, s, CELLS, l)); inflight--; n.busy = false; if (nodes.get(k) !== n) return;
+  if (nodes.has(k)) return; const n = { l, x, z, busy: true, isPlanted: false, g: null, uses: [], worn: [], in: [] }, s = side(l); nodes.set(k, n); inflight++;
+  const r = await here(Gen.from(away(l, x, z)).ask('chunk', x, z, s, CELLS, l)); inflight--; n.busy = false; if (nodes.get(k) !== n) return;
   const g = landGeom(r, 3);
   const grp = new THREE.Group(), m = new THREE.Mesh(g, M.land); m.receiveShadow = l < 4; m.castShadow = l < 4; grp.add(still(m));
   if (r.pool) { const w = new THREE.BufferGeometry(), b = new THREE.InterleavedBuffer(r.water, 6); w.setAttribute('position', new THREE.InterleavedBufferAttribute(b, 3, 0)); w.setAttribute('aD', new THREE.InterleavedBufferAttribute(b, 3, 3)); w.setIndex(new THREE.BufferAttribute(r.widx, 1)); w.boundingSphere = ballOf(r.pool); const q = new THREE.Mesh(w, waterMat); q.renderOrder = 2; grp.add(still(q)); }
   n.stands = r.stands; grp.visible = false; still(put(grp, x * s, 0, z * s)); n.g = grp; lies[l].set(lieAt(x, z), { x: x * s, z: z * s, step: s / CELLS, h: r.pos, lie: r.lie, mat: r.mat }); surveying.now(); plant(n); if (l === 0) trunkDue = true;
 }
 /* Plants belong to the square they stand on: real trees up close, their portraits beyond. */
-function kindOf(i, j, slot, one) { const k = `${i},${j},${slot},${one}`; let s = kinds.get(k); if (!s) { kinds.set(k, s = { uses: 0, near: 0, k, i, j, slot, one, kin: slot < 3 ? 0 : floor(one / SHARED.EACH) }); s.ready = grown(s); } return s; }
+function kindOf(i, j, slot, one, far = 0) { const k = `${i},${j},${slot},${one}`; let s = kinds.get(k); if (!s) { kinds.set(k, s = { uses: 0, near: 0, far, k, i, j, slot, one, kin: slot < 3 ? 0 : floor(one / SHARED.EACH) }); s.ready = grown(s); } return s; }
 /** Grows it with as much leaf as is asked for now. Its picture, if it has one, stays: it is the same plant. */
-async function grown(s) { const share = s.share = leafShare(), r = await Gen.ask('species', s.i, s.j, s.slot, s.one, share); if (s.share !== share) return s.ready; const old = s.geo; s.geo = leafGeom(r); s.mean = r.mean; s.r = r.radius; s.bare = r.bare; s.called = r.called; s.top = r.hi[1]; if (old) { for (const v of groves.values()) if (v.s === s && v.im) { uproot(v); v.im = null; v.room = 0; v.due = true; } old.dispose(); } return s; }
+async function grown(s) { const share = s.share = leafShare(), r = await Gen.from(s.far).ask('species', s.i, s.j, s.slot, s.one, share); if (s.share !== share) return s.ready; const old = s.geo; s.geo = leafGeom(r); s.mean = r.mean; s.r = r.radius; s.bare = r.bare; s.called = r.called; s.top = r.hi[1]; if (old) { for (const v of groves.values()) if (v.s === s && v.im) { uproot(v); v.im = null; v.room = 0; v.due = true; } old.dispose(); } return s; }
 /** The setting for trees has changed: those in sight are grown again, and stand as they were until they have been. */
 function regrow() { surveying.now(); const share = leafShare(); for (const s of kinds.values()) if (s.slot < 5 && s.share !== share) s.ready = grown(s); }
 /** Resolves when a plant can be drawn: up close with its leaves, further off as its picture. */
@@ -48,20 +56,22 @@ async function readyToDraw(s, near) {
   await s.ready;
   if (near) await s.leaf?.ready; else if (!s.pic) await posed(s);
 }
-const leavesOf = s => s.slot < 5 ? sheets.of(s.i, s.j, s.slot, s.kin, true) : null;
+const leavesOf = s => s.slot < 5 ? sheets.of(s.i, s.j, s.slot, s.kin, true, s.far) : null;
 async function plant(n) {
-  const { stands } = n;
-  for (const d of stands) {
-    const s = d.kind = kindOf(d.i, d.j, d.slot, d.one), near = !n.l; s.uses++; n.uses.push(s);
+  const { stands } = n, near = !n.l, far = away(n.l, n.x, n.z), isGone = () => !n.g || n.stands !== stands; // gone, or planted again
+  await Promise.all(stands.map(async d => {
+    const s = d.kind = kindOf(d.i, d.j, d.slot, d.one, far); s.uses++; n.uses.push(s);
     if (near) { s.near++; const leaf = s.leaf = leavesOf(s); if (leaf) { leaf.uses++; n.worn.push(leaf); } }
-    await readyToDraw(s, near); if (!n.g || n.stands !== stands) return; // gone, or planted again
+    await readyToDraw(s, near); if (isGone()) return;
     const v = near ? nearGrove(s, n.x >> 1, n.z >> 1) : farGrove(min(n.l, 3)), q = { n, d, v }; v.of.add(q); v.due = true; n.in.push(q);
-  }
+  }));
+  if (!isGone()) n.isPlanted = true;
   if (kinds.size > 130) for (const [k, s] of kinds) if (s.uses <= 0 && s.geo && !s.posing) { if (s.pic) album.free(s.pic); s.geo.dispose(); kinds.delete(k); }
 }
 /* Pictures wait their turn, and are taken one or two to a frame. Once taken, a plant nobody is near need not be on the card. */
 const queue = [], posed = s => s.posing ||= new Promise(ok => queue.push({ s, ok }));
-async function pose({ s, ok }) { let e; do { e = sheets.of(s.i, s.j, s.slot, s.kin, false); await e.ready; } while (e.layer < 0); s.pic = album.take(R, s.slot, s.geo, s.mean, e.layer); s.posing = null; if (!s.near) s.geo.dispose(); ok(); }
+const MOST_POSING = 12; let posing = 0; // each borrows a sheet of leaves, and there are only so many
+async function pose({ s, ok }) { posing++; let e; do { e = sheets.of(s.i, s.j, s.slot, s.kin, false, s.far); await e.ready; } while (e.layer < 0); posing--; s.pic = album.take(R, s.slot, s.geo, s.mean, e.layer); s.posing = null; if (!s.near) s.geo.dispose(); ok(); }
 /* Plants of many squares are drawn with one call. Up close a grove is one kind, on the four squares that come and go together; further off it is a whole band of distance,
    pictures of every kind at once. When its squares change, a grove is sown again. */
 const groves = new Map();
@@ -138,4 +148,4 @@ function scout(tries, x, z, near, more, ok, way = 0, spread = 2 * PI) { while (t
 const isOpen = (q, dry, steep, woods = 2) => q.h > q.level + dry && q.slope < steep && q.woods < woods && !q.hole;
 /** Calls `f` for each trunk or boulder that a round thing at `p` has run into: the way out of it, how far, and between what heights it stands. */
 function bumped(p, r, f) { for (let i = 0; i < trunks.length; i += 5) { const dx = p.x - trunks[i], most = trunks[i + 2] + r; if (dx > most || dx < -most) continue; const dz = p.z - trunks[i + 1], d = hypot(dx, dz); if (d < most && d > .001) f(dx / d, dz / d, most - d, trunks[i + 4], trunks[i + 3]); } }
-onLeaving(() => { for (const n of nodes.values()) fell(n); nodes.clear(); want = []; inflight = 0; trunks = []; trunkDue = true; patchAt = null; patchBusy = false; hc.clear(); surveying.now(); });
+onLeaving(() => { Gen.forget('chunk', 'patch'); for (const n of nodes.values()) fell(n); nodes.clear(); want = []; inflight = 0; trunks = []; trunkDue = true; patchAt = null; patchBusy = false; hc.clear(); surveying.now(); });

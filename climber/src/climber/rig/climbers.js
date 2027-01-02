@@ -727,7 +727,7 @@
       };
       const K = red ? PA.EmberKit : ROOK;
       const shell = bind(B.chest, 'shell', K.jacket);
-      kit.jacket = prepared ? prepared.jacket : new Jacket(shell.geometry);
+      kit.jacket = prepared?.jacket || new Jacket(shell.geometry);
       kit.pack = bind(B.chest, 'pack', K.pack);
       kit.packAt = K.packAt || { scale: 1, y: 0, z: 0 };
       kit.pack.scale.setScalar(kit.packAt.scale); kit.pack.position.z = kit.packAt.z;

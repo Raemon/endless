@@ -13,7 +13,7 @@ import "./rig/emberKit.js";
 import "./rig/climbers.js";
 import "./rig/feel.js";
 import type { RunFace } from "../endless/faces";
-import type { Camera, Group, Quaternion, Scene, Vector3 } from "three";
+import type { BufferGeometry, Camera, Group, Quaternion, Scene, Vector3 } from "three";
 
 /** The rig measures in metres with y up; x runs as the world's does and z as the world's y. */
 export type Point = { x: number; y: number; z: number };
@@ -351,7 +351,8 @@ export declare class RigFeel {
 
 export declare class RigClimbers {
   constructor(body: RigBody, hands: RigHands, uniforms: RigUniforms);
-  select(id: ClimberLook): void;
+  select(id: ClimberLook, made?: { built: Map<ClimberLook, { parts: Map<string, BufferGeometry>; meshes: never[] }> }): void;
+  readonly active?: { parts: Map<string, BufferGeometry> };
   update(seconds: number, time: number, speedUpward: number, effort?: number, glance?: number): void;
 }
 

@@ -18,7 +18,7 @@ No build is needed; `site/` is a static page.
 python3 -m http.server -d site 8000
 ```
 
-Then open http://localhost:8000. It needs WebGL 2. The address holds the world: `#w12345` is a seed, and `#w12345.r90.x80` is the same seed with relief at 90% and strangeness at 80%. The letters are `r` relief, `c` cliffs, `h` warmth, `m` rain, `s` sea, `p` people, `a` age, `x` strangeness; the sliders on the title page set them. `.u1` at the end makes it a mountain to climb and `.n1` a haunted world, as do Mountain and Horror on the title page.
+Then open http://localhost:8000. It needs WebGL 2. The page opens at once and makes nothing until you start a world: it offers the one you last went to, unless the address names another. The address holds the world you are in: `#w12345` is a seed, and `#w12345.r90.x80` is the same seed with relief at 90% and strangeness at 80%. The letters are `r` relief, `c` cliffs, `h` warmth, `m` rain, `s` sea, `p` people, `a` age, `x` strangeness; the sliders on the title page set them. `.u1` at the end makes it a mountain to climb and `.n1` a haunted world, as do Mountain and Horror on the title page.
 
 | Key | Does |
 | --- | --- |
@@ -111,6 +111,7 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `green.js` | plants: their leaf sheets, what tells one from the next, the pictures that stand for far trees |
 | `sound.js` | all sound, synthesised live |
 | `stage.js` | the clock, the renderer and its lights, where things are, how they come and go |
+| `mist.js` | the mist one arrives in, which hides what has not come yet |
 | `land.js` | streaming ground and plants; what the ground is like |
 | `sites.js` | streaming the places people made; what of them is solid; what they do on their own |
 | `rock.js` | streaming rock faces, and how they come and go unseen |
@@ -133,8 +134,9 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `minding.js`, `herds.js`, `hordes.js` | who minds what lives there, and tells the others; animals; horrors |
 | `moment.js` | where they are and all that goes on there, as text to copy, and going back to it |
 | `pause.js`, `input.js` | pausing, and the pane of settings; keys, mouse and fingers |
+| `tailor.js` | has a worker make the climber's clothes and head |
 | `game.js` | what happens in each frame, in order; coming to a place |
-| `worlds.js` | rolling a world, the address, saving |
+| `worlds.js` | the title page: rolling a world, going there, the address, saving |
 
 `server/` serves the page and joins those in the same world: `rooms.js` is what they share, `index.js` the connections, `pages.js` the page.
 

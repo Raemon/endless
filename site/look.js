@@ -3,24 +3,27 @@ const { Vector2, Vector3, Vector4, Color, Matrix4 } = THREE;
 const V = (x = 0, y = 0, z = 0) => ({ value: new Vector3(x, y, z) }), F = x => ({ value: x }), K = () => ({ value: new Color() });
 const U = { // shared by every material
   uTime: F(0), uSun: V(0, 1, 0), uLamp: V(0, 1, 0), uLit: K(), uSunC: K(), uSkyZ: K(), uSkyH: K(), uAmbU: K(), uAmbD: K(), uNight: F(0), uDay: F(1),
-  uFog: F(1 / 4200), uMist: F(0), uMistY: F(0), uCover: F(.35), uRain: F(0), uWet: F(0), uFrost: F(0), uWind: { value: new Vector2(1, 0) }, uGust: F(.4), uDrift: { value: new Vector2() }, uFlash: F(0), uTexel: F(1 / 2048), uSoft: F(1), // of the shadow maps: one of their pixels, and how many to blur over
+  uFog: F(1 / 4200), /* how far one sees before mist hides everything: see mist.js */ uVeil: F(1e9), uMist: F(0), uMistY: F(0), uCover: F(.35), uRain: F(0), uWet: F(0), uFrost: F(0), uWind: { value: new Vector2(1, 0) }, uGust: F(.4), uDrift: { value: new Vector2() }, uFlash: F(0), uTexel: F(1 / 2048), uSoft: F(1), // of the shadow maps: one of their pixels, and how many to blur over
   uMe: V(), /* 1 when they are under a roof, where no grass comes up through the floor */ uRoofed: F(0), /* the ground's textures repeat from uOrg mod 3072, so every repeat in metres must divide 3072 */ uOrg: { value: new Vector2() }, uTex: F(null), uLeaf: F(null), uPatchA: F(null), uPatchB: F(null), uPatch: { value: new Vector4(0, 0, 2, 96) },
   uMoon: V(0, 1, 0), uWater: K(), uPrev: F(null), uPrevD: F(null), uView: { value: new Matrix4() }, uProj: { value: new Matrix4() }, uIProj: { value: new Matrix4() }, uBow: F(0), uRing: { value: new Vector4(0, 0, -1, 0) },
   uTurf: K(), uDry: K(), uLp: { value: Array.from({ length: 6 }, () => new Vector4(0, -999, 0, 0)) }, uLc: { value: Array.from({ length: 6 }, () => new Color(1, .6, .3)) },
 };
 const NOISE = /* glsl */`float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);} float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);} float fb(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=mat2(1.6,1.2,-1.2,1.6)*p+17.;a*=.5;}return s;}`;
 const AIR = /* glsl */`
-uniform float uTime,uNight,uDay,uFog,uMist,uMistY,uCover,uRain,uWet,uFrost,uGust,uFlash; uniform vec3 uSun,uLamp,uLit,uSunC,uSkyZ,uSkyH,uAmbU,uAmbD; uniform vec2 uWind,uDrift,uOrg; uniform highp sampler2DArray uTex;
+uniform float uTime,uNight,uDay,uVeil,uFog,uMist,uMistY,uCover,uRain,uWet,uFrost,uGust,uFlash; uniform vec3 uSun,uLamp,uLit,uSunC,uSkyZ,uSkyH,uAmbU,uAmbD; uniform vec2 uWind,uDrift,uOrg; uniform highp sampler2DArray uTex;
 /* the colour of a great deal of air in a direction */
 vec3 haze(vec3 d){ float s=max(dot(d,uSun),0.); float up=max(d.y,0.); float t=1.-exp(-up*4.2); vec3 c=mix(uSkyH,uSkyZ,t); float low=1.-smoothstep(0.,.55,up);
   c+=uSunC*(pow(s,5.)*.11*low+pow(s,28.)*.16+pow(s,220.)*.3)*(1.-uCover*.75); return c+uFlash*vec3(.5,.55,.7)*(1.-.6*up); }
 /* what lies white on whatever faces up */
 vec3 frosted(vec3 c,float k){ return mix(c,vec3(.8,.85,.9),uFrost*k); }
 float clouds(vec2 p){ vec2 q=(p+uOrg-uDrift)/2700.; float n=textureLod(uTex,vec3(q,4.),2.).b*.62+textureLod(uTex,vec3(q*3.1+.37,4.),1.).b*.38; return smoothstep(.62-uCover*.32,.75-uCover*.2,n); }
+/* the mist one arrives in: how much of it there is so far off, and its colour, which is the same whatever is behind it */
+float veiled(float l){ return smoothstep(.3,.94,l/uVeil); }
+vec3 pall(vec3 d){ return haze(vec3(d.x,max(d.y,0.)*.35+.012,d.z)); }
 vec3 through(vec3 c,vec3 w){ vec3 v=w-cameraPosition; float l=length(v); vec3 d=v/max(l,.001);
-  float hy=max(0.,(cameraPosition.y+w.y)*.5); float k=l*uFog*(1.+uRain*2.6)*exp(-hy/900.); vec3 e=exp(-k*vec3(.8,1.,1.32)-k*k*.35); vec3 hz=haze(vec3(d.x,max(d.y,0.)*.35+.012,d.z)); c=c*e+hz*(1.-e);
+  float hy=max(0.,(cameraPosition.y+w.y)*.5); float k=l*uFog*(1.+uRain*2.6)*exp(-hy/900.); vec3 e=exp(-k*vec3(.8,1.,1.32)-k*k*.35); vec3 hz=pall(d); c=c*e+hz*(1.-e);
   if(uMist>.003){ float H=16.; float a=(cameraPosition.y-uMistY)/H,b=(w.y-uMistY)/H; float q=abs(a-b)<.01?exp(-max(a,-1.)):(exp(-max(b,-1.))-exp(-max(a,-1.)))/(a-b); float m=1.-exp(-uMist*l*.011*clamp(q,0.,3.)); c=mix(c,uSkyH*.72+uSunC*(.1+.22*pow(max(dot(d,uSun),0.),6.)),m); }
-  return c; }
+  return mix(c,pall(d),veiled(l)); }
 `;
 const LIT = /* glsl */`
 varying vec3 vW; uniform vec4 uRing,uLp[6]; uniform vec3 uLc[6]; uniform float uTexel; uniform int uSoft;
@@ -242,6 +245,7 @@ const skyMat = new THREE.ShaderMaterial({
       vec2 p=pl*.8+org*1.9; float cv=uCover; float lo=.86-cv*.5,hi=lo+.26-cv*.06; float n=puff(p); float k=smoothstep(lo,hi,n);
       if(k>.004){ vec2 l=normalize(uSun.xz+1e-4)*(.1+.14*(1.-max(uSun.y,0.))); float o=0.; for(int i=1;i<4;i++) o+=smoothstep(lo,hi+.1,puff(p+l*float(i)*.6)); float thick=smoothstep(lo,hi+.35,n); float light=exp(-o*.62-thick*1.1); float edge=pow(max(s,0.),7.)*exp(-thick*3.5);
         vec3 lt=uSunC*(light*.95+edge*1.5+.05)+mix(uSkyZ,uSkyH,.62)*(.85-.32*thick); lt*=1.-uRain*.42; lt+=uFlash*vec3(1.6,1.7,2.)*thick; c=mix(c,mix(haze(vec3(d.x,.02,d.z)),lt,smoothstep(.0,.22,up)),k*fade); } }
+    c=mix(c,pall(d),veiled(400./max(up,.001))); /* it lies as high as hills do: one that has not come yet must not be missed from a clear sky */
     gl_FragColor=vec4(max(c,0.),1.); }`,
 });
 const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), skyMat); sky.frustumCulled = false; sky.renderOrder = -10;
@@ -288,13 +292,13 @@ const Film = (() => {
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), sc = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); q.frustumCulled = false; sc.add(q);
   const vs = 'varying vec2 vUv; void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}', mk = (u, f) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: u, vertexShader: vs, fragmentShader: 'varying vec2 vUv;\n' + f });
   const H = THREE.HalfFloatType, rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { type: H, depthBuffer: false, ...o }); const sun = new Vector3(), ahead = new Vector3(); let a = [], k = 0, ao, b1, b2, b3, W = 0, Hh = 0;
-  const uAO = { n: F(12), d: F(null), P: U.uProj, I: U.uIProj, px: { value: new Vector2() } }, uB = { t: F(null), px: { value: new Vector2() }, cut: F(0) }, uS = { n: F(26), t: F(null), d: F(null), s: { value: new Vector2() }, on: F(0) }, uC = { t: F(null), d: F(null), ao: F(null), b1: F(null), b2: F(null), rays: F(null), bloom: F(1), shine: F(0), ex: F(1), P: U.uProj, time: U.uTime, under: F(0), soft: F(1), px: { value: new Vector2() }, tint: { value: new Vector3(1, 1, 1) } };
+  const uAO = { n: F(12), d: F(null), P: U.uProj, I: U.uIProj, px: { value: new Vector2() } }, uB = { t: F(null), px: { value: new Vector2() }, cut: F(0) }, uS = { n: F(26), t: F(null), d: F(null), s: { value: new Vector2() }, on: F(0) }, uC = { t: F(null), d: F(null), ao: F(null), b1: F(null), b2: F(null), rays: F(null), bloom: F(1), shine: F(0), veil: U.uVeil, ex: F(1), P: U.uProj, time: U.uTime, under: F(0), soft: F(1), px: { value: new Vector2() }, tint: { value: new Vector3(1, 1, 1) } };
   const mAO = mk(uAO, `uniform sampler2D d; uniform mat4 P,I; uniform vec2 px; uniform int n; vec3 at(vec2 u){ vec4 p=I*vec4(vec3(u,texture2D(d,u).r)*2.-1.,1.); return p.xyz/p.w; } void main(){ float z=texture2D(d,vUv).r; if(z>.99999){ gl_FragColor=vec4(1.); return; } vec3 p=at(vUv); vec3 N=normalize(cross(dFdx(p),dFdy(p))); float r=clamp(-p.z*.035,.35,7.); float an=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))*6.283; float o=0.; for(int i=0;i<n;i++){ float f=(float(i)+.5)/float(n); float a=an+float(i)*2.4; vec2 uu=vUv+vec2(cos(a)*P[0][0],sin(a)*P[1][1])*r*sqrt(f)*.5/-p.z; vec3 v=at(uu)-p; float l=length(v); o+=max(0.,dot(v,N)/max(l,.001)-.08)*smoothstep(r*1.6,r*.4,l); } gl_FragColor=vec4(clamp(1.-o/float(n)*1.9,0.,1.)); }`);
   const mB = mk(uB, 'uniform sampler2D t; uniform vec2 px; uniform float cut; void main(){ vec3 c=vec3(0.); float w=0.; for(int i=-2;i<=2;i++) for(int j=-2;j<=2;j++){ float k=exp(-float(i*i+j*j)*.32); vec3 s=min(texture2D(t,vUv+vec2(float(i),float(j))*px).rgb,vec3(14.)); if(cut>0.){ float m=max(s.r,max(s.g,s.b)); s*=max(0.,m-cut)/max(m,.001); } c+=s*k; w+=k; } gl_FragColor=vec4(c/w,1.); }');
   const mS = mk(uS, 'uniform sampler2D t,d; uniform vec2 s; uniform float on; uniform int n; void main(){ vec3 c=vec3(0.); vec2 u=vUv,e=(s-vUv)/float(n); float w=1.; u+=e*fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*43758.5); for(int i=0;i<n;i++){ if(u.x>0.&&u.x<1.&&u.y>0.&&u.y<1.) c+=step(.99999,texture2D(d,u).r)*min(texture2D(t,u).rgb,vec3(5.))*w; u+=e; w*=pow(.95,26./float(n)); } gl_FragColor=vec4(c/float(n)*on*smoothstep(1.1,.0,distance(vUv,s)),1.); }');
-  const mC = mk(uC, `uniform sampler2D t,d,ao,b1,b2,rays; uniform float ex,time,under,soft,bloom,shine; uniform vec2 px; uniform mat4 P; uniform vec3 tint;
+  const mC = mk(uC, `uniform sampler2D t,d,ao,b1,b2,rays; uniform float ex,time,under,soft,bloom,shine,veil; uniform vec2 px; uniform mat4 P; uniform vec3 tint;
     vec3 film(vec3 x){ x=mat3(.842479,.0423282,.0423756,.0784336,.878468,.0784336,.0792237,.0791661,.879142)*x; x=clamp((log2(max(x,1e-6))+12.47393)/16.5,0.,1.); vec3 a=x*x,b=a*a; x=15.5*b*a-40.14*b*x+31.96*b-6.868*a*x+.4298*a+.1191*x-.00232; float l=dot(x,vec3(.2126,.7152,.0722)); x=l+(pow(max(x,0.),vec3(1.22))*1.06-l)*1.16; x=mat3(1.19687,-.0528968,-.0529716,-.0980209,1.1519,-.0980434,-.0990297,-.0989612,1.15107)*x; return pow(max(x,0.),vec3(2.2)); }
-    void main(){ vec2 u=vUv; if(under>.5) u+=vec2(sin(u.y*30.+time*2.),cos(u.x*26.+time*1.7))*.003; vec3 c=texture2D(t,u).rgb; float z=texture2D(d,u).r; float dist=P[3][2]/((z*2.-1.)+P[2][2])*-1.; if(soft>.5&&z<.99999){ float o=0.; for(int i=0;i<4;i++) o+=texture2D(ao,u+(vec2(float(i%2),float(i/2))-.5)*px*3.).r; c*=mix(1.,o*.25,smoothstep(700.,60.,abs(dist))); }
+    void main(){ vec2 u=vUv; if(under>.5) u+=vec2(sin(u.y*30.+time*2.),cos(u.x*26.+time*1.7))*.003; vec3 c=texture2D(t,u).rgb; float z=texture2D(d,u).r; float dist=P[3][2]/((z*2.-1.)+P[2][2])*-1.; if(soft>.5&&z<.99999){ float o=0.; for(int i=0;i<4;i++) o+=texture2D(ao,u+(vec2(float(i%2),float(i/2))-.5)*px*3.).r; c*=mix(1.,o*.25,smoothstep(700.,60.,abs(dist))*smoothstep(.6,.15,abs(dist)/veil)); }
       c+=(texture2D(b1,u).rgb*.12+texture2D(b2,u).rgb*.1)*bloom+texture2D(rays,u).rgb*.42*shine; if(under>.5) c=mix(c*vec3(.35,.75,.8),vec3(.01,.05,.06),.4); c*=ex*tint; vec2 q=vUv-.5; c*=1.-dot(q,q)*.5; c=film(c); c=mix(c*12.92,1.055*pow(max(c,0.),vec3(1./2.4))-.055,step(.0031308,c)); c+=(fract(sin(dot(gl_FragCoord.xy+fract(time)*61.,vec2(12.9898,78.233)))*43758.5453)-.5)/160.; gl_FragColor=vec4(c,1.); }`);
   const pass = (R, m, to) => { q.material = m; R.setRenderTarget(to); R.render(sc, cam); };
   return {

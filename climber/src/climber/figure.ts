@@ -1,4 +1,4 @@
-import { Scene, type Material } from "three";
+import { Scene, type BufferGeometry, type Material } from "three";
 import { PA, type ClimberLook, type RigView } from "./pa";
 
 /** Longest the rig's own springs are stepped at once. */
@@ -18,9 +18,12 @@ export class Figure {
     this.wear("classic");
   }
 
-  /** Dresses the climber; a head takes about a second to make the first time it is worn. */
-  wear(look: ClimberLook) {
-    this.climbers.select(look);
+  /** Dresses the climber. What a look is made of takes seconds to make, most of it the head, unless it is given: as `parts`, from another figure that wears it. */
+  wear(look: ClimberLook, parts?: Map<string, BufferGeometry>) {
+    this.climbers.select(look, parts && { built: new Map([[look, { parts, meshes: [] }]]) });
+  }
+  get parts() {
+    return this.climbers.active?.parts;
   }
 
   /** Another's clothes need their own paint, which knows the ground they stand on. */
