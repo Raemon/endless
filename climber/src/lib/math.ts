@@ -34,3 +34,13 @@ export function smoothstep(low: number, high: number, value: number): number {
 export function easeToward(value: number, target: number, rate: number, seconds: number): number {
   return value + (target - value) * (1 - Math.exp(-rate * seconds));
 }
+
+/** Between where something is not so and where it is, how far along it comes to be: halved so often, and never short of it. */
+export function whereFirst(isSo: (at: number) => boolean, not: number, so: number, halvings = 8): number {
+  for (let halving = 0; halving < halvings; halving++) {
+    const middle = (not + so) / 2;
+    if (isSo(middle)) so = middle;
+    else not = middle;
+  }
+  return so;
+}

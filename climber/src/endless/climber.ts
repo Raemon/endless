@@ -1,11 +1,11 @@
 import { approach, clamp, distance, lerp } from "@/lib/math";
 import { BlockClimber } from "../climber/blockClimber";
 import { aimedHold } from "./aim";
-import { isOnFoot, otherHand, PA, type Point, type RigHand, type RigHold, type RigInput, type RigLedge, type StandSpot, type WrittenHold } from "../climber/pa";
+import { isOnFoot, otherHand, PA, type Point, type RigHand, type RigHold, type RigInput, type RigLedge, type RigLip, type StandSpot, type WrittenHold } from "../climber/pa";
 import { isCrimp, isGone, leanOf, type Ground } from "./ground";
 import { BUILT, HEAD } from "./head";
 import { leanTo } from "./lean";
-import { sightOn } from "./sight";
+import { acrossOf, alongOf, sightOn } from "./sight";
 import { stayOnRock, wallAhead } from "./wallrun";
 
 const T = PA.TUNE;
@@ -161,7 +161,7 @@ export class HillClimber extends BlockClimber {
   override holdAt(was: WrittenHold): RigHold | null {
     const { x, y, z, nx, nz, isLip } = was;
     for (const edge of this.hills.ledgesNear(x, z, 0.3, [], y - SAME_HOLD, y + SAME_HOLD)) {
-      const hold = this.makeHold(edge, clamp(edge.alongZ ? z : x, edge.lo, edge.hi));
+      const hold = this.makeHold(edge, clamp(alongOf(edge, was), edge.lo, edge.hi));
       if (edge.nx === nx && edge.nz === nz && distance(hold, was) < SAME_HOLD) return { ...hold, isLip };
     }
     return null;
@@ -220,6 +220,21 @@ export class HillClimber extends BlockClimber {
       const [atX, atZ] = [lerp(fromX, x, share), lerp(fromZ, z, share)];
       return !this.world.blocked(atX - 0.1, low, atZ - 0.1, atX + 0.1, low + T.crouchH * 0.8, atZ + 0.1);
     });
+  }
+
+  /** It is on the line of its own edge, and told in numbers only, for it is written down in a snapshot. */
+  override mantleHand(over: object, hand: RigHand) {
+    const lip = super.mantleHand(over, hand);
+    const hold = lip && !lip.held && this.holdOnBox(lip);
+    if (!hold) return lip;
+    const { x, y, z, nx, nz } = hold;
+    return { x, y, z, nx, nz };
+  }
+
+  /** The hold at a spot that the rig has put on the side of an edge's box, as if no stone lay askew. */
+  holdOnBox({ x, y, z, nx, nz }: RigLip): RigHold | null {
+    const edge = this.hills.ledgesNear(x, z, 0.1, [], y, y).find((near) => near.nx === nx && near.nz === nz && acrossOf(near, { x, y, z }) === near.e);
+    return edge ? this.makeHold(edge, alongOf(edge, { x, y, z })) : null;
   }
 
   /** Stones stand out all round an edge here. A body goes over it if there is room from the hips up, whatever its legs have to step past. */

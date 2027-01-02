@@ -1,4 +1,4 @@
-"""The line that marks a hold: clear on one that a click takes, half as clear on one looked at that is out of reach, and nowhere else."""
+"""The line that marks a hold: clear on one that a click takes, half as clear on one looked at that no hand can have, and nowhere else."""
 from browser import *
 t=T(7,400,260,init=UNPAINTED); t.go(); t.step(10,.02)
 # a wall with a rail at head height and one high over it, and to the right of them a stone that lies askew
@@ -20,7 +20,7 @@ check('on one too high',t.ev("Far.from(1.2,4.1)"),[[HALF,4.1]]); check('a click 
 check('none on bare wall',t.ev("Far.from(3.5,2.4)"),[]); check('nor on what is a long way off',t.ev("Far.from(9,1.9)"),[])
 check('hanging from the lower rail, the other hand has it too',[t.ev("Far.from(.45,1.9)&&Far.click()"),t.ev("Far.look(1.9,.3)")],['grip free',[[CLEAR,1.9]]])
 check('the upper one is too far',t.ev("Far.look(4.1)"),[[HALF,4.1]]); check('a click there takes nothing',t.ev("Far.click(1)"),'grip free')
-check('none for what is in reach and cannot be had',t.ev("Far.look(1.9,-1)"),[])
+check('half as clear on what is near enough and cannot be had',t.ev("Far.look(1.9,-1)"),[[HALF,1.9]])
 t.ev("walk.press.letGo=true;Far.run(30);walk.ground.addBoxes(new Float64Array([W0.x-3,W0.y-2,W0.z+.5,W0.x+3,W0.y+3,W0.z+.7,3]))"); check('nor on what is hidden',t.ev("Far.from(3.5,1.9)"),[])
 check('over the top of what hides the rest',t.ev("Far.from(4.5,4.1)"),[[HALF,4.1]])
 t.end()
