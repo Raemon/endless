@@ -21,4 +21,9 @@ t.ev("at(1.4,3);run(60)"); check('a click that finds nothing',click(n=6),'00 loc
 key('Control',60); t.ev("at(1.4,3);run(60)"); click(n=60); t.ev("at(.2);run(2);walk.press.jump=true;run(40)"); check('and is soon forgotten: nothing is grabbed unasked',t.ev("hands()")[:2],'00')
 up=lambda:t.ev("l=>walk.limb.hands.map(h=>!!h.raised)"); key('Control',60); t.ev("at(1.4,3);run(60)"); click(n=600); tap=up(); key('Control',20); low=up(); g.mouse.down(); t.ev("run(90)"); g.mouse.up(); t.ev("run(600)"); check('a tap and a long press both keep that hand up',[tap,low,up()],[[True,False],[False,False],[True,False]])
 key('Control',20); t.ev("run(120);at(.2);run(30)"); g.keyboard.down('Control'); t.ev("run(20)"); low=t.ev("walk.limb.crouched"); z0=t.ev("walk.me.z"); g.keyboard.down('s'); t.ev("run(40)"); g.keyboard.up('s'); g.keyboard.up('Control'); check('on foot Ctrl crouches, and other keys still work',[low,t.ev("walk.me.z")-z0>.3],[True,True])
+t.ev("""ACT.touch={verb:()=>'touch',do:()=>{window.touched=true}};
+ /** Looks at an edge so high, with something there to use or not, and clicks: whether it was used, and whether the edge is held. */
+ window.clickAt=(high,use)=>{const W=H.wall(high),e=walk.limb.eye;walk.place(W.x,groundH(W.x,W.z-.55)+.02,W.z-.55);run(20);walk.me.yaw=0;walk.me.pitch=Math.atan2(W.y+high-e.y,e.z-W.z+.86);run(1);
+  window.touched=false;hot=use?{act:'touch'}:null;reachOut(0);hot=null;run(40);const got=[touched,!!walk.limb.hands[0].hold];walk.press.letGo=true;run(40);return got};0""")
+check('a click takes a low edge, but uses a thing that has one',t.ev("[clickAt(1,false),clickAt(1,true)]"),[[False,True],[True,False]]); check('and takes a higher edge all the same',t.ev("clickAt(1.7,true)"),[False,True])
 t.end()

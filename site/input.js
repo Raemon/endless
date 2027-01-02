@@ -6,8 +6,10 @@ const askLock = () => { clearTimeout(lockT); if (locked || !playing) return; try
 document.addEventListener('pointerlockerror', noLock);
 document.addEventListener('pointerlockchange', () => { const was = locked; locked = document.pointerLockElement === cv; if (locked) { hadLock = true; lockBy = 0; if (!playing) document.exitPointerLock(); } else if (was && playing) pause(); });
 addEventListener('mousemove', e => { if (playing && (locked || waitingForLock())) turnBy(e.movementX, e.movementY, .0021); });
-/** Sends a hand to what is marked, or has it let go; on foot, with nothing to take, a click uses what is looked at. */
-const reachOut = i => { const h = limb.hands[i]; if (hot && verbOf(hot) && h.state === 'free' && limb.mode !== 'hang' && !limb.findGrip(h, true, true)) act(); else press.hands[i] = true; }, reachAny = () => { const [a, b] = limb.hands; reachOut(b.state === 'free' ? 1 : a.state === 'free' ? 0 : (a.hold?.y ?? 0) < (b.hold?.y ?? 0) ? 0 : 1); }, sit = () => { me.sit = me.sit ? 0 : .01; };
+/** What can be used is meant rather than an edge further under the eye than this: many such things have one. */
+const LOW = .32, isMeant = hold => hold && hold.y > limb.eye.y - LOW;
+/** Sends a hand to what is marked, or has it let go; on foot, with nothing else to take, a click uses what is looked at. */
+const reachOut = i => { const h = limb.hands[i]; if (hot && verbOf(hot) && h.state === 'free' && limb.mode !== 'hang' && !isMeant(limb.findGrip(h, true, true))) act(); else press.hands[i] = true; }, reachAny = () => { const [a, b] = limb.hands; reachOut(b.state === 'free' ? 1 : a.state === 'free' ? 0 : (a.hold?.y ?? 0) < (b.hold?.y ?? 0) ? 0 : 1); }, sit = () => { me.sit = me.sit ? 0 : .01; };
 /** Keys that move the body: they do so with Ctrl held too, whatever a browser would make of the two together. */
 const MOVES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyC', 'KeyX', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight']), isCtrl = code => code.startsWith('Control');
 addEventListener('beforeunload', e => { if (playing && (key.ControlLeft || key.ControlRight)) e.preventDefault(); }); // Ctrl and W close the page before it can say no, but it can ask
