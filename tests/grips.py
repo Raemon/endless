@@ -2,7 +2,7 @@
 from browser import *
 t=T(7,320,200,init=SEEDED+UNPAINTED); t.go(); t.step(3,.02)
 t.ev("""/** Hangs by the right hand from the middle of an edge, and by the left from beside it. */
- window.hangFrom=L=>{const q=limb.makeHold(L,(L.lo+L.hi)/2),f=Climb.facing(L),at=[q.x+f.nx*.48,q.y-1.95,q.z+f.nz*.48];if(!limb.fits(...at,1.72))return false;walk.place(...at);limb.stamina=1;
+ window.hangFrom=L=>{const q=limb.makeHold(L,(L.lo+L.hi)/2),f=Climb.drawnEdge(ground,q),at=[q.x+f.nx*.48,q.y-1.95,q.z+f.nz*.48];if(!limb.fits(...at,1.72))return false;walk.place(...at);limb.stamina=1;
   const reach=(hand,p,n)=>{for(let i=0;i<n;i++){const e=limb.eye;walk.me.yaw=Math.atan2(e.x-p.x,e.z-p.z);walk.me.pitch=Math.atan2(p.y-e.y,Math.hypot(p.x-e.x,p.z-e.z));if(i===1)walk.press.hands[hand]=true;limb.stamina=1;walk.tick(1/60)}};reach(1,q,16);if(limb.hands[1].state!=='grip')return false;reach(0,{x:q.x-f.nz*.3,y:q.y,z:q.z+f.nx*.3},45);return true};
  window.tips=i=>body.figure.hands.hands[i].fingers.map(f=>{const p=f[2].localToWorld(new Vector3(0,0,-.012));p.x+=org.x;p.z+=org.z;return H.offRock(p)});0""")
 r=t.run("""const k=-1,[x,z]=[1747+.81*k,3449-.59*k];await H.stay(x,groundH(x,z)+.1,z);const m=walk.me,all=ground.ledgesNear(m.x,m.z,7,[],m.y+1.9,m.y+7).filter(L=>L.hi-L.lo>.08),out={hands:0,good:0,sunk:0,tips:0,marks:0,tilted:0,off:0,slips:0};

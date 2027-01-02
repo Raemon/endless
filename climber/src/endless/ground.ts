@@ -1,3 +1,4 @@
+import { whereFirst } from "@/lib/math";
 import { Faces, type RunFace } from "./faces";
 import { SLACK } from "../climber/blockClimber";
 import { PA, type Point, type RigBox, type RigHold, type RigLedge } from "../climber/pa";
@@ -323,16 +324,6 @@ export class Ground extends PA.World {
     const [x, z] = alongZ ? [e, mid] : [mid, e];
     return this.floor(x + nx * 0.15, z + nz * 0.15, y) < y - BURIED;
   }
-}
-
-/** Between where something is not so and where it is, how far along it comes to be: to a few millimetres, for a step of a ray. */
-function whereFirst(isSo: (t: number) => boolean, not: number, so: number): number {
-  for (let halving = 0; halving < 8; halving++) {
-    const mid = (not + so) / 2;
-    if (isSo(mid)) so = mid;
-    else not = mid;
-  }
-  return so;
 }
 
 const isRough = ({ kind, rough = false }: Kept): boolean => kind === ROCK || rough;

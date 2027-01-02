@@ -55,14 +55,13 @@ export function drawnEdge(ground: Ground, hold: RigHold): DrawnEdge {
   const cast = ground.skin.near(hold, ABOUT);
   const spotAt = (at: number, { out, y, rise, swell }: Side): EdgeSpot => ({ x: hold.x + nz * at + nx * out, y, z: hold.z - nx * at + nz * out, at, rise, swell });
   const sideAt = (at: number) => slice(cast, spotAt(at, LEVEL), nx, nz);
-  const levelAbout = ({ at, x, y, z }: EdgeSpot, half: number) => [-half, half].map((off) => ({ x: x + nz * off, y, z: z - nx * off, at: at + off, rise: 0, swell: 0 }));
 
-  const spots = edgeAlong(sideAt, hold.y).map(({ at, side }) => spotAt(at, side));
-  if (spots.length > 1) return { spots, nx, nz, isFelt: true };
-  const [felt] = spots;
-  if (felt) return { spots: levelAbout(felt, NUB).map((spot) => ({ ...spot, rise: felt.rise, swell: felt.swell })), nx, nz, isFelt: true };
-  const half = Math.min(UNFELT, (hold.L.hi - hold.L.lo) / 2);
-  return { spots: levelAbout(spotAt(0, { ...LEVEL, y: hold.y }), half), nx, nz, isFelt: false };
+  const found = edgeAlong(sideAt, hold.y);
+  const isFelt = found.length > 0;
+  const [{ at, side }] = isFelt ? found : [{ at: 0, side: { ...LEVEL, y: hold.y } }];
+  const half = isFelt ? NUB : Math.min(UNFELT, (hold.L.hi - hold.L.lo) / 2);
+  const spots = found.length > 1 ? found.map((felt) => spotAt(felt.at, felt.side)) : [-half, half].map((off) => spotAt(at + off, side));
+  return { spots, nx, nz, isFelt };
 }
 const LEVEL: Side = { out: 0, y: 0, rise: 0, swell: 0 };
 
@@ -119,6 +118,12 @@ function topAt(ray: Slice, out: number, { y }: Corner, most: number): number | n
   return far === null ? null : y + FROM.over - far;
 }
 
+/** How far out and up from a corner rock is met on the way in and down, from `over` off it to `most` past it. */
+function slantAt(ray: Slice, { out, y }: Corner, over: number, most: number): number | null {
+  const far = ray({ out: out + over, y: y + over }, -over - most, -over - most);
+  return far === null ? null : over - far / Math.SQRT2;
+}
+
 function slopeOf(close: number, far: number | null, apart = FURTHER - CLOSE): number {
   const by = far === null ? 0 : (far - close) / apart;
   return Math.abs(by) > STEEPEST ? 0 : by;
@@ -150,18 +155,15 @@ const isNear = (corner: Corner, guess: Corner, most: number) => Math.hypot(corne
 /** A corner that is cut off is where the cut is. */
 function onSurface(ray: Slice, corner: Corner): Corner {
   const off = CLOSE * 1.5;
-  const far = ray({ out: corner.out + off, y: corner.y + off }, -2 * off, -2 * off);
-  const cut = far === null ? 0 : far / Math.SQRT2 - off;
-  return cut > CUT ? { out: corner.out - cut, y: corner.y - cut } : corner;
+  const by = slantAt(ray, corner, off, off) ?? 0;
+  return by < -CUT ? { out: corner.out + by, y: corner.y + by } : corner;
 }
 
 /** Where rock that has no edge is first met on the way in and down to a spot. */
 function browNear(ray: Slice, guess: Corner, most: number): Side | null {
-  const { over } = FROM;
-  const far = ray({ out: guess.out + over, y: guess.y + over }, -over - most, -over - most);
-  if (far === null) return null;
-  const in_ = over - far / Math.SQRT2;
-  const brow = { out: guess.out + in_, y: guess.y + in_ };
+  const by = slantAt(ray, guess, FROM.over, most);
+  if (by === null) return null;
+  const brow = { out: guess.out + by, y: guess.y + by };
   if (!isNear(brow, guess, most)) return null;
   const rise = slopeOf(brow.y, topAt(ray, brow.out - FURTHER, brow, FURTHER), FURTHER);
   const swell = slopeOf(brow.out, faceAt(ray, brow.y - FURTHER, brow, FURTHER), FURTHER);

@@ -159,7 +159,7 @@ export class HillClimber extends BlockClimber {
   override holdAt(was: WrittenHold): RigHold | null {
     const { x, y, z, nx, nz, isLip } = was;
     for (const edge of this.hills.ledgesNear(x, z, 0.3, [], y - SAME_HOLD, y + SAME_HOLD)) {
-      const hold = this.makeHold(edge, clamp(edge.alongZ ? z : x, edge.lo, edge.hi));
+      const hold = this.makeHold(edge, clamp(alongOf(edge, was), edge.lo, edge.hi));
       if (edge.nx === nx && edge.nz === nz && distance(hold, was) < SAME_HOLD) return { ...hold, isLip };
     }
     return null;

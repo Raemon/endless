@@ -8,7 +8,7 @@ import { drawnEdge } from "./edge";
 import { GentleFeel } from "./feel";
 import { CAMERA_LEANS, EYE_LEANS, keepOffRock, Lean, sightIn } from "./head";
 import { AskewHands } from "./hands";
-import { facing, Ground, isCrimp, type Floor } from "./ground";
+import { Ground, isCrimp, type Floor } from "./ground";
 import { holdInSight } from "./sight";
 
 /** What the player asks for this frame: which way they push, what they hold down, and what they have just pressed. */
@@ -180,4 +180,4 @@ class Walk {
   }
 }
 
-Object.assign(globalThis, { Climb: { Walk, Figure, TUNE: PA.TUNE, isOnFoot, isCrimp, facing, drawnEdge } });
+Object.assign(globalThis, { Climb: { Walk, Figure, TUNE: PA.TUNE, isOnFoot, isCrimp, drawnEdge } });

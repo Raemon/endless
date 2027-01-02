@@ -1,4 +1,4 @@
-import { clamp, distance } from "@/lib/math";
+import { clamp, distance, whereFirst } from "@/lib/math";
 import { isOnFoot, otherHand, PA, type Point, type RigHand, type RigHold, type RigLedge, type RigPlayer } from "../climber/pa";
 import type { HillClimber } from "./climber";
 import { facing } from "./ground";
@@ -129,14 +129,9 @@ function nearestAlong(at: number, low: number, high: number, most: number, ownWa
 /** How far to go for something to hold that does not hold at nothing; no further than `most`. */
 function firstThatWillDo(holds: (off: number) => boolean, most: number): number | null {
   for (let near = 0; near < most; near += STEP) {
-    let far = Math.min(near + STEP, most);
+    const far = Math.min(near + STEP, most);
     if (!holds(far)) continue;
-    for (let halving = 0, short = near; halving < HALVINGS; halving++) {
-      const middle = (short + far) / 2;
-      if (holds(middle)) far = middle;
-      else short = middle;
-    }
-    return far;
+    return whereFirst(holds, near, far, HALVINGS);
   }
   return null;
 }

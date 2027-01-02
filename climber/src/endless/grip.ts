@@ -1,5 +1,5 @@
 import { Quaternion, Vector3 } from "three";
-import { clamp, lerp } from "@/lib/math";
+import { clamp, lerp, whereFirst } from "@/lib/math";
 import type { RigArm, RigHold } from "../climber/pa";
 import { DEPTHS, drawnEdge, roomAlong, type EdgeSpot, type Room } from "./edge";
 import type { Ground } from "./ground";
@@ -96,9 +96,9 @@ function jointOn(grip: Grip): Vector3 {
 }
 
 /** The joints of a finger from its knuckle to its tip, from the wrist, bent as in a pose and turned with the hand. */
-function jointsOf({ fingers, side }: RigArm, finger: number, pose: Float32Array, turn: Quaternion): Vector3[] {
+function jointsOf({ fingers, side }: RigArm, finger: number, pose: ArrayLike<number> & Pick<Float32Array, "slice">, turn: Quaternion): Vector3[] {
   const [knuckle, middle, last] = fingers[finger];
-  const [spread, bends] = [pose[finger * JOINTS + 3], pose.subarray(finger * JOINTS, finger * JOINTS + 3)];
+  const [spread, bends] = [pose[finger * JOINTS + 3], pose.slice(finger * JOINTS, finger * JOINTS + 3)];
   const at = knuckle.position.clone();
   const joints = [at.clone()];
   let bend = 0;
@@ -152,13 +152,7 @@ export function closeOn(grip: Grip, arm: RigArm, turn: Quaternion, pose: Float32
       bendTo(was);
       return false;
     }
-    let shut = bend + CLOSING;
-    for (let halving = 0; halving < HALVINGS; halving++) {
-      const between = (bend + shut) / 2;
-      if (isClear(between)) bend = between;
-      else shut = between;
-    }
-    bendTo(bend);
+    bendTo(whereFirst((more) => !isClear(more), bend, bend + CLOSING, HALVINGS));
     return true;
   };
   const isOn = [false, closeOne(MIDDLE), false, false];
