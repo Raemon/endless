@@ -1,6 +1,4 @@
-"""The eye is never in a stone that is drawn, though it stands out of the boxes that stop a body: walking up to one, jumping under one, pulling up past one, and seen from behind. Low roofs still let one by. The climber alone, among boxes, with stones drawn beside them.
-
-  python3 head.py high        instead, whether the page's own rock is felt far up a mountain"""
+"""The eye is never in a stone that is drawn, though it stands out of the boxes that stop a body: walking up to one, jumping under one, pulling up past one, and seen from behind. Low roofs still let one by. The climber alone, among boxes, with stones drawn beside them. Whether the page's own rock is felt is in holds.py, and what people build is in rooms.py."""
 from browser import *
 t=T(7,320,200); t.go(); t.step(3,.02)
 t.ev("""window.N={

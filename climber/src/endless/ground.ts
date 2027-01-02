@@ -47,12 +47,12 @@ function topOfHill(told: readonly Pierced[], hill: number, y: number): number {
   return top;
 }
 
-/** Rock as it is drawn, which only the page knows. */
+/** Rock as it is drawn, and what people built, which only the page knows. */
 export type Skin = {
-  /** Moves a spot until none of it is within `r`, or for so many rounds. Gives whether it came clear. */
-  clear(spot: Point, r: number): boolean;
-  /** How much of a way is open, from 0 to 1. */
-  along(x: number, y: number, z: number, dx: number, dy: number, dz: number): number;
+  /** Moves a spot until no rock is within `r` of it, nor anything built within `built`, or for so many rounds. Gives whether it came clear. */
+  clear(spot: Point, r: number, built: number): boolean;
+  /** How much of a way is open, from 0 to 1; or, of what people built, only of what stops a body. */
+  along(x: number, y: number, z: number, dx: number, dy: number, dz: number, onlyWhatStops?: boolean): number;
 };
 const BARE: Skin = { clear: () => true, along: () => 1 };
 /** A hold is looked for just off the rock it is on, and a little may still be in the way, in metres: fingers go over an edge, and holds are not quite where they are drawn. */
@@ -93,23 +93,11 @@ export class Ground extends PA.World {
   readonly faces = new Faces();
   skin = BARE;
 
-  /** Whether drawn rock, or a wall that people built, hides a hold from where they look. */
-  isHidden(from: Point, hold: RigHold): boolean {
-    const way = { x: hold.x + hold.nx * OFF_ROCK - from.x, y: hold.y + OFF_ROCK - from.y, z: hold.z + hold.nz * OFF_ROCK - from.z };
-    const isBarred = (open: number) => (1 - open) * Math.hypot(way.x, way.y, way.z) > HIDES;
-    return isBarred(this.masonryAlong(from, way)) || isBarred(this.skin.along(from.x, from.y, from.z, way.x, way.y, way.z));
+  /** Whether rock or what people built, as it is drawn, hides a hold from where they look. */
+  isHidden({ x, y, z }: Point, hold: RigHold): boolean {
+    const [dx, dy, dz] = [hold.x + hold.nx * OFF_ROCK - x, hold.y + OFF_ROCK - y, hold.z + hold.nz * OFF_ROCK - z];
+    return (1 - this.skin.along(x, y, z, dx, dy, dz)) * Math.hypot(dx, dy, dz) > HIDES;
   }
-
-  /** How much of a way is open, from 0 to 1, before a block of masonry that is drawn just as its box is. Turned ones are not asked about, nor the boxes of edges. */
-  private masonryAlong({ x, y, z }: Point, way: Point): number {
-    const met = super.query(
-      Math.min(x, x + way.x), Math.min(y, y + way.y), Math.min(z, z + way.z),
-      Math.max(x, x + way.x), Math.max(y, y + way.y), Math.max(z, z + way.z), this.between,
-    ) as Kept[];
-    const exact = met.filter((box) => !isRough(box) && !box.sides);
-    return Math.min(1, ...exact.map((box) => entryInto(box, { x, y, z }, way)));
-  }
-  private readonly between: RigBox[] = [];
 
   /** Of each square, where boxes tell of it. */
   private readonly pierced = new Map<string, Pierced[]>();
@@ -340,14 +328,6 @@ function whereFirst(isSo: (t: number) => boolean, not: number, so: number): numb
     else not = mid;
   }
   return so;
-}
-
-/** How far along a way, as a share of it, it enters a box from outside; for ever if it does not. */
-function entryInto({ x0, y0, z0, x1, y1, z1 }: RigBox, from: Point, way: Point): number {
-  const sides = [[x0, x1, from.x, way.x], [y0, y1, from.y, way.y], [z0, z1, from.z, way.z]];
-  const spans = sides.map(([low, high, at, by]) => [(low - at) / by, (high - at) / by].sort((a, b) => a - b));
-  const [enters, leaves] = [Math.max(...spans.map(([first]) => first)), Math.min(...spans.map(([, last]) => last))];
-  return enters >= 0 && enters < leaves ? enters : Infinity;
 }
 
 const isRough = ({ kind, rough = false }: Kept): boolean => kind === ROCK || rough;

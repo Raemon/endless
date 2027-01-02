@@ -160,6 +160,8 @@ export declare class RigPlayer {
   yaw: number;
   bodyYaw: number;
   height: number;
+  /** How high over the feet the eye is, and is to be. */
+  eyeOff: number;
   eyeOffT: number;
   onGround: boolean;
   crouched: boolean;

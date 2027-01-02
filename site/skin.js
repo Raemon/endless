@@ -1,8 +1,9 @@
-// What keeps a head out of the stones as they are drawn: they stand out of the boxes that stop a body by as much as a hand's breadth, and may be seen before those have come. And what they hide.
+// What keeps a head out of what is drawn, and what that hides. Stones stand out of the boxes that stop a body by as much as a hand's breadth, and may be seen before those have come; and bodies pass through the lesser parts of what people build.
 const Skin = (() => {
   const LASTS = .5; // how long what was looked up is good for, in seconds: stones may still be coming
   const SPARE = .6; // how much further about is looked than is asked for, in metres
   const ARMS = 2; // whoever looks along one line looks along others, to all that is in reach
+  const NEAR = .4; // what is looked up about a head: as far as it is ever moved
   const ROUNDS = 6; // how often a ball is moved, at most
   const LEFT = .02; // a ball this far in yet after the last of them has no room
   const DEEP = .1; // how far in a ball may have got: a back seen from further off belongs to a stone that others hide
@@ -14,7 +15,7 @@ const Skin = (() => {
     return {
       about({ x, y, z }, r) {
         const known = kept.find(k => isGood(k, { x, y, z }, r)); if (known) return known;
-        const made = { x, y, z, r: r + SPARE, at: time, found: Rocks.about(x, y, z, r + SPARE) }; kept = [made, ...kept.slice(0, 1)]; return made;
+        const made = { x, y, z, r: r + SPARE, at: time, found: Rocks.about(x, y, z, r + SPARE), blocks: Masonry.blocks(x, y, z, r + SPARE), parts: Masonry.parts(x, y, z, r + SPARE) }; kept = [made, ...kept.slice(0, 1)]; return made;
       },
       forget() { kept = []; },
     };
@@ -22,7 +23,7 @@ const Skin = (() => {
   const touched = remembering(), seen = remembering(), behind = remembering(); // what a head is felt for among, what hands reach, and what is between the head and a camera behind it: apart, for the first is far the fewest and the oftenest asked
   const tri = new THREE.Triangle(), ball = new Vector3(), nearest = new Vector3(), out = new Vector3();
   /** The triangles found, each as its corners and which way it faces, from the spot they were looked up about. */
-  function facing({ found, x, y, z }) {
+  function facing({ x, y, z }, found) {
     const faces = new Float32Array(found.reduce((n, { I }) => n + I.length / 3, 0) * SIZE), { a, b, c } = tri, n = new Vector3(), from = new Vector3(); let at = 0;
     for (const { p, s, t, I } of found) {
       from.set(x - t.x * s, y, z - t.z * s); // heights are not counted from the tile
@@ -41,17 +42,25 @@ const Skin = (() => {
     }
     return best < r ? isBehind ? r + best : r - best : 0;
   }
+  /** How far the ball is from a block, and which way off it, into `off`; inside one, less than nothing, and the shortest way out. */
+  const off = new Vector3(); function offBlock({ p, h, ways }) {
+    const a = ball.x - p[0], b = ball.y - p[1], c = ball.z - p[2]; let out2 = 0, in_ = -Infinity, side = 0, sign = 1; off.set(0, 0, 0);
+    for (let k = 0; k < 3; k++) { const w = ways[k], at = w[0] * a + w[1] * b + w[2] * c, by = abs(at) - h[k], s = at < 0 ? -1 : 1; if (by > in_) { in_ = by; side = k; sign = s; } if (by > 0) { out2 += by * by; off.x += w[0] * by * s; off.y += w[1] * by * s; off.z += w[2] * by * s; } }
+    if (!out2) { off.fromArray(ways[side]).multiplyScalar(sign); return in_; } const far = sqrt(out2); off.divideScalar(far); return far;
+  }
+  /** As `wayOut`, for what people built: off the nearest block, or off the other parts if there is none. */
+  function wayOffBuilt(about, r) { let best = r; for (const b of about.blocks) { const d = offBlock(b); if (d < best) { best = d; out.copy(off); } } return r - best || (about.parts.length ? wayOut(about.walls ??= facing(about, about.parts), r) : 0); }
   return {
-    /** Moves a spot until nothing drawn is within `r` of it, or for so many rounds. Gives whether it came clear. */
-    clear(spot, r) {
-      const about = touched.about(spot, r * 2), faces = about.faces ??= facing(about); ball.subVectors(spot, about); let far = 0;
-      for (let i = 0; i < ROUNDS && (far = wayOut(faces, r)); i++) ball.addScaledVector(out, far);
+    /** Moves a spot until no rock is within `r` of it, nor anything built within `built`, or for so many rounds. Gives whether it came clear. */
+    clear(spot, r, built) {
+      const about = touched.about(spot, NEAR), rock = about.rock ??= facing(about, about.found); ball.subVectors(spot, about); let far = 0;
+      for (let i = 0; i < ROUNDS; i++) { far = wayOut(rock, r); if (far) ball.addScaledVector(out, far); const more = built > 0 ? wayOffBuilt(about, built) : 0; if (more) ball.addScaledVector(out, more); far = max(far, more); if (!far) break; }
       Object.assign(spot, { x: ball.x + about.x, y: ball.y + about.y, z: ball.z + about.z }); return far < LEFT;
     },
-    /** How much of a way is open, as far as stones are drawn. */
-    along(x, y, z, dx, dy, dz) {
-      const far = hypot(dx, dy, dz), found = far > ARMS ? behind.about({ x: x + dx / 2, y: y + dy / 2, z: z + dz / 2 }, far / 2).found : seen.about({ x, y, z }, ARMS).found;
-      return Rocks.along({ x, y, z, dx, dy, dz, t: 1 }, found);
+    /** How much of a way is open, as far as what is drawn goes; or, of what people built, only what stops a body. */
+    along(x, y, z, dx, dy, dz, onlyWhatStops) {
+      const far = hypot(dx, dy, dz), about = far > ARMS ? behind.about({ x: x + dx / 2, y: y + dy / 2, z: z + dz / 2 }, far / 2) : seen.about({ x, y, z }, ARMS);
+      let open = Rocks.along({ x, y, z, dx, dy, dz, t: 1 }, about.found); if (about.parts.length) open = Rocks.along({ x, y, z, dx, dy, dz, t: open }, about.parts); for (const b of about.blocks) { if (onlyWhatStops && !b.stops) continue; const at = entry(b, x - about.x, y - about.y, z - about.z, dx, dy, dz, open); if (at > 0) open = at; } return open;
     },
     forget() { touched.forget(); seen.forget(); behind.forget(); },
   };

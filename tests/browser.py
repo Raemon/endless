@@ -18,6 +18,11 @@ HELP="""window.H={/** What a bare climber is asked for in a frame: nothing, but 
  /** Waits until nothing is missing within a few hundred metres, and does away with the mist. */
  clear:async()=>{for(let i=0;i<1200&&landMissing()<400|Rocks.missing()<400|sitesMissing()<200;i++){walk.stream(true);patch();siting.now();siteStream();await H.wait(25)}survey();walk.settle(true);Mist.clear()},
  wait:ms=>new Promise(r=>setTimeout(r,ms)),key:(c,d)=>dispatchEvent(new KeyboardEvent(d?'keydown':'keyup',{code:c})),
+ /** A block as the generator gives it: its middle, turn and half sizes, which way it turns, and how solid it is. And some of them sorted into squares, as the page has them. */
+ block:([x,y,z,turn,w,h,d],axis=0,solid=1)=>{const {BLOCK:B,PACK:[AXIS,SOLID]}=SHARED,b=new Array(B.n).fill(0);b[0]=x;b[1]=y;b[2]=z;b[B.turn]=turn;b[B.wide]=w;b[B.high]=h;b[B.deep]=d;b[B.kind]=axis*AXIS+solid*SOLID;return b},
+ build:blocks=>shaping(SHARED).squares(new Float32Array(blocks.flat()),24,[0,0,0]),
+ /** Has these squares of blocks be all that is drawn, for a climber alone in a world of its own. */
+ drawOnly:(ground,squares)=>{Masonry.squares=()=>squares;Masonry.parts=()=>[];Rocks.about=()=>[];Skin.forget();ground.skin=Skin},
  seen:new Map(),site:async(i,j)=>{const k=i+','+j;if(!H.seen.has(k))H.seen.set(k,(await Gen.ask('site',i,j)).json);return H.seen.get(k)},
  /** The nearest place to the middle of the world of a kind (any, if 0) that will do, passing over the first few. */
  find:async(kind,ok=()=>true,skip=0)=>{for(let r=0;r<40;r++)for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){if(Math.max(Math.abs(i),Math.abs(j))!==r)continue;const k=Gen.now.kind(i,j);if(!k||kind&&k!==kind)continue;const s=await H.site(i,j);if(ok(s)&&!skip--)return s}},

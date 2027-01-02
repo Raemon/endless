@@ -108,7 +108,7 @@ function startSecrets(s) {
   for (const q of s.secrets) { WORK[q.how].start?.(q, s); if (works.has(q.key) && !WORK[q.how].always) follow(q, works.get(q.key)); if (q.small) q.small.visible = false; } showSecrets(s, true);
 }
 /** What is solid about a secret now: a door until it is done, a bridge once it is. Kept only while someone is near. */
-function firm(s, q, near = q.near) { q.near = near; if (q.boxes) { ground.take(q.boxes); q.boxes = null; } if (!near) return; const b = [...q.wait.filter(w => w.on === q.done).flatMap(w => w.b), ...(q.solid || [])]; if (b.length) q.boxes = ground.addBoxes(new Float64Array(b)); }
+function firm(s, q, near = q.near) { q.near = near; Skin.forget(); if (q.boxes) { ground.take(q.boxes); q.boxes = null; } if (!near) return; const b = [...q.wait.filter(w => w.on === q.done).flatMap(w => w.b), ...(q.solid || [])]; if (b.length) q.boxes = ground.addBoxes(new Float64Array(b)); }
 /** Things that are there only before, or only after. */
 function showSecrets(s, now) { for (const q of s.secrets) { const f = q.fall; for (const m of q.veiled) m.visible = q.done && !m.userData.gone; for (const m of [...q.n.late || [], ...q.n.later || []]) { m.visible = q.done; const k = now ? 1 : clamp(f * 1.6, .02, 1); m.scale.y = k; } for (const m of [...q.n.early || [], ...q.n.earlier || []]) m.visible = f < .98; for (const n of ['door', 'slab', 'lid', 'cairn', 'heap', 'latch']) for (const m of q.n[n] || []) { const p = m.userData.p.p; m.visible = f < .985; m.position.y = p[1] - f * 2.45; m.position.x = p[0] + (f > .02 && f < .95 ? sin(time * 60) * .006 : 0); } } }
 function secretsLook(s, d) {

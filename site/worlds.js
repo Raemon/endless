@@ -51,8 +51,8 @@ async function depart() {
 $('go').onclick = () => { if (world && !isHere()) goTo(draft); else if (!world) depart(); else setOut(); };
 function setOut() { Snd.start(); Snd.region(moodNow.seed); resume(); }
 /** A page holds one world. For another it is opened again, and goes straight there. */
-const GOING = 'endless-going', goTo = w => { try { sessionStorage.setItem(GOING, toHash(w)); } catch { /* then one more click */ } location.hash = toHash(w); location.reload(); };
-const wasGoing = () => { try { const h = sessionStorage.getItem(GOING); sessionStorage.removeItem(GOING); return h; } catch { return null; } };
+const BOUND_FOR = 'endless-going', goTo = w => { try { sessionStorage.setItem(BOUND_FOR, toHash(w)); } catch { /* then one more click */ } location.hash = toHash(w); location.reload(); };
+const wasGoing = () => { try { const h = sessionStorage.getItem(BOUND_FOR); sessionStorage.removeItem(BOUND_FOR); return h; } catch { return null; } };
 
 /* Rolling a world: see what it would be like before going there. At first it is the one in the address, or else the one they last went to. */
 let draft, peeks = 0; const goLabel = () => { $('go').textContent = isHere() || savedIn(draft) ? 'Continue' : 'Start'; };

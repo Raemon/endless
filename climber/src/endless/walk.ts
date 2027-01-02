@@ -5,7 +5,7 @@ import { Viewpoint } from "../climber/viewpoint";
 import { isInReach } from "./aim";
 import { HillClimber } from "./climber";
 import { GentleFeel } from "./feel";
-import { keepOut, sightIn } from "./head";
+import { CAMERA_LEANS, EYE_LEANS, keepOffRock, Lean, sightIn } from "./head";
 import { AskewHands } from "./hands";
 import { facing, Ground, isCrimp, type Floor } from "./ground";
 import { holdInSight } from "./sight";
@@ -38,6 +38,7 @@ class Walk {
   readonly ground: Ground;
   readonly climber: HillClimber;
   readonly view: Viewpoint;
+  private readonly leans: { eye: Lean; camera: Lean };
   readonly figure = new Figure(AskewHands);
   readonly events: RigEvent[] = [];
   private readonly input: RigInput = {
@@ -53,9 +54,11 @@ class Walk {
   constructor(floor: Floor, private readonly waterAt: (x: number, z: number) => number) {
     this.ground = new Ground(floor);
     this.climber = new HillClimber(this.ground);
-    this.view = new Viewpoint(sightIn(this.ground), { yaw: 0, pitch: 0 }, (spot, from) =>
-      keepOut(this.ground, spot, from && { ...from, y: from.y - this.climber.stoop }),
-    );
+    this.leans = { eye: new Lean(this.ground, EYE_LEANS), camera: new Lean(this.ground, CAMERA_LEANS) };
+    this.view = new Viewpoint(sightIn(this.ground), { yaw: 0, pitch: 0 }, (spot, seconds, from) => {
+      keepOffRock(this.ground, spot, from && { ...from, y: from.y - this.climber.stoop });
+      (from ? this.leans.eye : this.leans.camera).apply(spot, seconds);
+    });
     this.ownTheLens();
   }
 
@@ -83,6 +86,8 @@ class Walk {
     this.climber.reset({ x, y, z, yaw });
     this.climber.scree.x = this.climber.scree.z = 0;
     this.view.settle(this.climber);
+    this.leans.eye.reset();
+    this.leans.camera.reset();
   }
 
   /** Something outside them moves them, a current or a trunk they lean on, as far as walls allow. */
