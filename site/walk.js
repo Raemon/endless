@@ -34,7 +34,7 @@ function stride() {
 }
 /** Geysers, which throw up whoever stands on them. */
 function jets() {
-  for (const s of sites.values()) if (s.jets) s.jets.forEach((j, i) => { const v = s.vents[i], c = (time + i * 2.7) % v[3], up = c < 1.3 ? sin(c / 1.3 * PI) : 0, h = up * v[2] * .75; j.tick(max(.1, h), 2.2, up * .8, 1.1); const d = hypot(s.x + v[0] - me.x, s.z + v[1] - me.z); if (c < dt * 1.5 && d < 90) Snd.puff(500, .3 * (1 - d / 90), 1.3, .5, 1800); if (c < .5 && d < 1.3 && me.y < s.y + 1.5) { limb.vel.y = v[2]; limb.onGround = limb.jumping = false; me.sit = 0; } });
+  for (const s of sites.values()) if (s.jets) s.jets.forEach((j, i) => { const v = s.vents[i], c = (time + i * 2.7) % v[3], up = c < 1.3 ? sin(c / 1.3 * PI) : 0, h = up * v[2] * .75; j.tick(max(.1, h), 2.2, up * .8, 1.1); const d = hypot(s.x + v[0] - me.x, s.z + v[1] - me.z); if (c < dt * 1.5 && d < 90) Snd.puff(350, .3 * (1 - d / 90), 1.3, .5, 1100, sideOf(s.x + v[0], s.z + v[1])); if (c < .5 && d < 1.3 && me.y < s.y + 1.5) { limb.vel.y = v[2]; limb.onGround = limb.jumping = false; me.sit = 0; } });
 }
 /** In a cave. */
 const isUnderground = () => me.y < groundH(me.x, me.z) - 1.5;

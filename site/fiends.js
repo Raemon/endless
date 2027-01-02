@@ -194,7 +194,7 @@ function tread(f) {
   const isNear_ = farOff(f, me) < 70, floor_ = isNear_ ? groundH(f.x, f.z) : farH(f.x, f.z), was = f.gait;
   f.y = mix(f.y, isAfloat(f) ? max(floor_, waterH(f.x, f.z)) : floor_, min(1, dt * 9));
   f.gait += f.sp * dt / f.j.stride;
-  if (!isAfloat(f) && f.j.tall > 2.4 && f.sp > .4 && floor(f.gait * 2) !== floor(was * 2)) thud(farOff(f, me));
+  if (!isAfloat(f) && f.j.tall > 2.4 && f.sp > .4 && floor(f.gait * 2) !== floor(was * 2)) thud(f);
 }
 
 /* ---- Being caught. Each page asks for its own walker, whoever minds the horror ---- */
@@ -217,15 +217,17 @@ function getCaught() {
 const lash = () => Snd.puff(700, .3, .2, 1.5, 200);
 
 function cry(f, d) {
-  const low = 420 / (1 + f.j.tall * .8), v = .5 * smooth(90, 8, d);
-  Snd.puff(low, v, 1.1, 5, low * .45);
-  Snd.puff(low * 3.1, v * .4, .8, 8, low * 1.6);
+  const low = 420 / (1 + f.j.tall * .8), v = .5 * smooth(90, 8, d), side = sideOf(f.x, f.z);
+  Snd.puff(low, v, 1.1, 5, low * .45, side);
+  Snd.puff(low * 3.1, v * .4, .8, 8, low * 1.6, side);
   alarm(f.x, f.z, 70, 'hunter', f);
 }
 
-function thud(d) {
+/** Something heavy puts a foot down. */
+function thud(f) {
+  const d = farOff(f, me);
   if (d > 60) return;
-  Snd.puff(48, .32 * (1 - d / 60), .35, .8);
+  Snd.puff(48, .32 * (1 - d / 60), .35, .8, 0, sideOf(f.x, f.z));
   quake = max(quake, .12 * (1 - d / 40));
 }
 

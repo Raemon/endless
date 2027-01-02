@@ -78,11 +78,11 @@ function places() {
   let near = 0, pan = 0; const half = floor(wrapTo(day, 1) / .66), rung = half !== dayT; dayT = half; // town bells mark the ends of the day
   for (const s of sites.values()) { if (!s.grp) continue; const dx = me.x - s.x, dz = me.z - s.z, d = hypot(dx, dz), n = s.named; if (d > 700) continue;
     s.stacks.forEach((m, i) => m.tick(d < 500 ? 9 : 0, 2.2, d < 500 ? .22 + .05 * sin(i) : 0, .07)); if (d > 260) continue;
-    if (rung && s.kind === 'Town' && s.alive) Snd.toll(); if (s.maker && d < 70) { near = max(near, .1 * (1 - d / 70) ** 2); pan = clamp((-dx * cos(me.yaw) + dz * sin(me.yaw)) / max(d, 1), -1, 1); }
+    if (rung && s.kind === 'Town' && s.alive) Snd.toll(sideOf(s.x, s.z)); if (s.maker && d < 70) { near = max(near, .05 * (1 - d / 70) ** 2); pan = sideOf(s.x, s.z); }
     if (d < s.r && (s.kind === 'Town' || s.kind === 'Camp') && limb.onGround && limb.mode === 'loco') restAt(s.x, s.z);
     if (!s.tidied) { s.tidied = true; for (const h of [...s.hots]) if (['take', 'wear'].includes(h.act) && opened.has(mark(h))) gone(h); }
     n.gift?.forEach((m, i) => { m.rotation.y += dt * .7; m.position.y = m.userData.p.p[1] + sin(time * 1.5 + i) * .05; });
-    n.flame?.forEach(m => { m.scale.set(1 + .12 * sin(time * 11), 1 + .16 * sin(time * 9.1), 1 + .12 * cos(time * 13)); m.rotation.y = time * 2; }); if (s.smoke) s.smoke.tick(14, 2.6, .3, .1); if (n.traveller) { n.traveller[0].rotation.z = sin(time * .8) * .02; if (d < 12 && random() < dt * 5) Snd.puff(1200 + random() * 2500, .03, .03, 6); }
+    n.flame?.forEach(m => { m.scale.set(1 + .12 * sin(time * 11), 1 + .16 * sin(time * 9.1), 1 + .12 * cos(time * 13)); m.rotation.y = time * 2; }); if (s.smoke) s.smoke.tick(14, 2.6, .3, .1); if (n.traveller) { n.traveller[0].rotation.z = sin(time * .8) * .02; crackle(s.x, s.z, .05, 14); }
     for (const q of s.people) { const x = s.x + q.m.position.x, z = s.z + q.m.position.z, e = hypot(me.x - x, me.z - z), to = e < 6 ? atan2(me.x - x, me.z - z) : q.ry + sin(time * .13 + q.ry * 9) * .7; q.m.rotation.y += angTo(q.m.rotation.y, to) * min(1, dt * 2.5); q.m.rotation.z = sin(time * .9 + q.ry * 5) * .015; }
     secretsLook(s, d);
   }
