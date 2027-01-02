@@ -17,12 +17,14 @@ function tendHearth() {
   if (d > 260) return;
   hearth.flame.scale.set(1 + .12 * sin(time * 11), 1 + .16 * sin(time * 9.1), 1 + .12 * cos(time * 13));
   hearth.smoke.tick(14, 2.6, .3, .1);
-  if (d < 14 && random() < dt * 5) Snd.puff(900 + random() * 2600, .035 * (1 - d / 14), .04, 5);
+  crackle(hearth.x, hearth.z, .035, 14);
   if (d < 6 && playing && limb.onGround) restAt(me.x, me.z);
 }
 
 /* ---- Every frame, after the light has been worked out ---- */
 let gloom = 0;
+/** How much of what lives keeps quiet here, 0 to 1. */
+const dreadHere = () => wood ? max(gloom, rotAt(me.x, me.z)) : 0;
 
 function brood() {
   if (!wood) return;
@@ -52,10 +54,10 @@ function darken() {
 const whispering = every(6, 9);
 
 const WHISPERS = [
-  k => Snd.puff(70, .2 * k, 3.5, 2, 48),
-  k => { for (let i = 0; i < 3; i++) later(i * .17 + random() * .1, () => Snd.puff(2300 + random() * 900, .03 * k, .05, 9)); },
+  k => Snd.puff(70, .2 * k, 3.5, 2, 48, random() * 2 - 1),
+  k => { const side = random() * 2 - 1; for (let i = 0; i < 3; i++) Snd.puff(1500 + random() * 700, .03 * k, .05, 9, 0, side, i * .17 + random() * .1); },
   k => { Snd.note(-9, .05 * k, random() * 2 - 1, 2); Snd.note(-9, .05 * k, 0, 2, .2, 58.3); },
-  k => Snd.puff(420, .05 * k, 1.8, 6, 260),
+  k => Snd.puff(420, .05 * k, 1.8, 6, 260, random() * 2 - 1),
 ];
 
 function whispers() {

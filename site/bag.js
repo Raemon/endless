@@ -69,7 +69,7 @@ function useHand(down) { pulse = down; const id = inHand(); if (!down || cool > 
 /** The coil. */
 function bound() { if (limb.mode !== 'loco' || !limb.onGround && !me.ride) return false; limb.vel.y = 17.5; limb.vel.x += -sin(me.yaw) * 9; limb.vel.z += -cos(me.yaw) * 9; limb.onGround = limb.jumping = false; me.ride = null; me.sit = 0; Snd.puff(300, .2, .4, 1, 1500); Snd.note(7, .1); }
 /** The bell: whatever is still shut hereabouts answers, and shows where it is. */
-function toll() { Snd.note(9, .26, 0, 1); Snd.note(12, .12, 0, 1, .3); wave(me.x, me.z, .5); let n = 0; for (const s of sites.values()) if (!s.wait) for (const q of s.secrets) { const x = s.x + q.p[0], z = s.z + q.p[2]; if (q.done || n > 8 || hypot(x - me.x, z - me.z) > 420) continue; n++; pillar(x, z, 9); Snd.note(5 + n * 2, .06, clamp((x - me.x) / 100, -1, 1), 1, .5 + n * .22); } if (!n) later(.6, refuse); }
+function toll() { Snd.note(9, .26, 0, 1); Snd.note(12, .12, 0, 1, .3); wave(me.x, me.z, .5); let n = 0; for (const s of sites.values()) if (!s.wait) for (const q of s.secrets) { const x = s.x + q.p[0], z = s.z + q.p[2]; if (q.done || n > 8 || hypot(x - me.x, z - me.z) > 420) continue; n++; pillar(x, z, 9); Snd.note(5 + n * 2, .06, sideOf(x, z), 1, .5 + n * .22); } if (!n) later(.6, refuse); }
 /** A light that stands over a spot for a while. */
 function pillar(x, z, life, c = 0xffe6a0) { const g = new THREE.CylinderGeometry(.7, .7, 90, 10, 1, true); g.translate(0, 45, 0); const m = new THREE.Mesh(g, beamMat(c, 0)); tempAdd(m, x, surf(x, z), z, life, t => { m.material.uniforms.o.value = .55 * min(1, t.t * 2) * smooth(life, life - 2, t.t); }); }
 let stalks = [];
