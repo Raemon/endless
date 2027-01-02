@@ -8,7 +8,7 @@ t.ev("""window.A={
  /** Someone in front of a wall at z = -1 that has these on it. */
  before(boxes,off=.45){const w=new Climb.Walk(()=>0,()=>-999);w.ground.addBoxes(new Float64Array([-3,-1,-2,3,6,-1,3,...boxes]));w.put(0,.01,-.86+off,0);A.run(w,20);return w},
  /** What is marked as in reach. */
- clear:w=>w.holds().filter(h=>!h.isTooFar),
+ clear:w=>w.holds().filter(h=>!h.isOutOfReach),
  look(w,x,y,z){const e=w.climber.eye;w.view.yaw=Math.atan2(e.x-x,e.z-z);w.view.pitch=Math.atan2(y-e.y,Math.hypot(x-e.x,z-e.z));A.run(w,1)},
  /** What is marked for the right hand as they look from one end of a line to the other, a centimetre at a time: the furthest from where they look, the longest jump, and the nearest to the other hand. */
  sweep(w,from,to,spared=()=>false){const long=Math.hypot(to[0]-from[0],to[2]-from[2]),n=Math.round(long*100),other=w.climber.hands[0].hold;let was=null,off=0,jump=0,near=9,none=0;
@@ -36,7 +36,7 @@ check('stood before a ledge as high as the chest, or the hips',r,r==[[1.5,True,1
 r=t.ev("""[.93,.97].map(far=>{const w=A.before([]),l=w.climber,s=l.shoulder(l.hands[0],{x:0,y:0,z:0}),y=s.y+Math.sqrt(far*far-(s.z+.86)**2);w.ground.addBoxes(new Float64Array([-2,y-.1,-1,2,y,-.86,1]));A.look(w,s.x,y,-.86);return [A.clear(w).some(h=>h.hand===0),!!A.click(w,0)]})""")
 check('stood on their toes for one, and one higher still',r,r==[[True,True],[False,False]])
 r=t.ev("""[.04,.12].map(over=>{const w=new Climb.Walk(()=>0,()=>-999),l=w.climber;w.put(0,.01,-.4,0);A.run(w,20);const e=l.eye,rise=(1.85+over-e.y)/(e.z+1),far=e.y+rise*(e.z+3.36);
- w.ground.addBoxes(new Float64Array([-2,0,-1.2,2,1.85,-1,1,-3,-1,-4,3,6,-3.5,3,-2,far-.1,-3.5,2,far,-3.36,1]));A.look(w,0,far,-3.36);const all=w.holds();return [all.length>0,all.every(h=>h.isTooFar),all.every(h=>Math.abs(h.y-(all[0].isTooFar?far:1.85))<.001),!!A.click(w,1)]})""")
+ w.ground.addBoxes(new Float64Array([-2,0,-1.2,2,1.85,-1,1,-3,-1,-4,3,6,-3.5,3,-2,far-.1,-3.5,2,far,-3.36,1]));A.look(w,0,far,-3.36);const all=w.holds();return [all.length>0,all.every(h=>h.isOutOfReach),all.every(h=>Math.abs(h.y-(all[0].isOutOfReach?far:1.85))<.001),!!A.click(w,1)]})""")
 check('past a near edge: just over it, and well over it',r,r==[[True,False,True,True],[True,True,True,False]])
 r=t.ev("""[[0,0],[.5,0],[-.9,.6],[.3,1.3],[1.5,0],[-1.7,-.3],[2.2,0],[3.1,0],[3.1,.8],[-2.6,-.9]].map(([yaw,pitch])=>{const w=A.before([...A.RAIL,-2,2.2,-1,2,2.3,-.86,1]),l=w.climber;A.look(w,0,1.85,-.86);A.click(w,0);l.world.floor=()=>-50;w.view.yaw=yaw;w.view.pitch=pitch;A.run(w,1);
  const m=A.clear(w).find(h=>h.hand===1),h=A.click(w,1);return [yaw,m?+m.x.toFixed(2)+'/'+m.y:null,h?+h.x.toFixed(2)+'/'+h.y:null,m&&h?Math.hypot(m.x-h.x,m.y-h.y,m.z-h.z)<.02:!m&&!h]})""")

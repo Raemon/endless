@@ -56,7 +56,7 @@ function reachOf(climber: RigPlayer): number {
 const shoulderOf = (climber: RigPlayer, hand: RigHand) => climber.shoulder(hand, { x: 0, y: 0, z: 0 });
 
 /** Whether a hand gets as far as a spot, leaning if the other hand holds on. */
-export function isInReach(climber: HillClimber, hand: RigHand, hold: RigHold): boolean {
+function isInReach(climber: HillClimber, hand: RigHand, hold: RigHold): boolean {
   const other = otherHand(climber, hand);
   if (!other.hold) return distance(hold, shoulderOf(climber, hand)) <= reachOf(climber);
   return climber.mode === "hang" ? canLeanTo(climber, hand, hold) : climber.feasibleWith(hand, hold.x, hold.y, hold.z, hold.nx, hold.nz, other);

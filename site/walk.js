@@ -51,7 +51,7 @@ async function fallen() {
   job = null; aiming.now(); if (!live) day = wood ? nextDawn(day) : day + .22; await travel(rest.x, rest.z, true); dying = 0; pips();
 }
 
-/** Where a free hand would take hold, or would if it reached so far (half as clear): a thin line folded over the very edge, as it is drawn. And how long the hands have left. */
+/** Where a free hand would take hold, or what is looked at and no hand can have (half as clear): a thin line folded over the very edge, as it is drawn. And how long the hands have left. */
 const WIDE = { top: .004, face: .004, off: .0015 }, LONG = .055, ARM = 1.5; // how far it goes in over the top and down the face, and how far off them it lies; how far to either side of the hold; and further off than this it is wider, to look as wide
 const IN_REACH = .85, HOLD = new Color(1.6, .8, .04), TIPS_ONLY = new Color(1.6, .22, .06); // no brighter, or half as clear does not look it; an edge with room for fingertips only will not be held for long
 const MOST_SPOTS = 24, markShape = () => { const g = new THREE.BufferGeometry(), I = []; for (let i = 0; i < (MOST_SPOTS - 1) * 3; i += 3) for (const k of [0, 1]) I.push(i + k, i + k + 1, i + k + 4, i + k, i + k + 4, i + k + 3); g.setIndex(I); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MOST_SPOTS * 9), 3)); return g; }; // for each spot along it: down the face, the edge, in over the top
@@ -64,6 +64,6 @@ function layMark(m, q) {
   m.geometry.setDrawRange(0, (line.length - 1) * 12); m.geometry.attributes.position.needsUpdate = true; shift(m, q.x, q.z); m.position.y = q.y;
 }
 function grips() {
-  { const h = playing && !bird && !travelling ? body.holds() : []; gripMarks.forEach((m, i) => { const q = h.find(o => o.hand === i); m.visible = !!q; if (q) { layMark(m, q); m.material.opacity = q.isTooFar ? IN_REACH / 2 : IN_REACH; m.material.color.copy(Climb.isCrimp(q) ? TIPS_ONLY : HOLD); } }); }
+  { const h = playing && !bird && !travelling ? body.holds() : []; gripMarks.forEach((m, i) => { const q = h.find(o => o.hand === i); m.visible = !!q; if (q) { layMark(m, q); m.material.opacity = q.isOutOfReach ? IN_REACH / 2 : IN_REACH; m.material.color.copy(Climb.isCrimp(q) ? TIPS_ONLY : HOLD); } }); }
   const k = limb.stamina, e = $('grip'); e.style.opacity = limb.mode === 'hang' || k < .98 ? 1 : 0; e.firstChild.style.transform = `scaleX(${k})`; e.classList.toggle('low', k < .25);
 }

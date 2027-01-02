@@ -2,7 +2,6 @@ import { easeToward } from "@/lib/math";
 import { Figure } from "../climber/figure";
 import { PA, isOnFoot, type RigEvent, type RigHold, type RigInput } from "../climber/pa";
 import { Viewpoint } from "../climber/viewpoint";
-import { isInReach } from "./aim";
 import { HillClimber } from "./climber";
 import { drawnEdge } from "./edge";
 import { GentleFeel } from "./feel";
@@ -22,7 +21,7 @@ type Intent = {
 };
 
 /** A hold to mark, and the hand it is for. */
-type Offer = RigHold & { hand: number; isTooFar: boolean };
+type Offer = RigHold & { hand: number; isOutOfReach: boolean };
 
 const TICK = 1 / 120;
 /** A frame longer than this is caught up with only this far. */
@@ -126,24 +125,24 @@ class Walk {
     this.pose(seconds);
   }
 
-  /** What to mark: where each empty hand would take hold if it were sent now, or else the hold looked at, if it is too far away. */
+  /** What to mark: where each empty hand would take hold if it were sent now, or else the hold looked at, which none of them can have. */
   holds(): Offer[] {
     const { climber } = this;
     if (climber.mode === "mantle" || climber.exhausted) return [];
     const inReach = climber.hands.flatMap((hand, index) => {
       const hold = hand.state === "free" ? climber.findGrip(hand, true, true) : null;
-      return hold ? [{ ...hold, hand: index, isTooFar: false }] : [];
+      return hold ? [{ ...hold, hand: index, isOutOfReach: false }] : [];
     });
-    return inReach.length ? inReach : this.tooFar();
+    return inReach.length ? inReach : this.outOfReach();
   }
 
   /** One hold at most, for the first empty hand. Crouched on the ground, hands feel for an edge to go down by, wherever one looks. */
-  private tooFar(): Offer[] {
+  private outOfReach(): Offer[] {
     const { climber } = this;
     const empty = climber.hands.filter(({ state }) => state === "free");
     if (!empty.length || (climber.crouched && isOnFoot(climber))) return [];
     const hold = holdInSight(climber);
-    return hold && !empty.some((hand) => isInReach(climber, hand, hold)) ? [{ ...hold, hand: climber.hands.indexOf(empty[0]), isTooFar: true }] : [];
+    return hold ? [{ ...hold, hand: climber.hands.indexOf(empty[0]), isOutOfReach: true }] : [];
   }
 
   private ask({ forward, right, run, jump, crouch, pressed }: Intent) {
