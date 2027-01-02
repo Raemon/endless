@@ -1,7 +1,9 @@
 import { Quaternion, Vector3, type PerspectiveCamera } from "three";
 import { clamp, easeInOut, smoothstep } from "@/lib/math";
-import { PA, type RigArm, type RigBody, type RigHand, type RigHold, type RigLip, type RigView } from "../climber/pa";
-import { facing } from "./ground";
+import { PA, type RigArm, type RigBody, type RigHand, type RigHold, type RigLip, type RigView, type WrittenHold } from "../climber/pa";
+import { closeOn, gripOn, leastLean, wristOn, type Grip } from "./grip";
+import type { HillClimber } from "./climber";
+import type { Ground } from "./ground";
 
 /** How far a wrist can be from its shoulder, in metres: at most, at most when the shoulder goes after it, and at least. */
 const ARM = 0.59;
@@ -39,6 +41,14 @@ const NO_TURN = new Quaternion();
 const EASE_SECONDS = 0.28;
 const LUNGE_SECONDS = 0.18;
 
+/** How long until an edge is felt for again that was not found, in seconds. */
+const FEELS_AGAIN = 0.5;
+/** The knuckles lie this far askew to an edge at most, in radians. */
+const MOST_ASLANT = 0.25;
+
+/** How far a shoulder goes after a hand that holds, beyond what shoulders do, in metres. */
+const GIVES = 0.1;
+
 /** What a hand is about. The rig looks after those that hold on to something, or swing with the body. */
 type Doing = "holds" | "swings" | "gropes" | "waits" | "waits, seen from behind";
 type Memory = {
@@ -53,8 +63,8 @@ type Memory = {
 };
 const memory = (): Memory => ({ doing: "swings", at: new Vector3(), gap: new Vector3(), easing: 0, sought: new Vector3(), sentAt: NaN });
 
-/** The rig's hands, on stones that lie askew, and empty ones as this game has them. The climber holds every edge as if it faced
- * along x or z; the hand is drawn square to the stone itself. An empty hand that finds nothing gropes, and then waits in view. */
+/** The rig's hands, on stones that lie askew, and empty ones as this game has them. A hand is drawn on the edge
+ * as that is drawn, tilted with it and its fingers closed over it. An empty hand that finds nothing gropes, and then waits in view. */
 export class AskewHands extends PA.Hands {
   private seen!: RigView;
   private readonly memories = { [-1]: memory(), 1: memory() };
@@ -62,13 +72,18 @@ export class AskewHands extends PA.Hands {
   private readonly off = new Vector3();
   private readonly looked = new Quaternion();
   private readonly turned = new Quaternion();
+  private readonly reached = new Vector3();
+  private readonly level = new Vector3();
+  private readonly untilt = new Quaternion();
+  /** Found by what is held, and by that as it is drawn. */
+  private readonly grips = new WeakMap<object, Grip & { feltAt: number }>();
 
   override update(seconds: number, view: RigView) {
     this.seen = view;
     this.turned.copy(view.cam.quaternion).multiply(this.looked.invert());
     this.looked.copy(view.cam.quaternion);
     this.turned.slerp(NO_TURN, 1 - TURNS_WITH_LOOK);
-    super.update(seconds, view);
+    this.asDrawn(() => super.update(seconds, view));
   }
 
   override raise(hand: RigArm, { gropedAt }: RigHand, body: RigBody, shoulder: Vector3, at: Vector3, turn: Quaternion) {
@@ -159,21 +174,89 @@ export class AskewHands extends PA.Hands {
     return Math.min(1, this.seen.player.world.raycast(x, y, z, way.x * most, way.y * most, way.z * most)) * most;
   }
 
+  /** How a hand is on what it holds, or presses on. An edge that was not there to be felt yet is felt for again after a while. */
+  private gripOf(hold: WrittenHold, side: -1 | 1): Grip | null {
+    const { player } = this.seen;
+    const known = this.grips.get(hold);
+    if (known && (known.isFelt || player.time - known.feltAt < FEELS_AGAIN)) return known;
+    const held = "L" in hold ? (hold as RigHold) : player.holdAt(hold);
+    if (!held) return null;
+    const grip = { ...gripOn(player.world as Ground, held, side), feltAt: player.time };
+    this.grips.set(hold, grip).set(grip.hold, grip);
+    return grip;
+  }
+
+  /** Does something while whatever is held is where it is drawn. The climber holds every edge as if it were level and faced along x or z. */
+  private asDrawn(then: () => void) {
+    const { hands, mt } = this.seen.player;
+    const was = [hands.map(({ hold }) => hold), mt?.left, mt?.right] as const;
+    for (const hand of hands) if (hand.hold) hand.hold = this.gripOf(hand.hold, hand.side)?.hold ?? hand.hold;
+    if (mt?.left) mt.left = this.gripOf(mt.left, -1)?.hold ?? mt.left;
+    if (mt?.right) mt.right = this.gripOf(mt.right, 1)?.hold ?? mt.right;
+    try {
+      then();
+    } finally {
+      hands.forEach((hand, index) => (hand.hold = was[0][index]));
+      if (mt) Object.assign(mt, { left: was[1], right: was[2] });
+    }
+  }
+
+  /** On steep ground a hand goes to the lip of a step, which the rig takes to be as its box is. It is put right before the hand gets there. */
+  override plant(...[arm, index, shoulder, ahead, right, side, ...rest]: Parameters<InstanceType<typeof PA.Hands>["plant"]>): boolean {
+    const isOn = super.plant(arm, index, shoulder, ahead, right, side, ...rest);
+    const lip = arm.plant?.lip;
+    if (!lip || this.grips.has(lip)) return isOn;
+    const hold = (this.seen.player as HillClimber).holdOnBox(lip);
+    const grip = hold && this.gripOf(hold, side);
+    if (grip) Object.assign(arm.plant!, { lip: grip.hold, x: grip.hold.x, y: grip.hold.y, z: grip.hold.z });
+    return isOn;
+  }
+
   override edgeQuat(hold: RigLip, lean: number, roll: number, out: Quaternion) {
-    return square(hold, () => super.edgeQuat(hold, lean, roll, out));
+    super.edgeQuat(hold, lean, roll, out);
+    const grip = this.grips.get(hold);
+    return grip ? out.premultiply(grip.tilt) : out;
   }
 
   override edgePos(arm: RigArm, hold: RigLip, lean: number, turn: Quaternion, pose: Float32Array, out: Vector3) {
-    return square(hold, () => super.edgePos(arm, hold, lean, turn, pose, out));
+    const grip = this.grips.get(hold);
+    return grip ? wristOn(grip, arm, turn, pose, out) : super.edgePos(arm, hold, lean, turn, pose, out);
   }
-}
 
-/** Does something with an edge while it faces the way its stone does. */
-function square<T>(hold: RigLip, then: () => T): T {
-  if (!("L" in hold && hold.L)) return then();
-  const { nx, nz } = hold;
-  Object.assign(hold, facing((hold as RigHold).L));
-  const done = then();
-  Object.assign(hold, { nx, nz });
-  return done;
+  /** The palm is clear of what is under the edge. */
+  override leanFor(hold: RigLip, forearm: Vector3, most?: number) {
+    const grip = this.grips.get(hold);
+    const lean = super.leanFor(hold, this.asIfLevel(grip, forearm), most);
+    return grip ? Math.max(lean, leastLean(grip)) : lean;
+  }
+
+  /** The knuckles are in line with the edge, or nearly: the wrist is what turns toward the forearm. */
+  override rollFor(hold: RigLip, forearm: Vector3) {
+    const grip = this.grips.get(hold);
+    const roll = super.rollFor(hold, this.asIfLevel(grip, forearm));
+    return grip ? clamp(roll, -MOST_ASLANT, MOST_ASLANT) : roll;
+  }
+
+  /** A hand that holds is on its hold: where the body does not bring the arm quite so far, the shoulder gives. */
+  override arm(arm: RigArm, index: number, shoulder: Vector3, turn: Quaternion, how: { held: boolean }) {
+    const hold = this.reached.copy(arm.pos);
+    super.arm(arm, index, shoulder, turn, how);
+    const short = hold.distanceTo(arm.pos);
+    if (!how.held || short < 1e-4 || short > GIVES) return;
+    shoulder.add(hold).sub(arm.pos);
+    arm.pos.copy(hold);
+    this.bones(arm, index, shoulder);
+  }
+
+  private asIfLevel(grip: Grip | undefined, forearm: Vector3): Vector3 {
+    return grip ? this.level.copy(forearm).applyQuaternion(this.untilt.copy(grip.tilt).invert()) : forearm;
+  }
+
+  override gripPose(arm: RigArm, hold: RigLip, lean: number) {
+    const pose = super.gripPose(arm, hold, lean);
+    const grip = this.grips.get(hold);
+    // one that holds on is turned as far as its wrist lets it be
+    if (grip) closeOn(grip, arm, arm.anchor === hold ? arm.quat : arm.tquat, pose);
+    return pose;
+  }
 }

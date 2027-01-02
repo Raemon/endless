@@ -10,17 +10,17 @@ const Skin = (() => {
   const EVEN = 1e-4; // what is nearer by less is as near
   const SIZE = 12; // numbers to a triangle
   /** Looks up what is drawn about spots, and remembers it for the last two: a head, say, and the camera behind it. */
-  function remembering() {
+  function remembering(spare = SPARE) {
     let kept = []; const isGood = (k, { x, y, z }, r) => time - k.at < LASTS && hypot(x - k.x, y - k.y, z - k.z) + r <= k.r;
     return {
       about({ x, y, z }, r) {
         const known = kept.find(k => isGood(k, { x, y, z }, r)); if (known) return known;
-        const made = { x, y, z, r: r + SPARE, at: time, found: Rocks.about(x, y, z, r + SPARE), blocks: Masonry.blocks(x, y, z, r + SPARE), parts: Masonry.parts(x, y, z, r + SPARE) }; kept = [made, ...kept.slice(0, 1)]; return made;
+        const made = { x, y, z, r: r + spare, at: time, found: Rocks.about(x, y, z, r + spare), blocks: Masonry.blocks(x, y, z, r + spare), parts: Masonry.parts(x, y, z, r + spare) }; kept = [made, ...kept.slice(0, 1)]; return made;
       },
       forget() { kept = []; },
     };
   }
-  const touched = remembering(), seen = remembering(), behind = remembering(); // what a head is felt for among, what hands reach, and what is between the head and a camera behind it: apart, for the first is far the fewest and the oftenest asked
+  const touched = remembering(), seen = remembering(), behind = remembering(), held = remembering(.1); // what a head is felt for among, what hands reach, and what is between the head and a camera behind it, and what is about a hold: apart, for the first is far the fewest and the oftenest asked
   const tri = new THREE.Triangle(), ball = new Vector3(), nearest = new Vector3(), out = new Vector3();
   /** The triangles found, each as its corners and which way it faces, from the spot they were looked up about. */
   function facing({ x, y, z }, found) {
@@ -50,6 +50,10 @@ const Skin = (() => {
   }
   /** As `wayOut`, for what people built: off the nearest block, or off the other parts if there is none. */
   function wayOffBuilt(about, r) { let best = r; for (const b of about.blocks) { const d = offBlock(b); if (d < best) { best = d; out.copy(off); } } return r - best || (about.parts.length ? wayOut(about.walls ??= facing(about, about.parts), r) : 0); }
+  const openIn = (about, x, y, z, dx, dy, dz, onlyWhatStops) => {
+    let open = Rocks.along({ x, y, z, dx, dy, dz, t: 1 }, about.found); if (about.parts.length) open = Rocks.along({ x, y, z, dx, dy, dz, t: open }, about.parts);
+    for (const b of about.blocks) { if (onlyWhatStops && !b.stops) continue; const at = entry(b, x - about.x, y - about.y, z - about.z, dx, dy, dz, open); if (at > 0) open = at; } return open;
+  };
   return {
     /** Moves a spot until no rock is within `r` of it, nor anything built within `built`, or for so many rounds. Gives whether it came clear. */
     clear(spot, r, built) {
@@ -60,9 +64,11 @@ const Skin = (() => {
     /** How much of a way is open, as far as what is drawn goes; or, of what people built, only what stops a body. */
     along(x, y, z, dx, dy, dz, onlyWhatStops) {
       const far = hypot(dx, dy, dz), about = far > ARMS ? behind.about({ x: x + dx / 2, y: y + dy / 2, z: z + dz / 2 }, far / 2) : seen.about({ x, y, z }, ARMS);
-      let open = Rocks.along({ x, y, z, dx, dy, dz, t: 1 }, about.found); if (about.parts.length) open = Rocks.along({ x, y, z, dx, dy, dz, t: open }, about.parts); for (const b of about.blocks) { if (onlyWhatStops && !b.stops) continue; const at = entry(b, x - about.x, y - about.y, z - about.z, dx, dy, dz, open); if (at > 0) open = at; } return open;
+      return openIn(about, x, y, z, dx, dy, dz, onlyWhatStops);
     },
-    forget() { touched.forget(); seen.forget(); behind.forget(); },
+    /** The same for many short ways, all within `r` of a spot. */
+    near(spot, r) { const about = held.about(spot, r); return (...way) => openIn(about, ...way); },
+    forget() { held.forget(); touched.forget(); seen.forget(); behind.forget(); },
   };
 })();
 onLeaving(Skin.forget);

@@ -47,14 +47,19 @@ function topOfHill(told: readonly Pierced[], hill: number, y: number): number {
   return top;
 }
 
+/** How much of a way is open, from 0 to 1. */
+export type Cast = (x: number, y: number, z: number, dx: number, dy: number, dz: number) => number;
+
 /** Rock as it is drawn, and what people built, which only the page knows. */
 export type Skin = {
   /** Moves a spot until no rock is within `r` of it, nor anything built within `built`, or for so many rounds. Gives whether it came clear. */
   clear(spot: Point, r: number, built: number): boolean;
   /** How much of a way is open, from 0 to 1; or, of what people built, only of what stops a body. */
   along(x: number, y: number, z: number, dx: number, dy: number, dz: number, onlyWhatStops?: boolean): number;
+  /** The same for many short ways, all within `r` of a spot. */
+  near(spot: Point, r: number): Cast;
 };
-const BARE: Skin = { clear: () => true, along: () => 1 };
+const BARE: Skin = { clear: () => true, along: () => 1, near: () => () => 1 };
 /** A hold is looked for just off the rock it is on, and a little may still be in the way, in metres: fingers go over an edge, and holds are not quite where they are drawn. */
 const OFF_ROCK = 0.03;
 const HIDES = 0.08;

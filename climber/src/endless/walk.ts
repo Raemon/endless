@@ -4,6 +4,7 @@ import { PA, isOnFoot, type RigEvent, type RigHold, type RigInput } from "../cli
 import { Viewpoint } from "../climber/viewpoint";
 import { isInReach } from "./aim";
 import { HillClimber } from "./climber";
+import { drawnEdge } from "./edge";
 import { GentleFeel } from "./feel";
 import { CAMERA_LEANS, EYE_LEANS, keepOffRock, Lean, sightIn } from "./head";
 import { AskewHands } from "./hands";
@@ -179,4 +180,4 @@ class Walk {
   }
 }
 
-Object.assign(globalThis, { Climb: { Walk, Figure, TUNE: PA.TUNE, isOnFoot, isCrimp, facing } });
+Object.assign(globalThis, { Climb: { Walk, Figure, TUNE: PA.TUNE, isOnFoot, isCrimp, facing, drawnEdge } });

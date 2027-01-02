@@ -220,6 +220,8 @@ export declare class RigPlayer {
   tickLoco(seconds: number, input: RigInput): void;
   /** Moves a body that hangs by its hands. */
   tickHang(seconds: number, input: RigInput): void;
+  /** What a hand presses on as they go over a lip: what it holds, or an edge on its own side. */
+  mantleHand(over: object, hand: RigHand): (RigLip & { held?: boolean }) | null;
   /** Somewhere behind an edge at (px, py, pz), facing (nx, nz), to get onto over it: up to `up` higher than it, reached
    * from in front of `from`, and no nearer than `back`. */
   standSpot(px: number, py: number, pz: number, nx: number, nz: number, up?: number, from?: Point, back?: number): StandSpot | null;
@@ -283,6 +285,11 @@ export type RigArm = {
   pos: Vector3;
   tpos: Vector3;
   quat: Quaternion;
+  tquat: Quaternion;
+  /** What it holds on to. */
+  anchor?: RigLip | null;
+  /** Where it is put on steep ground. */
+  plant?: Point & { lip: RigLip | null };
   /** Bends the fingers toward a pose, or so far from it to another. */
   aim(pose: Float32Array, other?: Float32Array, share?: number): void;
 };
@@ -329,6 +336,16 @@ export declare class RigHands {
   /** Where the wrist goes for a hand to hold an edge; and how the hand is turned on it, leaning so far over it. */
   edgePos(arm: RigArm, hold: RigLip, lean: number, turn: Quaternion, pose: Float32Array, out: Vector3): Vector3;
   edgeQuat(hold: RigLip, lean: number, roll: number, out: Quaternion): Quaternion;
+  /** The lean, no further than `most`, and the roll that bring a hand on an edge in line with its forearm. */
+  leanFor(hold: RigLip, forearm: Vector3, most?: number): number;
+  rollFor(hold: RigLip, forearm: Vector3): number;
+  /** How the fingers are bent on an edge. */
+  gripPose(arm: RigArm, hold: RigLip, lean: number): Float32Array;
+  /** Brings an arm from its shoulder to where its hand is (`pos`), or as near as it gets; and lays its bones so. */
+  arm(arm: RigArm, index: number, shoulder: Vector3, turn: Quaternion, how: { held: boolean }): void;
+  bones(arm: RigArm, index: number, shoulder: Vector3): void;
+  /** Puts a hand on steep ground ahead of its shoulder, on the lip of a step if there is one. Gives whether there is anything to touch. */
+  plant(arm: RigArm, index: number, shoulder: Vector3, ahead: Vector3, right: Vector3, side: -1 | 1, world: RigWorld, feet: number, seconds: number, at: Vector3, turn: Quaternion): boolean;
   /** Which way the body faces, and its right. */
   bf: Vector3;
   br: Vector3;

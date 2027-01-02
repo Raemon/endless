@@ -51,26 +51,17 @@ async function fallen() {
   job = null; aiming.now(); if (!live) day = wood ? nextDawn(day) : day + .22; await travel(rest.x, rest.z, true); dying = 0; pips();
 }
 
-/** Where a free hand would take hold, or would if it reached so far (half as clear): a thin strip folded over the very edge, as it is drawn. And how long the hands have left. */
-const markShape = (() => { const g = new THREE.BufferGeometry(), at = [], face = (...q) => { for (const i of [0, 1, 2, 0, 2, 3]) at.push(...q[i]); }, l = .5, back = -.024, down = -.015, o = .003; // along x, up y, out from the rock z
-  face([-l, o, o], [l, o, o], [l, o, back], [-l, o, back]); face([-l, down, o], [l, down, o], [l, o, o], [-l, o, o]); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); return g; })();
-const IN_REACH = .85, HOLD = new Color(3, 1.9, .5), TIPS_ONLY = new Color(3, .55, .25); // an edge with room for fingertips only will not be held for long
-const gripMarks = [0, 1].map(() => { const m = new THREE.Mesh(markShape, new THREE.MeshBasicMaterial({ color: HOLD.clone(), transparent: true, side: 2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })); m.renderOrder = 9; m.visible = false; put(m, 0, 0, 0); m.userData.on = ''; return m; });
-/** The edge a hold is on, felt for on what is drawn, as far as a few fingers' breadth to either side: from where to where, and which way the rock faces. */
-function edgeOf(q) {
-  const { sides } = q.L.box, { nx, nz } = Climb.facing(q.L), half = min(.055, (q.L.hi - q.L.lo) / 2), OUT = .16, OVER = .1, rock = sides && Rocks.about(q.x, q.y, q.z, .26);
-  const at = [-half, 0, half].map(a => [q.x + nz * a, q.y, q.z - nx * a]); if (!sides) return { ends: [at[0], at[2]], nx, nz }; // what people build is drawn just as it is held
-  const felt = at.map(([x, y, z]) => {
-    const k = Rocks.along({ x: x + nx * OUT, y: y - .025, z: z + nz * OUT, dx: -nx, dy: 0, dz: -nz, t: .36 }, rock); if (k >= .36) return null; const f = OUT - k;
-    const d = Rocks.along({ x: x + nx * (f - .012), y: y + OVER, z: z + nz * (f - .012), dx: 0, dy: -1, dz: 0, t: .2 }, rock); return d < .2 ? [x + nx * f, y + OVER - d, z + nz * f] : null;
-  }).filter(Boolean);
-  if (!felt.length) return { ends: [at[0], at[2]], nx, nz }; const far = (p, o) => hypot(p[0] - o[0], p[1] - o[1], p[2] - o[2]), mid = felt[felt.length >> 1], near = felt.filter(p => far(p, mid) < half * 1.5); // the rest are on another stone
-  if (near.length > 1) return { ends: [near[0], near[near.length - 1]], nx, nz }; const w = half * .35; return { ends: [-w, w].map(a => [mid[0] + nz * a, mid[1], mid[2] - nx * a]), nx, nz };
-}
-const markX = new Vector3(), markY = new Vector3(), markZ = new Vector3(), markTurn = new Matrix4();
+/** Where a free hand would take hold, or would if it reached so far (half as clear): a thin line folded over the very edge, as it is drawn. And how long the hands have left. */
+const WIDE = { top: .004, face: .004, off: .0015 }, LONG = .055, ARM = 1.5; // how far it goes in over the top and down the face, and how far off them it lies; how far to either side of the hold; and further off than this it is wider, to look as wide
+const IN_REACH = .85, HOLD = new Color(1.6, .8, .04), TIPS_ONLY = new Color(1.6, .22, .06); // no brighter, or half as clear does not look it; an edge with room for fingertips only will not be held for long
+const MOST_SPOTS = 24, markShape = () => { const g = new THREE.BufferGeometry(), I = []; for (let i = 0; i < (MOST_SPOTS - 1) * 3; i += 3) for (const k of [0, 1]) I.push(i + k, i + k + 1, i + k + 4, i + k, i + k + 4, i + k + 3); g.setIndex(I); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MOST_SPOTS * 9), 3)); return g; }; // for each spot along it: down the face, the edge, in over the top
+const gripMarks = [0, 1].map(() => { const m = new THREE.Mesh(markShape(), new THREE.MeshBasicMaterial({ color: HOLD.clone(), transparent: true, side: 2, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })); m.renderOrder = 9; m.visible = false; m.frustumCulled = false; put(m, 0, 0, 0); m.userData.on = ''; return m; });
+/** Lays a mark along the edge a hold is on, bent and tilted as that is. */
 function layMark(m, q) {
-  const on = [q.x, q.y, q.z].map(v => v.toFixed(2)) + '|' + floor(time); if (on === m.userData.on) return; m.userData.on = on; // stones may still be coming
-  const { ends: [a, b], nx, nz } = edgeOf(q); markX.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const long = markX.length() || .1; markX.divideScalar(long); markZ.set(nx, 0, nz); markY.crossVectors(markZ, markX).normalize(); markZ.crossVectors(markX, markY); m.quaternion.setFromRotationMatrix(markTurn.makeBasis(markX, markY, markZ)); m.scale.set(long, 1, 1); shift(m, (a[0] + b[0]) / 2, (a[2] + b[2]) / 2); m.position.y = (a[1] + b[1]) / 2;
+  const wide = max(1, hypot(q.x - limb.eye.x, q.y - limb.eye.y, q.z - limb.eye.z) / ARM), on = [q.x, q.y, q.z].map(v => v.toFixed(3)) + '|' + wide.toFixed(1) + '|' + floor(time); if (on === m.userData.on) return; m.userData.on = on; // stones may still be coming
+  const { spots, nx, nz } = Climb.drawnEdge(ground, q), near = spots.filter(s => abs(s.at) <= LONG), line = near.length > 1 ? near : spots, { array } = m.geometry.attributes.position, { off } = WIDE, top = WIDE.top * wide, face = WIDE.face * wide;
+  line.forEach((s, i) => [[off + face * s.swell, -face], [off, off], [-top, top * s.rise + off]].forEach(([out, up], k) => array.set([s.x - q.x + nx * out, s.y - q.y + up, s.z - q.z + nz * out], i * 9 + k * 3)));
+  m.geometry.setDrawRange(0, (line.length - 1) * 12); m.geometry.attributes.position.needsUpdate = true; shift(m, q.x, q.z); m.position.y = q.y;
 }
 function grips() {
   { const h = playing && !bird && !travelling ? body.holds() : []; gripMarks.forEach((m, i) => { const q = h.find(o => o.hand === i); m.visible = !!q; if (q) { layMark(m, q); m.material.opacity = q.isTooFar ? IN_REACH / 2 : IN_REACH; m.material.color.copy(Climb.isCrimp(q) ? TIPS_ONLY : HOLD); } }); }
