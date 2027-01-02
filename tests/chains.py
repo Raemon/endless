@@ -24,8 +24,8 @@ part('fire',"""await C.go(-58,-339);const h=await C.pass(400,.05,C.grazers);if(!
  await C.pass(30,.1,()=>{walk.W.rain=walk.W.cover=1});const wet=f.heat,n=walk.fires.length;walk.lightning();await C.pass(1.5,.05);return {grazers:d.log,why,dry,wet,fires:[n,walk.fires.length]}""",
  lambda r:r and 'flee' in r['grazers'] and r['why']=='fire' and r['dry']>.5 and r['wet']<r['dry']-.2)
 part('hunt',"""await C.go(-58,-339);const prey=()=>walk.herds.find(h=>!h.f.role&&h.f.size<5&&C.near(h));if(!await C.pass(400,.05,()=>prey()&&C.hunters()))return {};
- const p=prey(),u=C.hunters(),du=C.diary(u),all=new Map(),notes=()=>{for(const h of walk.herds)if(!h.f.role){if(!all.has(h))all.set(h,C.diary(h));all.get(h).note()}};u.all.forEach((b,i)=>{b.x=p.x+90+i*3;b.z=p.z});u.mode='rest';u.t=0;u.tired=0;p.mode='graze';p.t=60;C.stand(p.x,p.z+150);
- await C.pass(200,.04,()=>{notes();du.note();walk.W.rain=walk.W.cover=0;if(p.mode==='graze'&&!du.log.includes('chase')){p.t=9;p.thirst=0}return du.log.includes('eat')});// whichever herd they went for
+ let kept=null;const p=prey(),u=C.hunters(),du=C.diary(u),all=new Map(),notes=()=>{for(const h of walk.herds)if(!h.f.role){if(!all.has(h))all.set(h,C.diary(h));all.get(h).note()}};u.all.forEach((b,i)=>{b.x=p.x+90+i*3;b.z=p.z});u.mode='rest';u.t=0;u.tired=0;p.mode='graze';p.t=60;C.stand(p.x,p.z+150);
+ await C.pass(200,.04,()=>{notes();du.note();walk.W.rain=walk.W.cover=0;const q=u.prey??p;if(q!==kept){kept=q;q.mode='graze'}if(q.mode==='graze'&&!du.log.includes('chase')){q.t=9;q.thirst=0}return du.log.includes('eat')});// whichever herd they go for stays where it is, or they follow it for ever
  const [q,d]=[...all].find(([h])=>h.all.some(b=>b.dead))||[p,all.get(p)];return {hunters:du.log,grazers:d.log.slice(0,14),killed:q.all.filter(b=>b.dead).length,over:walk.dead.length}""",
  lambda r:r and 'stalk' in r['hunters'] and 'chase' in r['hunters'] and 'flee' in r['grazers'] and r['killed'] and r['over'])
 t.end()

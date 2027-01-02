@@ -31,6 +31,10 @@ r=t.ev("""(()=>{const w=A.before(A.RAIL),l=w.climber;A.look(w,-.2,1.85,-.86);A.c
 check('let go, and put a little to one side',r,all(abs(x-m)<.02 and h is not None and abs(m-h)<.01 for x,m,h in r))
 r=t.ev("""[1.95,2.7,3.3,4.1].map(y=>{const w=A.before([...A.RAIL,-2,y-.1,-1,2,y,-.86,1]),l=w.climber;A.look(w,0,1.85,-.86);A.click(w,0);l.world.floor=()=>-50;A.look(w,.1,y,-.86);const marked=A.clear(w).length,h=A.click(w,1);return [y,marked,h&&+h.y.toFixed(2)]})""")
 check('an edge within reach is had, one above it is not',r,r==[[1.95,1,1.95],[2.7,1,2.7],[3.3,0,None],[4.1,0,None]])
+r=t.ev("""[1.5,1.2,.95,.7].map(y=>{const w=A.before([-2,0,-1,2,y,-.86,1]);A.look(w,0,y,-.86);const marked=A.clear(w).length>0,h=A.click(w,0);return [y,marked,h&&+h.y.toFixed(2),w.climber.mode]})""")
+check('stood before a ledge as high as the chest, or the hips',r,r==[[1.5,True,1.5,'hang'],[1.2,True,1.2,'hang'],[.95,True,.95,'hang'],[.7,False,None,'loco']])
+r=t.ev("""[.93,.97].map(far=>{const w=A.before([]),l=w.climber,s=l.shoulder(l.hands[0],{x:0,y:0,z:0}),y=s.y+Math.sqrt(far*far-(s.z+.86)**2);w.ground.addBoxes(new Float64Array([-2,y-.1,-1,2,y,-.86,1]));A.look(w,s.x,y,-.86);return [A.clear(w).some(h=>h.hand===0),!!A.click(w,0)]})""")
+check('stood on their toes for one, and one higher still',r,r==[[True,True],[False,False]])
 r=t.ev("""[.04,.12].map(over=>{const w=new Climb.Walk(()=>0,()=>-999),l=w.climber;w.put(0,.01,-.4,0);A.run(w,20);const e=l.eye,rise=(1.85+over-e.y)/(e.z+1),far=e.y+rise*(e.z+3.36);
  w.ground.addBoxes(new Float64Array([-2,0,-1.2,2,1.85,-1,1,-3,-1,-4,3,6,-3.5,3,-2,far-.1,-3.5,2,far,-3.36,1]));A.look(w,0,far,-3.36);const all=w.holds();return [all.length>0,all.every(h=>h.isTooFar),all.every(h=>Math.abs(h.y-(all[0].isTooFar?far:1.85))<.001),!!A.click(w,1)]})""")
 check('past a near edge: just over it, and well over it',r,r==[[True,False,True,True],[True,True,True,False]])
