@@ -5,7 +5,7 @@ import { brotliCompressSync, gzipSync, constants } from 'node:zlib';
 import { extname, join } from 'node:path';
 
 const SITE = join(import.meta.dirname, '../site');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webp': 'image/webp' };
 
 const digest = (...parts) => parts.reduce((hash, part) => hash.update(part), createHash('sha1')).digest('base64url');
 

@@ -5,7 +5,7 @@ function face(which) {
   for (const id of ['title', 'pane']) { $(id).classList.toggle('off', id !== which); $(id).inert = id !== which; } $('hud').classList.toggle('on', !which);
   playing = !which; paused = which === 'pane'; document.body.classList.toggle('walking', playing); frames = slow = 0; Snd.hush(!!which); comeOrGo(); showMoment();
 }
-function pause() { if (!playing) return; noteHeld(); release(); save(); face('pane'); pausedAt = awake = performance.now(); awake += 1500; if (locked) { locked = false; document.exitPointerLock(); } refreshPane(); $('resume').focus({ preventScroll: true, focusVisible: false }); }
+function pause() { if (!playing) return; noteHeld(); release(); save(); leaveWord(); face('pane'); pausedAt = awake = performance.now(); awake += 1500; if (locked) { locked = false; document.exitPointerLock(); } refreshPane(); $('resume').focus({ preventScroll: true, focusVisible: false }); }
 function resume() { if (playing) return; face(null); cv.focus(); lock(); }
 $('resume').onclick = resume; $('leave').onclick = () => { face('title'); goLabel(); $('go').focus({ preventScroll: true }); }; $('pp').addEventListener('click', pause);
 // a browser that takes the lock away for Escape may or may not pass the key on as well: it must not close what it has just opened

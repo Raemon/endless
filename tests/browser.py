@@ -47,13 +47,13 @@ class T:
             elif url and u.startswith(url): route.continue_()
             else: route.abort()
         s.g.route('**/*',r)
-        s.g.add_init_script("window.requestAnimationFrame=()=>0;"+UNLOCKED+init)
+        s.g.add_init_script("window.requestAnimationFrame=()=>0;window.isUnprepared=true;"+UNLOCKED+init)
         s.g.goto((url or 'http://w.test/')+'#w%d%s'%(seed,laws))
         try: s.begin()
         except Exception as e: print('NOT READY',s.err[:6]); raise
     def begin(s): # makes the world, which the page does only when asked to, and stays on the title page; comes back once all about is there and the mist is gone, as do journeys from then on
         s.g.wait_for_function("window.walk&&!document.getElementById('go').disabled",timeout=60000,polling=100); s.ev(HELP)
-        s.run("await loadWorld();await together;await H.clear();walk.travel=async(...a)=>{await travel(...a);await H.clear()}")
+        s.run("for(const k in SHOWN)delete SHOWN[k];await loadWorld();await together;await H.clear();walk.travel=async(...a)=>{await travel(...a);await H.clear()}")
     def weigh(s): # how many megabytes the page's process holds, workers and all
         pids=[str(p['id']) for p in s.b.new_browser_cdp_session().send('SystemInfo.getProcessInfo')['processInfo'] if p['type']=='renderer']
         return lambda:max([int(v) for v in subprocess.run(['ps','-o','rss=','-p',','.join(pids)],capture_output=True,text=True).stdout.split()] or [0])//1024

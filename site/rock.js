@@ -2,7 +2,7 @@
 // at the furthest they come up out of the hill as one walks (`SINK`); where narrow cubes take the place of a wide one, one dissolves into the other; and the narrowest cubes have only the small stones that faces are
 // built of, each drawn over the wider one as soon as it has come, and those grow out by `ROCKV` in look.js, well within the cubes that have them. The boxes for hands and feet are asked for apart, and only close by.
 const Rocks = (() => {
-  const SIDE = l => 16 * 4 ** l, TOP = 2, FAR = 420, SPLIT = [0, 34, 115], FADE = .9, NEVER = 1e6, CLOSE = 60, NONE = [], OVER = [2, 16, 9]; // how near a cube of each level is cut in sixty-four; how long one takes to dissolve into the other; how near a cube does not wait for the rest; and how far a stone may reach out of the part of a cube that its middle is in
+  const SIDE = l => 16 * 4 ** l, TOP = 2, FAR = 420, OUT_OF_SIGHT = 395 /* `ROCKV` keeps what is further off within the hill */, SPLIT = [0, 34, 115], FADE = .9, NEVER = 1e6, CLOSE = 60, NONE = [], OVER = [2, 16, 9]; // how near a cube of each level is cut in sixty-four; how long one takes to dissolve into the other; how near a cube does not wait for the rest; and how far a stone may reach out of the part of a cube that its middle is in
   const tiles = new Map(), spans = new Map(), surveying = every(.2), handling = every(.03); let busy = 0, asking = 0, want = [], handing = null, arriving = true;
   const fresh = [], SOME = 7 * 350; // cubes still to be handed to the graphics card, one to a frame; and how many boxes the climber's world takes in one go
   const off = (a, s, v) => max(a * s - v, 0, v - (a + 1) * s), far = (l, x, y, z) => { const s = SIDE(l); return hypot(off(x, s, me.x), off(y, s, me.y + 1), off(z, s, me.z)); };
@@ -63,8 +63,8 @@ const Rocks = (() => {
     /** How far off the nearest rock is that is not there to be seen, or close by, to be stood on. */
     missing() {
       let least = Infinity; const s = SIDE(TOP), n = ceil(FAR / s), cx = floor(me.x / s), cz = floor(me.z / s), is = d => { least = min(least, d); };
-      for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const d = hypot(off(cx + i, s, me.x), off(cz + j, s, me.z)); if (d <= FAR && !spans.get(cx + i + ':' + (cz + j))) is(d); }
-      for (const t of tiles.values()) if (first(t) && t.busy || !t.l && t.d < 11 && !t.solid) is(t.d); for (const q of want) if (first(q)) is(q.d); return least;
+      for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const d = hypot(off(cx + i, s, me.x), off(cz + j, s, me.z)); if (d <= OUT_OF_SIGHT && !spans.get(cx + i + ':' + (cz + j))) is(d); }
+      for (const t of tiles.values()) if (t.d <= OUT_OF_SIGHT && first(t) && t.busy || !t.l && t.d < 11 && !t.solid) is(t.d); for (const q of want) if (q.d <= OUT_OF_SIGHT && first(q)) is(q.d); return least;
     },
     /** Whether what comes `first` has come, and it is known that there is no more. */
     ready: () => { for (const t of tiles.values()) if (first(t) && !t.got || !t.l && t.d < 11 && !t.solid) return false; const s = SIDE(TOP); return !want.some(first) && !!spans.get(floor(me.x / s) + ':' + floor(me.z / s)) && ![...spans.values()].includes(null); },
@@ -97,6 +97,11 @@ const Rocks = (() => {
           for (let i = t.from[q]; i < t.from[q + 1]; i += 3) { const A = J[i] * 3, B = J[i + 1] * 3, C = J[i + 2] * 3; if (past(p[A], p[B], p[C], ox) || past(p[A + 1], p[B + 1], p[C + 1], y) || past(p[A + 2], p[B + 2], p[C + 2], oz)) continue; I.push(A, B, C); } } if (I.length) all.push({ p, s, t, I });
       }
       return all;
+    },
+    /** What would be asked for by somebody who arrives here: see `placeNow`. */
+    keys(near) {
+      const s = SIDE(TOP), columns = [...spans.keys()].map(k => k.split(':').map(Number)).filter(([x, z]) => hypot(off(x, s, me.x), off(z, s, me.z)) <= FAR).map(([x, z]) => ['rocky', x, z, s]);
+      return [...columns, ...[...tiles.values()].filter(t => t.got && t.d < near && first(t)).sort((a, b) => a.d - b.d).map(({ l, x, y, z, d }) => ['rock', x, y, z, SIDE(l), !l && d < 24])];
     },
     left: () => want.length + busy + asking + fresh.length, tiles,
   };

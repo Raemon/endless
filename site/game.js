@@ -4,8 +4,8 @@
 let travelling = false;
 const fade = (on, colour, secs = .45) => { const f = $('fade').style; f.transition = `opacity ${secs}s, background ${secs}s`; if (colour) f.background = colour; f.opacity = on ? 1 : 0; };
 /** Sets them down where nothing is yet, and waits until there is something to stand on and enough to see; the rest comes in behind the mist. */
-async function arrive(x, y, z) {
-  place(x, y, z); rebase(x, z); readMood(true); Mist.gather(); if (isDeparting) { light_(); fadeToSky(); } for (let i = 0; i < 700 && !Mist.isEnough(); i++) { stream(true); Rocks.stream(true); patch(); siting.now(); siteStream(); await wait(25); } survey(); settle(true); layAgain();
+async function arrive(x, y, z, near) {
+  place(x, y, z); rebase(x, z); readMood(true); Mist.gather(near); if (isDeparting) { light_(); if (!near) fadeToSky(); } for (let i = 0; i < 700 && !Mist.isEnough(near); i++) { stream(true); Rocks.stream(true); patch(); siting.now(); siteStream(); await wait(25); } survey(); settle(true); layAgain();
 }
 /** To somewhere pleasant near a spot; or, coming back from a fall, to that very spot. */
 const fadeToSky = () => fade(true, '#' + U.uSkyH.value.clone().convertLinearToSRGB().getHexString());

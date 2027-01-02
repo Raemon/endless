@@ -58,24 +58,37 @@ const Gen = (() => {
   };
   const bytes = Uint8Array.from(atob(GENERATOR_WASM), c => c.charCodeAt(0));
   const api = {}, waiting = new Map();
+  const once = make => { let made; return () => made ??= make(); };
   let crew = [], local, next = 0, line = [];
   const AHEAD = 2; // how many things a worker is given at once: one to do and one to go on with
   /** What a world would be like: its name and its laws. Any law given as less than 0 is left to the seed. */
   api.peek = async (seed, laws, mode) => { const w = await (api.spare ||= wrap(bytes, SHARED)); w.g.init(seed, ...laws); if (mode === 'horror') w.g.flood(); w.g.world(); return JSON.parse(w.text()); };
-  api.start = async (seed, laws) => {
-    const { g, run, text, spot } = await wrap(bytes, SHARED);
-    g.init(seed, ...laws);
-    api.now = { height: g.height, water: g.water, rough: g.rough, kind: g.site_kind, spot, mood: (x, z) => { g.mood(x, z); return JSON.parse(text()); }, coast: run.coast };
+  /** The workers, started the first time they are wanted. Gives whether there are any. */
+  api.crewed = once(async () => {
     const body = `const shaping=${shaping},wrap=${wrap};let w;onmessage=async e=>{const{id,op,args,bytes}=e.data;if(bytes)w=await wrap(bytes,${JSON.stringify(SHARED)});
       const r=w.run[op](...args);const t=new Set(),find=v=>{if(ArrayBuffer.isView(v))t.add(v.buffer);else if(v&&typeof v==='object')for(const q of Object.values(v))find(q)};find(r);postMessage({id,r},[...t])}`;
-    local = run; // used if workers can't start
-    try {
+    let all = []; try {
       const url = URL.createObjectURL(new Blob([body], { type: 'text/javascript' }));
-      crew = Array.from({ length: Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)) }, () => { const w = new Worker(url); w.load = 0; w.onmessage = e => { w.load--; const ok = waiting.get(e.data.id); waiting.delete(e.data.id); hire(); ok?.(e.data.r); }; return w; });
-      await Promise.race([Promise.all(crew.map(w => send(w, 'init', [seed, laws], bytes))), new Promise((_, no) => { crew.forEach(w => { w.onerror = no; }); setTimeout(no, 12000); })]);
-    } catch { crew.forEach(w => w.terminate()); crew = []; waiting.clear(); }
-    hire();
+      all = Array.from({ length: Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)) }, () => { const w = new Worker(url); w.load = 0; w.onmessage = e => { w.load--; const ok = waiting.get(e.data.id); waiting.delete(e.data.id); hire(); ok?.(e.data.r); }; return w; });
+      await Promise.race([Promise.all(all.map(w => send(w, 'init', [0, LAWLESS], bytes))), new Promise((_, no) => { all.forEach(w => { w.onerror = no; }); setTimeout(no, 12000); })]); crew = all;
+    } catch { all.forEach(w => w.terminate()); waiting.clear(); }
+    hire(); return crew.length > 0;
+  });
+  const LAWLESS = SHARED.LAWS.map(() => -1);
+  let holding = null;
+  /** Turns the workers to a world, and tells them what they must know of it first. What was asked of another is dropped. */
+  api.gather = (id, seed, laws, tells = []) => {
+    if (holding === id) return; holding = id; line = line.filter(q => q.op === 'texture'); columns.clear();
+    for (const w of crew) { send(w, 'init', [seed, laws]); for (const [op, ...args] of tells) send(w, op, args); }
   };
+  api.start = async (id, seed, laws) => {
+    const [{ g, run, text, spot }] = await Promise.all([wrap(bytes, SHARED), api.crewed()]);
+    g.init(seed, ...laws); api.told = [];
+    api.now = { height: g.height, water: g.water, rough: g.rough, kind: g.site_kind, spot, mood: (x, z) => { g.mood(x, z); return JSON.parse(text()); }, coast: run.coast };
+    local = run; // used if workers can't start
+    api.gather(id, seed, laws); hire();
+  };
+  api.source = String(wrap);
   const send = (w, op, args, b) => new Promise(ok => { const id = next++; w.load++; waiting.set(id, ok); w.postMessage({ id, op, args, bytes: b }); });
   /** Which column of rock a question is about. Whoever was asked about it last remembers it, and need not work it out again. */
   const columnOf = (op, args) => op === 'rocky' ? args.join() : op === 'rock' ? [args[0], args[2], args[3]].join() : null;
@@ -90,13 +103,19 @@ const Gen = (() => {
       send(w, q.op, q.args).then(q.ok);
     }
   }
-  const askFrom = (far, op, args) => new Promise(ok => { let k = line.length; while (k && line[k - 1].far > far) k--; line.splice(k, 0, { far, op, args, ok, column: columnOf(op, args) }); hire(); });
+  /* What ahead.js had made before it was asked for. Each answer is given once, for whoever gets it may change it. */
+  let stock = [];
+  api.stock = all => { stock = all; api.served = 0; };
+  const inStock = (op, args) => { const k = stock.length && JSON.stringify([op, ...args]), s = k && stock.find(s => s.answers.has(k)); if (!s) return null; const r = s.answers.get(k); s.answers.delete(k); api.served++; return Promise.resolve(r); };
+  const askFrom = (far, op, args) => inStock(op, args) ?? api.work(far, op, args);
+  /** Has it worked out, whether or not it has been before. */
+  api.work = (far, op, args) => new Promise(ok => { let k = line.length; while (k && line[k - 1].far > far) k--; line.splice(k, 0, { far, op, args, ok, column: columnOf(op, args) }); hire(); });
   api.ask = (op, ...args) => askFrom(-1, op, args);
   api.from = far => ({ ask: (op, ...args) => askFrom(far, op, args) });
   /** Forgets what is waiting of some kinds: whoever asked is gone, and will never look at the answer. */
   api.forget = (...ops) => { line = line.filter(q => !ops.includes(q.op)); };
   /** Says something to every copy, before whatever they are asked next. Gives what the one here answers. */
-  api.tell = (op, ...args) => { for (const w of crew) send(w, op, args); return local[op](...args); };
+  api.tell = (op, ...args) => { const k = JSON.stringify([op, ...args]); stock = stock.filter(s => !s.tells || s.tells.some(t => JSON.stringify(t) === k)); api.told = [...api.told.filter(t => t[0] !== op), [op, ...args]]; for (const w of crew) send(w, op, args); return local[op](...args); };
   api.size = () => Math.max(1, crew.length);
   return api;
 })();

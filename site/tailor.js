@@ -21,8 +21,11 @@ const Tailor = (() => {
     w.onerror = done(no);
   });
 
+  const making = {};
   return {
+    /** Has a look made, for when it is wanted. */
+    start(look) { return making[look] ??= made(look).catch(() => undefined); },
     /** Dresses the climber. Where workers cannot start it is done here, and holds up the page. */
-    async dress(look) { body.figure.wear(look, await made(look).catch(() => undefined)); },
+    async dress(look) { body.figure.wear(look, await this.start(look)); },
   };
 })();

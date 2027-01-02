@@ -24,7 +24,8 @@ function survey() {
 /** How far off the nearest land is that is not there to be seen, plants and all. */
 function landMissing() {
   const T = Q.view - 1, s = side(T), cx = floor(me.x / s), cz = floor(me.z / s); let least = Infinity;
-  const visit = (l, x, z) => { const d = away(l, x, z), n = nodes.get(nid(l, x, z)); if (d >= least || n?.g?.visible && n.isPlanted) return; if (splits(l, x, z)) for (let q = 0; q < 4; q++) visit(l - 1, x * 2 + (q & 1), z * 2 + (q >> 1)); else least = d; };
+  const isThere = (l, x, z) => { const n = nodes.get(nid(l, x, z)); return !!n?.g?.visible && (n.isPlanted || Mist.hasLeft(away(l, x, z))); }, parts = (l, x, z) => [0, 1, 2, 3].map(q => [l - 1, x * 2 + (q & 1), z * 2 + (q >> 1)]);
+  const visit = (l, x, z) => { const d = away(l, x, z); if (d >= least || isThere(l, x, z)) return; if (splits(l, x, z)) parts(l, x, z).forEach(p => visit(...p)); else if (!l || !parts(l, x, z).every(p => isThere(...p))) least = d; }; // four that have been left behind still stand for a wider one that is on its way
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) visit(T, cx + i, cz + j); return least;
 }
 function fell(n) { if (!n.g) return; lies[n.l].delete(lieAt(n.x, n.z)); under = null; releasePlants(n); drop(n.g); n.g = null; if (n.l === 0) trunkDue = true; }

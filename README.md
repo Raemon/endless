@@ -18,7 +18,7 @@ No build is needed; `site/` is a static page.
 python3 -m http.server -d site 8000
 ```
 
-Then open http://localhost:8000. It needs WebGL 2. The page opens at once and makes nothing until you start a world: it offers the one you last went to, unless the address names another. The address holds the world you are in: `#w12345` is a seed, and `#w12345.r90.x80` is the same seed with relief at 90% and strangeness at 80%. The letters are `r` relief, `c` cliffs, `h` warmth, `m` rain, `s` sea, `p` people, `a` age, `x` strangeness; the sliders on the title page set them. `.u1` at the end makes it a mountain to climb and `.n1` a haunted world, as do Mountain and Horror on the title page.
+Then open http://localhost:8000. It needs WebGL 2. The page opens at once on a picture of where you left off, or of a place that shows what each kind of world is like, and begins no world until you start one. While you look, the workers make ready what is near there, and the browser keeps it for next time. It offers the world you last went to, unless the address names another. The address holds the world you are in: `#w12345` is a seed, and `#w12345.r90.x80` is the same seed with relief at 90% and strangeness at 80%. The letters are `r` relief, `c` cliffs, `h` warmth, `m` rain, `s` sea, `p` people, `a` age, `x` strangeness; the sliders on the title page set them. `.u1` at the end makes it a mountain to climb and `.n1` a haunted world, as do Mountain and Horror on the title page.
 
 | Key | Does |
 | --- | --- |
@@ -136,6 +136,8 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `pause.js`, `input.js` | pausing, and the pane of settings; keys, mouse and fingers |
 | `tailor.js` | has a worker make the climber's clothes and head |
 | `game.js` | what happens in each frame, in order; coming to a place |
+| `ahead.js` | what is made before it is asked for, and kept in the browser |
+| `shown.js` | where each kind of world is shown from; written, like the pictures, by `tests/portraits.py` |
 | `worlds.js` | the title page: rolling a world, going there, the address, saving |
 
 `server/` serves the page and joins those in the same world: `rooms.js` is what they share, `index.js` the connections, `pages.js` the page.

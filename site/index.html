@@ -14,9 +14,11 @@ html,body{height:100%;margin:0;overflow:hidden;background:#8fbfd0;color:var(--in
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
 </style></head><body>
 <canvas id="view" tabindex="0" aria-label="The world. "></canvas>
+<div id="outlook" aria-hidden="true"><img id="of-normal" src="shown-normal.webp" alt=""><img id="of-mountain" src="shown-mountain.webp" alt=""><img id="of-horror" src="shown-horror.webp" alt=""><img id="of-last" alt=""></div>
 
 <style>
 #title{position:fixed;inset:0;display:flex;flex-direction:column;padding:max(24px,env(safe-area-inset-top)) max(6vw,20px) max(6vh,28px,env(safe-area-inset-bottom));background:linear-gradient(to top,#141c33ee,#141c33a8 45%,#141c3355 75%,#141c3322);text-shadow:0 1px 10px #0b1226aa;transition:opacity .9s;overflow:auto}
+#outlook img{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;pointer-events:none;transition:opacity .6s}#outlook.out img{transition-duration:2.2s}#outlook img.on{opacity:1}
 #title.off{opacity:0;pointer-events:none}.going #title{display:none}
 h1{font-size:clamp(40px,8vw,84px);font-weight:700;line-height:.98;margin:auto 0 .22em;letter-spacing:-.015em}
 #title dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:2px 18px;margin:0;max-width:820px;font-size:16px}
@@ -28,7 +30,7 @@ button.small{min-height:36px;font-size:15px;padding:0 16px}#title .row{margin-bo
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 button{font:700 18px/1 Alegreya,Georgia,serif;min-height:48px;padding:0 24px;border:0;border-radius:999px;background:var(--sun);color:var(--deep);cursor:pointer}
 button.alt{background:#fffaf026;color:var(--ink);backdrop-filter:blur(6px)}
-#title::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(to top,#050203f5,#0a0406e0 55%,#0a0406b8);opacity:0;transition:opacity 1.2s}#title[data-mode=horror]::before{opacity:1}
+#title::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(to top,#050203e6,#0a0406a0 50%,#0a040640);opacity:0;transition:opacity 1.2s}#title[data-mode=horror]::before{opacity:1}
 #world h2{margin:0 0 .3em}#mode{display:grid;grid-template-columns:repeat(3,minmax(0,150px));gap:10px;margin:.6em 0;padding:0;border:0}#mode label{--on:var(--sun);display:grid;justify-items:center;gap:6px;padding:14px 8px 11px;border-radius:14px;background:#fffaf01f;font-size:18px;font-weight:700;line-height:1.1;cursor:pointer;backdrop-filter:blur(6px)}#mode svg{width:60px;height:30px;fill:currentColor}#mode .cut{fill:none;stroke:#141c33;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}#mode input{position:absolute;opacity:0;pointer-events:none}
 #mode label:has(#mountain){--on:#bfe3f2}#mode label:has(#horror){--on:#7a161d}#mode label:has(:checked){background:var(--on);color:var(--deep);text-shadow:none}#mode label:has(#horror:checked){color:var(--ink)}#mode :checked~svg .cut{stroke:var(--on)}#mode label:has(:focus-visible){outline:2px solid #fff;outline-offset:2px}
 button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{opacity:.75;cursor:progress}
@@ -138,7 +140,9 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{o
 <script src="moment.js"></script>
 <script src="pause.js"></script>
 <script src="input.js"></script>
+<script src="shown.js"></script>
 <script src="tailor.js"></script>
 <script src="game.js"></script>
+<script src="ahead.js"></script>
 <script src="worlds.js"></script>
 </body></html>
