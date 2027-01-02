@@ -109,7 +109,8 @@ Rust decides what exists; JavaScript draws it; the climber, in TypeScript, moves
 | `settings.js` | everything about quality, sound and handling, in one object; presets; Auto |
 | `look.js` | materials, shapes, sky, water, grass, post-processing |
 | `green.js` | plants: their leaf sheets, what tells one from the next, the pictures that stand for far trees |
-| `sound.js` | all sound, synthesised live |
+| `sound.js` | all sound, synthesised live, but for what is in `climbing.mp3` |
+| `exert.js` | hands and feet on rock, and a climber's voice: what is heard of each move, and how often |
 | `stage.js` | the clock, the renderer and its lights, where things are, how they come and go |
 | `mist.js` | the mist one arrives in, which hides what has not come yet |
 | `land.js` | streaming ground and plants; what the ground is like |
