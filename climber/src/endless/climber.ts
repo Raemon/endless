@@ -28,6 +28,8 @@ T.camStepW = 7;
 /** The climbing game's holds are rails and rows of pockets. Stones here lie anyhow: a hand that shuffles along unasked may go
  * a little past the other. One that is sent goes further (`aim.ts`). */
 T.noCross = 0.25;
+/** As far from its shoulder as a hand gets when they stand on their toes: sent a few centimetres further, it often does not hold. */
+T.groundReach = 0.95;
 /** A hold this near to where one was is that one, in metres. */
 const SAME_HOLD = 0.005;
 type HowToFind = [quiet?: boolean, preview?: boolean, nearest?: boolean];

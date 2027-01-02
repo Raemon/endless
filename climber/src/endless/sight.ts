@@ -3,6 +3,8 @@ import { isOnFoot, PA, type Point, type RigHold, type RigLedge, type RigPlayer }
 import type { HillClimber } from "./climber";
 import { facing } from "./ground";
 
+const T = PA.TUNE;
+
 /** How far from where they look an edge may be to be the one they mean (see `offSight`). */
 const MEANT = 0.35;
 /** An edge so near the eye that a hand may get to it, and no further off the line of sight than this, is meant rather than one far behind it. */
@@ -15,8 +17,6 @@ const AT_THE_EYE = 0.25;
 /** How far rock is made out; and nearer before the eye than this nothing is. */
 const MADE_OUT = 6;
 const IN_SIGHT = 0.05;
-/** On foot no hand goes further under the eye than arms can press down from. */
-const TOO_LOW_ON_FOOT = PA.TUNE.liftMax;
 /** Edges are felt for along the line of sight, a stride at a time. */
 const STRIDE = 1;
 
@@ -109,8 +109,8 @@ function lookedAt(climber: HillClimber, sight: Sight, edge: RigLedge): Looked | 
 export const alongOf = ({ alongZ }: RigLedge, { x, z }: Point) => (alongZ ? z : x);
 export const acrossOf = ({ alongZ }: RigLedge, { x, z }: Point) => (alongZ ? x : z);
 
-/** The lowest an edge may be for a hand to go to it, however near. */
-export const lowestHold = (climber: RigPlayer): number => (isOnFoot(climber) ? climber.eye.y - TOO_LOW_ON_FOOT : -Infinity);
+/** The lowest an edge may be for a hand to go to it, however near: on foot, no lower than they can pull themselves up over. */
+export const lowestHold = (climber: RigPlayer): number => (isOnFoot(climber) ? climber.eye.y - T.liftMax : -Infinity);
 
 const minus = (a: Point, b: Point): Point => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 const dot = (a: Point, b: Point) => a.x * b.x + a.y * b.y + a.z * b.z;
