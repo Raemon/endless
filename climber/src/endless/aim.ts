@@ -23,6 +23,8 @@ const STEP = 0.05;
 const HALVINGS = 6;
 /** Further from them than this no hand gets. */
 const FURTHEST = { across: 1.9, below: 2.2, above: 1.9 };
+/** As far from its shoulder as a hand of somebody who stands gets, on their toes: what is further slips from it. */
+const STANDING_REACH = 0.95;
 /** Further round behind an edge than this, a shoulder is on the wrong side of it. */
 const BEHIND = -0.3;
 
@@ -48,7 +50,7 @@ const isBeside = (spot: Point, meant: Point) => Math.hypot(spot.x - meant.x, spo
 
 /** How far from its shoulder a hand takes hold, with no other hand holding on; a little further in a leap. */
 function reachOf(climber: RigPlayer): number {
-  if (isOnFoot(climber)) return T.groundReach;
+  if (isOnFoot(climber)) return STANDING_REACH;
   const { x, y, z } = climber.vel;
   return T.freeReach + (isInAir(climber) ? Math.min(0.12, Math.hypot(x, y, z) * 0.012) : 0);
 }

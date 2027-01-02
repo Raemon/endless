@@ -1,5 +1,5 @@
 import { clamp, distance } from "@/lib/math";
-import { isOnFoot, type Point, type RigHold, type RigLedge, type RigPlayer } from "../climber/pa";
+import { isOnFoot, PA, type Point, type RigHold, type RigLedge, type RigPlayer } from "../climber/pa";
 import type { HillClimber } from "./climber";
 import { facing } from "./ground";
 
@@ -15,8 +15,8 @@ const AT_THE_EYE = 0.25;
 /** How far rock is made out; and nearer before the eye than this nothing is. */
 const MADE_OUT = 6;
 const IN_SIGHT = 0.05;
-/** On foot no hand goes further under the eye than this. */
-const TOO_LOW_ON_FOOT = 0.32;
+/** On foot no hand goes further under the eye than arms can press down from. */
+const TOO_LOW_ON_FOOT = PA.TUNE.liftMax;
 /** Edges are felt for along the line of sight, a stride at a time. */
 const STRIDE = 1;
 
